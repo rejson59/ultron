@@ -78,7 +78,10 @@ class MCPClient:
     # ── lifecycle ───────────────────────────────────────────────────────
     @staticmethod
     def resolve_command(command: str) -> List[str]:
-        parts = shlex.split(command)
+        # posix=True treats backslash as an escape, which silently mangles
+        # "C:\\Python311\\python.exe" into "C:Python311python.exe". Never do
+        # that on Windows — the command is already a plain argv string there.
+        parts = shlex.split(command, posix=(os.name != "nt"))
         if not parts:
             raise REAUnavailable("empty MCP command")
         executable = shutil.which(parts[0])

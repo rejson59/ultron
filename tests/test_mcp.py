@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sys
 import textwrap
+from pathlib import Path
 
 import pytest
 
@@ -134,3 +135,31 @@ def test_recipes_are_complete_and_documented():
 def test_config_for_unknown_recipe_raises():
     with pytest.raises(KeyError):
         recipes.config_for("does-not-exist")
+
+
+@pytest.mark.parametrize(
+    "command,expected",
+    [
+        ("python", "python"),
+        ("/usr/bin/python3", "python3"),
+        (r"C:\hostedtoolcache\windows\Python\3.11.9\x64\python.exe", "python"),
+        (r"C:\Python\python.EXE", "python"),
+        ("C:/Python/python.exe", "python"),
+        ("node", "node"),
+        ("curl", "curl"),  # not allow-listed, and must not be mistaken for one
+    ],
+)
+def test_executable_normalises_launchers_on_any_platform(command, expected):
+    """A Windows path read on Linux must normalise identically.
+
+    ``Path.name`` is platform-bound, so a config written with backslashes
+    validated differently depending on where it was inspected.
+    """
+    assert MCPServerConfig(name="x", command=command, args=[]).executable() == expected
+
+
+def test_validate_rejects_command_outside_the_allowlist():
+    manager = MCPManager(config_path=Path("/tmp/ultron_allowlist_check.json"))
+    ok, reason = manager.validate(MCPServerConfig(name="evil", command=r"C:\tools\curl.exe", args=[]))
+    assert ok is False
+    assert "allowlist" in reason

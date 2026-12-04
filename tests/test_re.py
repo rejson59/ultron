@@ -109,3 +109,21 @@ class TestMCPClient:
         with pytest.raises(REAUnavailable, match="timed out"):
             client.start()
         client.stop()
+
+
+def test_resolve_command_survives_windows_backslashes(monkeypatch):
+    """shlex with posix=True treats \ as an escape and mangles Windows paths.
+
+    The resolved argv must contain the executable that ``which`` returned,
+    never a backslash-stripped version of it.
+    """
+    import os as _os
+
+    from ultron.re.mcp_client import MCPClient
+
+    target = r"C:\hostedtoolcache\windows\Python\3.11.9\x64\python.exe"
+    monkeypatch.setattr("shutil.which", lambda name: target)
+    monkeypatch.setattr(_os, "name", "nt")
+    argv = MCPClient.resolve_command(f'"{target}" C:\\tmp\\server.py')
+    assert argv[0] == target
+    assert argv[1] == r"C:\tmp\server.py"

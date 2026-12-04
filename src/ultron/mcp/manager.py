@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
 import threading
 from dataclasses import dataclass, field
@@ -48,7 +49,20 @@ class MCPServerConfig:
         return " ".join(parts)
 
     def executable(self) -> str:
-        return Path(self.command).name.lower()
+        """Bare program name, with Windows launcher suffixes removed.
+
+        ``C:\\Python311\\python.exe`` and ``python`` must validate against the
+        same allowlist entry; requiring the extension to be spelled out would
+        make the allowlist unusable on Windows.
+        """
+        # Split on both separators: a Windows path in a config file must
+        # validate the same way whether it is inspected on Windows or on a
+        # machine that only reads the file (Path() is platform-bound).
+        name = re.split(r"[\\/]", self.command)[-1].lower()
+        for suffix in (".exe", ".cmd", ".bat", ".com"):
+            if name.endswith(suffix):
+                return name[: -len(suffix)]
+        return name
 
 
 @dataclass
