@@ -20,14 +20,24 @@ def _no_real_engines(monkeypatch):
     monkeypatch.setattr(voice, "edge_speak", boom, raising=False)
 
 
-def test_backend_list_reflects_installed_packages():
+def test_backend_list_is_honest_about_what_is_installed():
     backends = voice.TextToSpeech().available_backends()
-    assert "edge_tts" in backends
-    assert len(backends) >= 1
+    # A slim install may legitimately have none; what must never happen is a
+    # backend being advertised that cannot be imported.
+    import importlib.util
+
+    mapping = {"edge_tts": "edge_tts", "pyttsx3": "pyttsx3", "gtts": "gtts"}
+    for name in backends:
+        module = mapping.get(name)
+        if module:
+            assert importlib.util.find_spec(module) is not None, name
 
 
 def test_synthesize_falls_back_through_backends(tmp_path, monkeypatch):
     tts = voice.TextToSpeech(prefer=None)
+    # Pin the backend list so the test does not depend on which extras are
+    # installed in the environment running it.
+    monkeypatch.setattr(voice.TextToSpeech, "available_backends", staticmethod(lambda: ["edge_tts", "pyttsx3", "gtts"]))
 
     def fail_edge(text, out, language):
         raise RuntimeError("no network")
@@ -51,6 +61,7 @@ def test_synthesize_falls_back_through_backends(tmp_path, monkeypatch):
 
 def test_synthesize_reports_every_failure(tmp_path, monkeypatch):
     tts = voice.TextToSpeech()
+    monkeypatch.setattr(voice.TextToSpeech, "available_backends", staticmethod(lambda: ["edge_tts", "pyttsx3", "gtts"]))
 
     def fail(name):
         def inner(*args, **kwargs):
@@ -65,6 +76,13 @@ def test_synthesize_reports_every_failure(tmp_path, monkeypatch):
     assert ok is False
     for name in ("edge", "pyttsx3", "gtts"):
         assert name in error
+
+
+def test_synthesize_explains_a_slim_install(tmp_path, monkeypatch):
+    monkeypatch.setattr(voice.TextToSpeech, "available_backends", staticmethod(lambda: []))
+    ok, error = voice.TextToSpeech().synthesize("x", out_path=tmp_path / "x.mp3")
+    assert ok is False
+    assert "no TTS backend installed" in error
 
 
 def test_empty_text_is_rejected_without_touching_backends(tmp_path):

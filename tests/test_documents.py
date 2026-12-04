@@ -5,7 +5,16 @@ from __future__ import annotations
 import zipfile
 from pathlib import Path
 
+import pytest
+
 from ultron import documents
+
+# The document suites need the optional office libraries. CI installs them via
+# the `dev` extra, but a slim checkout should skip rather than fail.
+pytest.importorskip("docx")
+pytest.importorskip("openpyxl")
+pytest.importorskip("pptx")
+pytest.importorskip("fpdf")
 
 
 def test_docx_written_and_readable(tmp_path):

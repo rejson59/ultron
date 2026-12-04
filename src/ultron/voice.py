@@ -72,6 +72,10 @@ class TextToSpeech:
         out.parent.mkdir(parents=True, exist_ok=True)
         backends = [self.prefer] if self.prefer else self.available_backends()
         errors: List[str] = []
+        if not backends:
+            # No engine at all (slim install). Say so explicitly: an empty error
+            # message is a debugging trap.
+            errors.append("no TTS backend installed (pip install 'ultron[voice]')")
         for backend in backends:
             if not backend:
                 continue

@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import os
 
+import pytest
+
 from ultron import system
+
+# psutil is optional; the module degrades to a `ps` fallback, which cannot
+# report per-process CPU the way these assertions expect.
+pytest.importorskip("psutil")
 
 
 def test_snapshot_has_expected_shape():
