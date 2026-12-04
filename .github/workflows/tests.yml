@@ -34,7 +34,20 @@ jobs:
       - name: Test
         # The GUI test needs libxkbcommon/libEGL, which the headless Linux
         # runner lacks; it skips itself, and we do not install X just to please it.
-        run: pytest -q
+        # -rf prints a one-line reason per failure, which is what we can read
+        # back from the uploaded report when the raw log is unavailable.
+        shell: bash
+        run: |
+          set -o pipefail
+          pytest -rf 2>&1 | tee pytest.log
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-${{ runner.os }}-${{ matrix.python }}
+          path: pytest.log
+          if-no-files-found: ignore
 
       - name: CLI smoke test
         env:
