@@ -9,6 +9,12 @@ on:
 permissions:
   contents: write
 
+# One release at a time. A queued run that never starts holds the queue, and
+# while stale runs pile up a new tag waits behind them for hours.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   # The build does not depend on the test matrix, deliberately.
   #
