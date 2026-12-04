@@ -339,7 +339,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
     from .api import UltronService, make_server
     from .paths import ultron_home
 
+    # Works both from source and from a PyInstaller one-file build, where the
+    # package is unpacked into sys._MEIPASS rather than next to cli.py.
     static = Path(__file__).resolve().parent / "web"
+    if not static.is_dir():
+        bundled = getattr(sys, "_MEIPASS", None)
+        if bundled:
+            static = Path(bundled) / "ultron" / "web"
     service = UltronService()
     server = make_server(args.host, args.port, service, static)
     from .system import lan_endpoints
