@@ -97,6 +97,23 @@ ultron routes                          # what is answered locally
 ultron routes --try "ile jest wolnego ramu"
 ```
 
+### It starts talking before it has finished thinking
+
+Rendering a whole paragraph to an audio file and then playing it means seconds
+of silence followed by a burst. Speech is synthesised sentence by sentence in a
+background thread and streamed to the client, which plays the chunks in order —
+so the first sentence is heard while the second is still being generated.
+Saying something new cuts off the old answer mid-word instead of queueing
+behind it.
+
+```bash
+curl -N -X POST localhost:8765/api/speak/stream \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"text": "Pierwsze zdanie. Drugie zdanie."}'   # newline-delimited JSON
+```
+
+In the PWA, the 🔈 button next to the microphone toggles it.
+
 ### The phone is not a remote control
 
 The APK (`android/`) bundles CPython through Chaquopy and runs the whole agent

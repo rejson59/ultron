@@ -23,9 +23,12 @@ on:
 permissions:
   contents: read
 
+# A full build takes ~9 minutes, nearly all of it downloading Gradle and the
+# dependency graph. Cancelling it because a commit landed meant the APK was
+# never produced at all. Let a running build finish; the next commit queues.
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -127,6 +130,14 @@ jobs:
               done
               exit 1
             }
+          # gradle exits 0 even when it decides there is nothing to do, so the
+          # exit code alone proves nothing. Say out loud what it planned.
+          grep -E "Task :app:(assemble|package|compile)" /tmp/build.log | head -20 || true
+          if grep -q "BUILD SUCCESSFUL" /tmp/build.log; then echo "Gradle reported BUILD SUCCESSFUL"; fi
+          echo "--- anything that looks like an APK ---"
+          find android -name "*.apk" -o -name "*.ap_" | head -10 || true
+          echo "--- app build dirs ---"
+          find android/app/build -maxdepth 2 -type d 2>/dev/null | head -20 || true
 
       # The APK's exact location depends on Gradle's output layout, which is a
       # detail of the build plugin rather than something to hard-code. Look for
