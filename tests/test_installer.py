@@ -143,3 +143,22 @@ def test_uninstall_from_elsewhere_removes_files_but_keeps_data(frozen_build, tmp
     assert result["files"] is True
     assert not target.exists()
     assert data.exists(), "uninstalling must never delete the user's memory or keys"
+
+
+def test_a_failed_swap_leaves_no_half_copied_folder(frozen_build, tmp_path, monkeypatch):
+    """If the swap fails, the staging folder must not be left behind."""
+    target = tmp_path / "Ultron"
+    target.mkdir()
+    (target / "old-file.txt").write_text("previous install", encoding="utf-8")
+
+    def refuse(*_args, **_kwargs):
+        raise OSError("file is in use")
+
+    monkeypatch.setattr(installer.Path, "rename", refuse, raising=False)
+
+    with pytest.raises(installer.InstallError):
+        installer.install(target, create_shortcuts=False)
+
+    leftover = list(tmp_path.glob("*.ultron-new"))
+    assert leftover == [], f"staging left behind: {leftover}"
+    assert (target / "old-file.txt").read_text(encoding="utf-8") == "previous install"

@@ -211,7 +211,13 @@ def install(
 
     target.parent.mkdir(parents=True, exist_ok=True)
     staging = _copy_payload(target, say)
-    _swap_in(staging, target, say)
+    try:
+        _swap_in(staging, target, say)
+    except Exception:
+        # Never leave a half-copied ".ultron-new" folder behind: the user would
+        # find it later, not know what it is, and reasonably blame the app.
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
 
     result: Dict[str, object] = {"ok": "true", "path": str(target), "messages": messages}
     # Written before the shortcuts: a failed Start Menu entry must not make an
