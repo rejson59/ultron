@@ -428,6 +428,24 @@ def cmd_update(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_routes(args: argparse.Namespace) -> int:
+    """Show what is answered without a model — and prove it with a probe."""
+    from .router import describe_rules, route
+
+    print(BANNER)
+    print("Zapytania, które Ultron obsługuje lokalnie, bez wywołania modelu.\n")
+    for rule in describe_rules():
+        print(f"  {rule['skill']:<16} {rule['rule']}")
+    if args.try_:
+        print()
+        hit = route(args.try_)
+        if hit:
+            print(f"  „{args.try_}” -> {hit.skill} {hit.args}  (bez modelu)")
+        else:
+            print(f"  „{args.try_}” -> model (brak reguły)")
+    return 0
+
+
 def cmd_pair(args: argparse.Namespace) -> int:
     """Pair this device with another so each can hand work to the other."""
     from . import companion
@@ -811,6 +829,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     init = sub.add_parser("init", help="first-run setup: permissions and a health check")
     init.set_defaults(func=cmd_init)
+
+    routes = sub.add_parser("routes", help="what is answered locally, without a model")
+    routes.add_argument("--try", dest="try_", default="", metavar="TEXT", help="show how one sentence would be routed")
+    routes.set_defaults(func=cmd_routes)
 
     pair = sub.add_parser("pair", help="pair this device with a phone or computer")
     pair.add_argument("--connect", nargs="?", const="", metavar="CODE", help="join using the code shown on the other device")

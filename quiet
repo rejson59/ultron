@@ -1,0 +1,19 @@
+F401 [*] `pytest` imported but unused
+  --> tests/test_router.py:9:8
+   |
+ 7 | from __future__ import annotations
+ 8 |
+ 9 | import pytest
+   |        ^^^^^^
+10 |
+11 | from ultron.router import describe_rules, route
+   |
+help: Remove unused import: `pytest`
+  |
+8 |
+  - import pytest
+9 |
+  |
+
+Found 1 error.
+[*] 1 fixable with `--fix`.
