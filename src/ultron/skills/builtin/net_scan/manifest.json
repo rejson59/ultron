@@ -1,0 +1,34 @@
+{
+  "name": "net_scan",
+  "description": "Report the local network: your IP, gateway, DNS and which devices are visible on the subnet. Use to find the phone or diagnose why the TV is not connecting.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "scan network",
+    "what is on my wifi",
+    "ip address",
+    "skan sieci",
+    "jakie urządzenia w wifi",
+    "adres ip"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "deep": {
+        "type": "BOOLEAN",
+        "description": "Ping-sweep the subnet for live hosts (slower, needs raw sockets)."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": true,
+    "files": "none",
+    "subprocess": true
+  },
+  "tags": [
+    "network",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}

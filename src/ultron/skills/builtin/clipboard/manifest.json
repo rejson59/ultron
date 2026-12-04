@@ -1,0 +1,38 @@
+{
+  "name": "clipboard",
+  "description": "Read the clipboard, or put text into it. Use to move text between apps without retyping.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "clipboard",
+    "copy this",
+    "paste",
+    "schowek",
+    "skopiuj",
+    "wklej"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "action": {
+        "type": "STRING",
+        "description": "'read' (default) or 'write'."
+      },
+      "text": {
+        "type": "STRING",
+        "description": "Text to place on the clipboard when action='write'."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "none",
+    "subprocess": true
+  },
+  "tags": [
+    "device",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}

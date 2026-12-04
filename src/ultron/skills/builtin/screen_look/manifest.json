@@ -1,0 +1,34 @@
+{
+  "name": "screen_look",
+  "description": "Capture the screen and hand it to the model with a question. Use when the user asks what is on screen, what an error says, or to read a window.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "what is on my screen",
+    "look at the screen",
+    "read this error",
+    "zrzut ekranu",
+    "co mam na ekranie",
+    "przeczytaj błąd"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "question": {
+        "type": "STRING",
+        "description": "What to look for, e.g. 'quote the error message'."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": true,
+    "files": "none",
+    "subprocess": false
+  },
+  "tags": [
+    "vision",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}

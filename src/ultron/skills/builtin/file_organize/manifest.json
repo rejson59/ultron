@@ -1,0 +1,42 @@
+{
+  "name": "file_organize",
+  "description": "Sort a messy folder into subfolders by file kind (images, documents, video, audio, archives, code), or preview what it would do. Use when the user says a folder is a mess.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "organise folder",
+    "clean up downloads",
+    "sort files",
+    "posprzątaj folder",
+    "uporządkuj pliki",
+    "poukładaj pobrane"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "folder": {
+        "type": "STRING",
+        "description": "Folder to tidy. Defaults to the Downloads folder."
+      },
+      "dry_run": {
+        "type": "BOOLEAN",
+        "description": "Only report what would move (default true — ask before changing anything)."
+      },
+      "keep_recent_days": {
+        "type": "INTEGER",
+        "description": "Leave files newer than this many days untouched (default 0)."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "write",
+    "subprocess": false
+  },
+  "tags": [
+    "files",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}

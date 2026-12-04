@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ultron</string>
+    <string name="setup_intro">Zanim zaczniemy — jedno okno zgód i koniec pytań. Ultron działa na tym telefonie sam, bez komputera. Zgody możesz później zmienić w Ustawieniach.</string>
+    <string name="setup_files">Dostęp do plików</string>
+    <string name="setup_notifications">Powiadomienia</string>
+    <string name="setup_media">Mikrofon i kamera</string>
+    <string name="setup_overlay">Rysowanie nad innymi aplikacjami</string>
+    <string name="setup_accessibility">Usługa ułatwień dostępu (sterowanie aplikacjami)</string>
+    <string name="setup_start">Uruchom Ultrona</string>
+    <string name="setup_media_ok">Mikrofon i kamera włączone.</string>
+    <string name="setup_media_denied">Bez mikrofonu i kamery Ultron nie usłyszy i nie zobaczy — możesz to włączyć później.</string>
+    <string name="setup_notifications_none">Ta wersja Androida nie wymaga zgody na powiadomienia.</string>
+    <string name="setup_starting">Uruchamiam silnik na telefonie…</string>
+    <string name="setup_failed">Nie udało się uruchomić: %1$s</string>
+    <string name="accessibility_description">Pozwala Ultronowi czytać ekran i klikać w aplikacjach, gdy go o to poprosisz. Każde działanie jest zapisywane w dzienniku.</string>
+</resources>

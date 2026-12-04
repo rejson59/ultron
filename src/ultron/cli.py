@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -17,7 +18,7 @@ from . import __codename__, __version__, audit
 # the pieces individually would duplicate the wiring (and drift from it).
 from .config import Settings
 from .llm import LLMClient, LLMError
-from .paths import ultron_home, user_skills_dir
+from .paths import builtin_skills_dir, ultron_home, user_skills_dir
 from .re.mcp_client import MCPClient, MCPError, REAUnavailable
 from .re.playbook import InvestigationBrief, build_investigation_prompt
 from .skills.crucible import Crucible
@@ -427,6 +428,188 @@ def cmd_update(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_pair(args: argparse.Namespace) -> int:
+    """Pair this device with another so each can hand work to the other."""
+    from . import companion
+
+    trust = companion.TrustStore()
+    action = "connect" if args.connect is not None else ("devices" if args.devices else ("remove" if args.remove else "show"))
+    print(BANNER)
+    if action == "devices":
+        peers = trust.peers()
+        print(f"this device: {trust.device_name()}  ({trust.device_id()})")
+        if not peers:
+            print("no paired devices yet — run `ultron pair` on one and `ultron pair --connect <code>` on the other")
+            return 0
+        for peer in peers:
+            print(f"  ● {peer.name:<20} {peer.kind:<8} {peer.address or '—':<16} {peer.device_id}")
+        return 0
+    if action == "remove":
+        ids = args.ids or [p.device_id for p in trust.peers()]
+        removed = [i for i in ids if trust.remove(i)]
+        print(f"removed {len(removed)} device(s).")
+        return 0
+    if action == "connect":
+        if not args.code:
+            print("podaj kod z drugiego urządzenia: ultron pair --connect 123456")
+            return 1
+        found = companion.listen_for_peers(timeout=args.wait)
+        if not found:
+            print("no device announcing itself on this network; check that both are on the same Wi-Fi")
+            return 1
+        target = found[0]
+        import httpx
+
+        secret = os.environ.get("ULTRON_PAIR_SECRET") or __import__("secrets").token_urlsafe(24)
+        payload = {
+            "code": args.code,
+            "secret": secret,
+            "device": {
+                "id": trust.device_id(),
+                "name": trust.device_name(),
+                "kind": "phone" if os.environ.get("ANDROID_ROOT") else "desktop",
+                "address": args.address or "",
+                "port": companion.DEFAULT_PORT,
+            },
+        }
+        try:
+            response = httpx.post(f"http://{target['address']}:{target.get('port', companion.DEFAULT_PORT)}/api/pair",
+                                  json=payload, timeout=10)
+        except Exception as exc:
+            print(f"could not reach {target.get('name')}: {exc}")
+            return 1
+        data = response.json()
+        if not data.get("ok"):
+            print(f"{target.get('name')} refused: {data.get('error')}")
+            return 1
+        peer = data["peer"]
+        trust.add(companion.Peer(
+            device_id=peer["device_id"], name=peer["name"], kind=peer["kind"],
+            address=target["address"], port=peer["port"], secret_hash=companion._hash_secret(secret),
+            paired_at=__import__("time").time(),
+        ))
+        print(f"paired with {peer['name']} at {target['address']}. Tasks can now go both ways.")
+        return 0
+
+    # default: show a code for the other device to type
+    server = companion.CompanionServer(lambda task, ctx: {"error": "not started in this mode"})
+    session = server.start_pairing()
+    print(f"Kod parowania: {session['code']}   (ważny {session['expires_in']} s)")
+    print(f"To urządzenie to {trust.device_name()} ({trust.device_id()}).")
+    print("Na drugim urządzeniu: ultron pair --connect <kod>")
+    print("Jeśli drugie urządzenie ma być sterowane, uruchom też: ultron serve")
+    deadline = __import__("time").time() + args.wait
+    while __import__("time").time() < deadline:
+        if trust.peers():
+            for peer in trust.peers():
+                print(f"  ● paired: {peer.name} ({peer.kind})")
+            return 0
+        __import__("time").sleep(1)
+    print("Czas minął — kod wygasł. Uruchom `ultron pair` jeszcze raz.")
+    return 0
+
+
+def cmd_permissions(args: argparse.Namespace) -> int:
+    """Show, grant, revoke, or re-run the single consent screen."""
+    from . import permissions as perms
+
+    store = perms.store()
+    action = args.action
+    if action == "onboard":
+        return _run_onboarding(store)
+    if action == "grant":
+        for pid in args.ids:
+            store.grant(pid)
+        print("granted:", ", ".join(store.granted()))
+        return 0
+    if action == "revoke":
+        for pid in args.ids:
+            store.revoke(pid)
+        print("revoked:", ", ".join(store.revoked()))
+        return 0
+    summary = store.summary()
+    print(BANNER)
+    print(f"setup done: {'yes' if summary['asked'] else 'no — run `ultron permissions onboard`'}")
+    print(f"home:       {ultron_home()}")
+    print()
+    for row in summary["catalog"]:
+        mark = {"granted": "●", "revoked": "○", "pending": "·"}[row["state"]]
+        print(f"  {mark} {row['id']:<14} {row['risk']:<6} {row['title_pl']}")
+    print()
+    print("● granted   ○ refused   · never asked")
+    return 0
+
+
+def _run_onboarding(store) -> int:
+    """The one screen that means never being asked again."""
+    from . import permissions as perms
+
+    print(BANNER)
+    print("Zanim zaczniemy — jedno okno zgód i koniec pytań.")
+    print("Ultron potrzebuje dostępu do kilku rzeczy. Zaznaczone są potrzebne")
+    print("od razu; resztę możesz włączyć teraz albo później w Ustawieniach.")
+    print("Każdą zgodę można cofnąć komendą `ultron permissions revoke <id>`.\n")
+    chosen = [p.id for p in perms.CATALOG if p.id in perms.PRESELECTED]
+    for index, item in enumerate(perms.CATALOG, 1):
+        flag = "x" if item.id in chosen else " "
+        print(f"  [{flag}] {index:>2}. {item.title_pl}  ({item.risk})")
+    print("\nWpisz 'wszystko', żeby włączyć wszystkie, numerki (np. 3 7),")
+    print("albo Enter, żeby zostawić wybór domyślny i zacząć.")
+    try:
+        answer = input("> ").strip().lower()
+    except EOFError:
+        answer = ""
+    if answer in ("wszystko", "all", "a"):
+        chosen = [p.id for p in perms.CATALOG]
+    elif answer:
+        index_map = {str(i): item.id for i, item in enumerate(perms.CATALOG, 1)}
+        picked = {part for part in answer.replace(",", " ").split() if part.isdigit()}
+        chosen = sorted({chosen_set for chosen_set in chosen} | {index_map[p] for p in picked if p in index_map})
+    result = store.apply(chosen)
+    print(f"\nZapisano: {len(result['granted'])} włączonych, {len(result['revoked'])} wyłączonych.")
+    print("To ustawienie obowiązuje już na stałe — Ultron nie będzie pytał ponownie.")
+    print("Podgląd: ultron permissions   |   zmiana: ultron permissions grant <id>")
+    return 0
+
+
+def cmd_see(args: argparse.Namespace) -> int:
+    """One screenshot, one question, one answer."""
+    from . import vision
+    from .config import Settings
+    from .llm import LLMClient
+    from .permissions import PermissionDenied
+
+    settings = Settings.load()
+    llm = LLMClient(settings)
+    try:
+        result = vision.describe(args.question, llm, language=getattr(settings, "language", "pl"))
+    except PermissionDenied as exc:
+        print(str(exc))
+        return 1
+    except vision.VisionUnavailable as exc:
+        print(f"nie mogę zrobić zrzutu ekranu: {exc}")
+        return 1
+    if not result.get("ok"):
+        print(f"błąd: {result.get('error')}")
+        return 1
+    print(result["answer"])
+    return 0
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    """Everything a fresh install needs, in one command."""
+    from . import permissions as perms
+
+    print(BANNER)
+    print("Konfiguracja wstępna. Najpierw uprawnienia — potem sprawdzenie stanu.\n")
+    if perms.store().asked:
+        print("Uprawnienia są już ustawione (ultron permissions, żeby zmienić).\n")
+    else:
+        _run_onboarding(perms.store())
+        print()
+    return cmd_doctor(args)
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     settings = Settings.load()
     print(BANNER)
@@ -458,9 +641,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         except Exception:
             pass
     print(f"npx:       {npx or 'missing'}")
-    registry = SkillRegistry([user_skills_dir()])
+    registry = SkillRegistry([builtin_skills_dir(), user_skills_dir()])
     registry.discover()
-    print(f"skills:    {len(registry.list())} loaded")
+    forged = len(list(user_skills_dir().iterdir())) if user_skills_dir().is_dir() else 0
+    print(f"skills:    {len(registry.list())} available ({len(registry.list()) - forged} built-in, {forged} forged)")
 
     # Optional capabilities: report them all, never crash because one is absent.
     from .documents import find_unicode_font
@@ -616,6 +800,27 @@ def build_parser() -> argparse.ArgumentParser:
     update.add_argument("--prerelease", action="store_true", help="consider pre-releases")
     update.set_defaults(func=cmd_update)
 
+    perms = sub.add_parser("permissions", help="show or change what Ultron is allowed to touch")
+    perms.add_argument("action", nargs="?", default="list", choices=["list", "onboard", "grant", "revoke"])
+    perms.add_argument("ids", nargs="*", help="permission ids, e.g. files.write")
+    perms.set_defaults(func=cmd_permissions)
+
+    see = sub.add_parser("see", help="look at the screen and answer a question about it")
+    see.add_argument("question", nargs="?", default="Co jest na ekranie?")
+    see.set_defaults(func=cmd_see)
+
+    init = sub.add_parser("init", help="first-run setup: permissions and a health check")
+    init.set_defaults(func=cmd_init)
+
+    pair = sub.add_parser("pair", help="pair this device with a phone or computer")
+    pair.add_argument("--connect", nargs="?", const="", metavar="CODE", help="join using the code shown on the other device")
+    pair.add_argument("--devices", action="store_true", help="list paired devices")
+    pair.add_argument("--remove", action="store_true", help="forget paired devices")
+    pair.add_argument("ids", nargs="*", help="device ids for --remove")
+    pair.add_argument("--wait", type=int, default=120, help="seconds to wait for the other side")
+    pair.add_argument("--address", default="", help="advertise this address to the peer")
+    pair.set_defaults(func=cmd_pair, action="show")
+
     doctor = sub.add_parser("doctor", help="check configuration and connectivity")
     doctor.set_defaults(func=cmd_doctor)
 
@@ -632,6 +837,23 @@ def _launch_gui() -> int:
         print(f"PyQt6 is not installed ({exc}). Install with: pip install 'ultron[gui]'")
         return 1
     return run()
+
+
+def _first_run_onboarding(args: argparse.Namespace) -> None:
+    """Ask about permissions exactly once, on the first real run.
+
+    Skipped for non-interactive shells and for the commands that manage the
+    question itself, so nothing recurses and scripts never block on input.
+    """
+    if not sys.stdin.isatty() or os.environ.get("ULTRON_NO_ONBOARDING") == "1":
+        return
+    if getattr(args, "command", "") in ("permissions", "install", "update", "help", None):
+        return
+    from . import permissions as perms
+
+    if perms.store().asked:
+        return
+    _run_onboarding(perms.store())
 
 
 def _first_run_install_shortcut() -> None:
@@ -661,6 +883,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     _first_run_install_shortcut()
+    _first_run_onboarding(args)
     if not getattr(args, "func", None):
         _launch_gui_or_help(parser)
         return 0

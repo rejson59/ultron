@@ -1,0 +1,47 @@
+{
+  "name": "notebook",
+  "description": "A plain markdown notebook in ~/.ultron: add a note, list notes, or search them. Use for things the user wants remembered in a file rather than in chat.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "add a note",
+    "my notes",
+    "search notes",
+    "notatka",
+    "zapisz notatkę",
+    "moje notatki",
+    "szukaj w notatkach"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "action": {
+        "type": "STRING",
+        "description": "'add' (default), 'list', 'search'."
+      },
+      "text": {
+        "type": "STRING",
+        "description": "Note text, or the search phrase."
+      },
+      "tag": {
+        "type": "STRING",
+        "description": "Optional single tag."
+      },
+      "limit": {
+        "type": "INTEGER",
+        "description": "Maximum notes to return (default 20)."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "write",
+    "subprocess": false
+  },
+  "tags": [
+    "memory",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}

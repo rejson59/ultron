@@ -14,7 +14,7 @@ from .agent import Agent
 from .config import Settings
 from .llm import LLMClient
 from .memory import Memory
-from .paths import ensure_state_dirs, user_skills_dir
+from .paths import builtin_skills_dir, ensure_state_dirs, user_skills_dir
 from .selfheal.healer import Healer
 from .skills.forge import Forge
 from .skills.registry import SkillRegistry
@@ -43,6 +43,12 @@ class Ultron:
         self.close()
 
 
+# The most recently built instance. Skills that need the host environment (the
+# Android bridge, for one) reach it through here rather than through a global
+# import cycle.
+current_ultron: Optional["Ultron"] = None
+
+
 def build_ultron(
     settings: Optional[Settings] = None,
     *,
@@ -54,9 +60,15 @@ def build_ultron(
     settings = settings or Settings.load()
     llm = LLMClient(settings)
     memory = Memory()
-    registry = SkillRegistry(skills_dirs or [user_skills_dir()])
+    # Built-ins first, so a user skill with the same name shadows it rather
+    # than being overwritten by an update.
+    registry = SkillRegistry(skills_dirs or [builtin_skills_dir(), user_skills_dir()])
     registry.discover()
     forge = Forge(llm, memory=memory, registry=registry)
     healer = Healer(llm, memory=memory, settings=settings)
     agent = Agent(settings, llm, registry, memory, forge, healer, emit=emit)
-    return Ultron(settings, llm, memory, registry, forge, healer, agent)
+    instance = Ultron(settings, llm, memory, registry, forge, healer, agent)
+    global current_ultron
+    current_ultron = instance
+    return instance
+    return instance

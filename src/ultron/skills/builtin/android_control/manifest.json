@@ -1,0 +1,41 @@
+{
+  "name": "android_control",
+  "description": "On an Android phone: read battery, storage and model, list what is on screen, tap a labelled element, press back/home, or open an app or URL. On a desktop this explains that it needs the phone.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "battery",
+    "open youtube on my phone",
+    "tap",
+    "go back",
+    "what is on my phone screen",
+    "bateria telefonu",
+    "otwórz na telefonie",
+    "kliknij",
+    "wróć"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "action": {
+        "type": "STRING",
+        "description": "'device', 'screen', 'tap', 'back', 'home', 'recents', 'open', 'apps'."
+      },
+      "label": {
+        "type": "STRING",
+        "description": "Text of the element to tap, or the URL/app to open."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": true,
+    "files": "read",
+    "subprocess": false
+  },
+  "tags": [
+    "mobile",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}

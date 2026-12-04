@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Ultron" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#FFC560</item>
+        <item name="colorSecondary">#E29C2E</item>
+        <item name="android:windowBackground">#070605</item>
+        <item name="android:statusBarColor">#070605</item>
+    </style>
+</resources>

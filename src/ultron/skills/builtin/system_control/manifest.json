@@ -1,0 +1,45 @@
+{
+  "name": "system_control",
+  "description": "Read a live system snapshot (CPU, RAM, disk, battery, top processes) or act on it: free memory by naming heavy processes, or kill a process the user names.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "cpu usage",
+    "free memory",
+    "ram",
+    "battery",
+    "kill process",
+    "zużycie procesora",
+    "wolna pamięć",
+    "bateria",
+    "zabij proces"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "action": {
+        "type": "STRING",
+        "description": "'snapshot' (default), 'processes', 'free_memory', 'kill'."
+      },
+      "pid": {
+        "type": "INTEGER",
+        "description": "Process id, for action='kill'."
+      },
+      "force": {
+        "type": "BOOLEAN",
+        "description": "Send SIGKILL instead of a polite request."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "none",
+    "subprocess": true
+  },
+  "tags": [
+    "device",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}
