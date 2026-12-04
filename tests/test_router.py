@@ -89,3 +89,24 @@ def test_rules_are_not_so_greedy_they_swallow_advice():
     # These all contain a trigger word but are questions ABOUT something.
     assert route("how much memory does a transformer need") is None
     assert route("dlaczego komputer jest taki wolny") is None
+
+
+def test_undo_is_routed_locally_and_counts_steps():
+    """Saying "cofnij" must not cost a round trip — and must not match anything else."""
+    from ultron.router import route
+
+    assert route("cofnij to").skill == "undo"
+    assert route("cofnij to").args == {"steps": 1}
+    assert route("cofnij 3").args == {"steps": 3}
+    assert route("cofnij trzy").args == {"steps": 3}
+    assert route("undo").args == {"steps": 1}
+    assert route("przywróć").skill == "undo"
+    assert route("cofnij 99").args["steps"] <= 12, "a typo must not unroll the whole session"
+
+
+def test_undo_does_not_swallow_unrelated_words():
+    from ultron.router import route
+
+    for text in ("cofnij się do poprzedniego rozdziału i opowiedz", "nie cofaj tego"):
+        hit = route(text)
+        assert hit is None or hit.skill != "undo", text

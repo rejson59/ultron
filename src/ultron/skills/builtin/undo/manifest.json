@@ -1,0 +1,37 @@
+{
+  "name": "undo",
+  "description": "Reverse the most recent action that changed something. Use when the user says they meant something else, or asks to put it back the way it was.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "cofnij",
+    "przywroc",
+    "undo",
+    "revert",
+    "meant something else",
+    "put it back"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "steps": {
+        "type": "INTEGER",
+        "description": "How many recent actions to reverse (default 1)."
+      },
+      "list": {
+        "type": "BOOLEAN",
+        "description": "Only show what could be undone, do not undo anything."
+      }
+    }
+  },
+  "permissions": {
+    "network": false,
+    "files": "write",
+    "subprocess": false
+  },
+  "tags": [
+    "safety",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}

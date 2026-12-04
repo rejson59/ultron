@@ -157,7 +157,14 @@ class SkillRegistry:
             latency = int((time.monotonic() - started) * 1000)
             skill.invocations += 1
             skill.last_latency_ms = latency
-            return {"ok": True, "skill": name, "result": value, "latency_ms": latency}
+            envelope = {"ok": True, "skill": name, "result": value, "latency_ms": latency}
+            # A skill that changed something said how to reverse it; mention
+            # that, so the user knows the offer exists.
+            from .. import undo as undo_module
+
+            if isinstance(value, dict) and value.get("undoable") and undo_module.can_undo():
+                envelope["undoable"] = undo_module.peek()
+            return envelope
         except Exception as exc:
             tb = traceback.format_exc()
             try:

@@ -262,6 +262,15 @@ class _Handler(BaseHTTPRequestHandler):
             return self._serve_static("index.html")
         if path in ("/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png"):
             return self._serve_static(path.lstrip("/"))
+        if path == "/api/undo":
+            from . import undo as undo_module
+
+            available = undo_module.history()
+            return self._json({"available": available, "count": len(available)})
+        if path == "/api/brain":
+            from . import local_brain
+
+            return self._json(local_brain.status())
         if path == "/api/permissions":
             from . import permissions as perms
 
@@ -361,6 +370,12 @@ class _Handler(BaseHTTPRequestHandler):
                     verification=None if body.get("dry_run") else self.service.ultron.healer.verify_with_tests,
                 )
                 return self._json(outcome.to_dict())
+            if path == "/api/undo":
+                from . import undo as undo_module
+
+                steps = int(body.get("steps", 1) or 1)
+                result = undo_module.undo(steps=max(1, min(12, steps)))
+                return self._json(result, status=200 if result["ok"] or result["empty"] else 409)
             if path == "/api/speak/stream":
                 # Newline-delimited JSON chunks of base64 MP3. The first sentence
                 # leaves as soon as it is synthesised instead of after the whole reply.
