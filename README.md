@@ -64,6 +64,20 @@ ultron init                # one consent screen, then a health check
 ultron see "co to za błąd?"  # look at the screen and answer
 ```
 
+### Most questions never reach a model
+
+Twelve rules answer the mechanical ones locally — memory, battery, IP, "open
+Spotify", "what is on screen", "tidy Downloads", "add a note" — in about two
+milliseconds instead of a round-trip. Anything the rules are not sure about
+falls through to the model exactly as before, and eight tests exist to assert
+what the router *refuses*, because a wrong match performs an action nobody
+asked for.
+
+```bash
+ultron routes                          # what is answered locally
+ultron routes --try "ile jest wolnego ramu"
+```
+
 ### The phone is not a remote control
 
 The APK (`android/`) bundles CPython through Chaquopy and runs the whole agent
