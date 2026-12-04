@@ -119,10 +119,28 @@ jobs:
               exit 1
             }
 
+      # Prove the project is actually what we think it is before building. Nine
+      # seconds and exit 0 with no APK means Gradle had nothing to compile.
+      - name: List the Android tasks Gradle can see
+        working-directory: android
+        run: |
+          /tmp/gradle-8.7/bin/gradle --no-daemon --console=plain :app:tasks --all 2>&1 | tee /tmp/tasks.log > /dev/null || true
+          grep -E "^(assembleDebug|packageDebug|compileDebug)" /tmp/tasks.log | head -10 | while IFS= read -r l; do echo "::notice::task $l"; done
+          if grep -q "^assembleDebug" /tmp/tasks.log; then
+            echo "::notice::app module exposes assembleDebug"
+          else
+            echo "::error::the :app module has no assembleDebug task — the Android plugin is not applied"
+            grep -E "Task|task" /tmp/tasks.log | head -15 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          fi
+
       - name: Assemble the debug APK
         working-directory: android
         run: |
-          /tmp/gradle-8.7/bin/gradle --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee /tmp/build.log \
+          # --console=plain so the task lines are greppable in the log, and
+          # -i to see why a task was skipped. Nine seconds and no APK means
+          # Gradle decided there was nothing to do, not that it built quietly.
+          /tmp/gradle-8.7/bin/gradle --no-daemon --stacktrace -i --console=plain :app:assembleDebug 2>&1 | tee /tmp/build.log \
             || {
               echo "::error::the APK did not build; last lines follow"
               tail -40 /tmp/build.log | while IFS= read -r line; do
@@ -132,8 +150,11 @@ jobs:
             }
           # gradle exits 0 even when it decides there is nothing to do, so the
           # exit code alone proves nothing. Say out loud what it planned.
-          grep -E "Task :app:(assemble|package|compile)" /tmp/build.log | head -20 || true
-          if grep -q "BUILD SUCCESSFUL" /tmp/build.log; then echo "Gradle reported BUILD SUCCESSFUL"; fi
+          # Gradle can exit 0 having done nothing. Print what it actually decided,
+          # as annotations: job logs are not readable from every environment.
+          grep -E "^> Task :app:" /tmp/build.log | head -30 | while IFS= read -r line; do echo "::notice::$line"; done || true
+          grep -E "BUILD (SUCCESSFUL|FAILED)" /tmp/build.log | tail -1 | while IFS= read -r line; do echo "::notice::$line"; done || true
+          grep -E "SKIPPED|UP-TO-DATE|NO-SOURCE" /tmp/build.log | head -10 | while IFS= read -r line; do echo "::notice::skipped: $line"; done || true
           echo "--- anything that looks like an APK (relative to android/) ---"
           find . -name "*.apk" -o -name "*.ap_" | head -10 || true
           echo "--- app build dirs ---"
@@ -152,8 +173,9 @@ jobs:
           set -euo pipefail
           found=$(find android -type f -name "*.apk" 2>/dev/null | sort | head -5)
           if [ -z "$found" ]; then
-            echo "::error::assembleDebug finished but no .apk exists under android/; build dirs:"
-            find android -maxdepth 6 -type d \( -name outputs -o -name apk \) 2>/dev/null | head -10 | while IFS= read -r d; do echo "::error::dir $d"; done
+            echo "::error::assembleDebug finished but no .apk exists under android/"
+            for d in $(find android -maxdepth 6 -type d 2>/dev/null | head -25); do echo "::error::dir $d"; done
+            for f in $(find android -maxdepth 8 -type f 2>/dev/null | head -25); do echo "::error::file $f"; done
             exit 1
           fi
           echo "::notice::found APK: $found"
