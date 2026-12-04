@@ -129,8 +129,9 @@ jobs:
           if grep -q "^assembleDebug" /tmp/tasks.log; then
             echo "::notice::app module exposes assembleDebug"
           else
-            echo "::error::the :app module has no assembleDebug task — the Android plugin is not applied"
-            grep -E "Task|task" /tmp/tasks.log | head -15 | while IFS= read -r l; do echo "::error::$l"; done
+            echo "::error::the :app module has no assembleDebug task — configuration is failing"
+            grep -E "^(e:|\* What went wrong|Execution failed|Caused by|> )" /tmp/tasks.log | head -12 | while IFS= read -r line; do echo "::error::$line"; done
+            grep -iE "(chaquopy|python|plugin|error|exception)" /tmp/tasks.log | head -12 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           fi
 
