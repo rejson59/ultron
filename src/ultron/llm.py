@@ -347,6 +347,17 @@ class LLMClient:
 
     @staticmethod
     def _build_providers(settings: Settings) -> List[_Provider]:
+        # Look for a local model before deciding anything. A user who installed
+        # Ollama should not have to edit a file to be understood; if nothing is
+        # running this costs two seconds on a connection that is refused
+        # immediately, and changes nothing.
+        try:
+            from . import local_brain
+
+            local_brain.apply_to_settings(settings)
+        except Exception as exc:  # discovery must never prevent start-up
+            logger.debug("local model discovery skipped: %s", exc)
+
         builders = {
             "openai": lambda: _OpenAICompatible(settings, "openai", settings.openai_base_url, settings.openai_api_key, settings.openai_model),
             "openrouter": lambda: _OpenAICompatible(
