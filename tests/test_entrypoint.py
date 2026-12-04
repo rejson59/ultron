@@ -56,7 +56,12 @@ def test_a_normal_start_writes_its_output_to_the_log(frozen_env, monkeypatch):
 
     log = _log_file(frozen_env)
     assert log.is_file(), "a windowed build has no console — the log is the only evidence"
-    assert "0.4.0" in log.read_text(encoding="utf-8")
+    # Read the version from the package rather than pinning it here: a hard-coded
+    # string turns every release into a failing test, and the point of this
+    # assertion is that output reaches the log at all.
+    from ultron import __version__
+
+    assert __version__ in log.read_text(encoding="utf-8")
 
 
 def test_a_crash_is_written_down_instead_of_vanishing(frozen_env, monkeypatch):

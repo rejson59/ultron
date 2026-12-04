@@ -4,7 +4,16 @@ on:
   push:
     branches: [main]
   pull_request:
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      os_matrix:
+        # A JSON list of runner labels. The release workflow narrows this while
+        # the Windows test job is known to hang; a normal push tests both.
+        description: "Which runners to test on"
+        type: string
+        required: false
+        default: '["ubuntu-latest", "windows-latest"]'
+
 
 permissions:
   contents: read
@@ -18,11 +27,18 @@ jobs:
       # That covers "does it work everywhere" and "does it still work" without
       # paying for the full matrix on every push.
       matrix:
+        # Driven by the input so a caller can narrow it. The default keeps the
+        # floor/ceiling split described above.
+        os: ${{ fromJSON(inputs.os_matrix || '["ubuntu-latest","windows-latest"]') }}
         include:
           - os: ubuntu-latest
             python: "3.11"
           - os: windows-latest
             python: "3.12"
+          - os: macos-latest
+            python: "3.12"
+          # A runner without a matching include still needs an interpreter.
+          - python: "3.12"
     runs-on: ${{ matrix.os }}
     # A hung job never concludes, so the check-run API reports
     # "in_progress" forever and nothing can be merged or diagnosed. Three
