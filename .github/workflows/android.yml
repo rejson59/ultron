@@ -64,6 +64,13 @@ jobs:
           set -euo pipefail
           curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
           unzip -q -o /tmp/gradle.zip -d /tmp
+          echo "--- gradle version ---"
+          /tmp/gradle-8.7/bin/gradle --version
+          echo "--- configure the project (surfaces plugin resolution errors here) ---"
+          /tmp/gradle-8.7/bin/gradle --no-daemon --stacktrace help || {
+            echo "::error::Gradle could not configure the project; see the stacktrace above"
+            exit 1
+          }
           /tmp/gradle-8.7/bin/gradle --no-daemon wrapper --gradle-version 8.7 --distribution-type bin
           test -x gradlew || chmod +x gradlew
           test -f gradle/wrapper/gradle-wrapper.jar
