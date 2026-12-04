@@ -6,6 +6,7 @@ A stub service replaces the LLM-backed one so nothing here needs a model.
 from __future__ import annotations
 
 import json
+import os
 import threading
 import urllib.error
 import urllib.request
@@ -141,5 +142,9 @@ def test_token_file_is_private(tmp_path, monkeypatch):
     first = api.load_or_create_token()
     second = api.load_or_create_token()
     assert first == second and len(first) > 20
-    mode = oct((tmp_path / "api_token").stat().st_mode)[-3:]
-    assert mode == "600"
+    assert (tmp_path / "api_token").read_text().strip() == first
+    # POSIX mode bits do not exist on Windows, where chmod only toggles the
+    # read-only flag — asserting 0600 there would fail for the wrong reason.
+    if os.name == "posix":
+        mode = oct((tmp_path / "api_token").stat().st_mode)[-3:]
+        assert mode == "600"
