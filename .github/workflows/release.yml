@@ -45,14 +45,20 @@ jobs:
 
       - name: Smoke-test the binary (no model needed)
         shell: bash
+        # A windowed build (console=False) has no attached console and starts
+        # the GUI when invoked with no argument, so a naive smoke test can hang
+        # the job. Pass real arguments, and give every call a deadline so a
+        # regression fails the build instead of stalling it for six hours.
         run: |
+          set -euo pipefail
+          NAME="${{ matrix.binary }}"
           if [ "${{ runner.os }}" = "Windows" ]; then
-            ./dist/${{ matrix.binary }} --version
-            ./dist/${{ matrix.binary }} doctor || true
+            timeout 120 "./dist/$NAME" --version
+            timeout 120 "./dist/$NAME" doctor || true
           else
-            chmod +x dist/${{ matrix.binary }}
-            ./dist/${{ matrix.binary }} --version
-            ./dist/${{ matrix.binary }} doctor || true
+            chmod +x "dist/$NAME"
+            timeout 120 "./dist/$NAME" --version
+            timeout 120 "./dist/$NAME" doctor || true
           fi
 
       - name: Package the phone PWA next to the binary
