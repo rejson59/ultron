@@ -160,7 +160,7 @@ def test_zip_extraction_works_for_a_normal_archive(tmp_path):
         zf.writestr("ultron.exe", "binary")
         zf.writestr("web/index.html", "<html>")
     updater._extract(archive, tmp_path / "out")
-    assert (tmp_path / "out" / "ultron.exe").read_text() == "binary"
+    assert (tmp_path / "out" / "ultron.exe").read_text(encoding="utf-8") == "binary"
     assert (tmp_path / "out" / "web" / "index.html").exists()
 
 

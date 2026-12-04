@@ -39,7 +39,7 @@ def test_linux_entry_is_a_valid_desktop_file():
     try:
         assert result["ok"] == "true"
         entry = shortcut.shortcut_paths()[0]
-        text = entry.read_text()
+        text = entry.read_text(encoding="utf-8")
         # The minimum a desktop environment needs to show and launch the app.
         assert text.startswith("[Desktop Entry]")
         assert "Type=Application" in text
@@ -57,9 +57,9 @@ def test_linux_entry_is_a_valid_desktop_file():
 def test_install_is_idempotent_and_remove_cleans_up():
     try:
         shortcut.install_shortcuts()
-        first = shortcut.shortcut_paths()[0].read_text()
+        first = shortcut.shortcut_paths()[0].read_text(encoding="utf-8")
         shortcut.install_shortcuts()   # second run must not fail or duplicate
-        assert shortcut.shortcut_paths()[0].read_text() == first
+        assert shortcut.shortcut_paths()[0].read_text(encoding="utf-8") == first
     finally:
         removed = shortcut.uninstall_shortcuts()
     assert removed >= 1

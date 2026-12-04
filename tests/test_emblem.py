@@ -56,8 +56,8 @@ def test_committed_assets_exist_and_are_wired():
     assert (ROOT / "src" / "ultron" / "gui" / "assets" / "ultron.png").is_file()
     # The hero art is a CSS background, the nav mark is an <img>: both must
     # point at assets that exist.
-    html = (ROOT / "site" / "index.html").read_text()
-    css = (ROOT / "site" / "assets" / "site.css").read_text()
+    html = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
+    css = (ROOT / "site" / "assets" / "site.css").read_text(encoding="utf-8")
     assert "assets/ultron-logo-96.png" in html
     assert "assets/ultron-emblem.jpg" in css
 
@@ -66,8 +66,8 @@ def test_site_is_self_contained():
     """No external font/CDN requests: the page must work behind any proxy."""
     import re
 
-    html = (ROOT / "site" / "index.html").read_text()
-    css = (ROOT / "site" / "assets" / "site.css").read_text()
+    html = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
+    css = (ROOT / "site" / "assets" / "site.css").read_text(encoding="utf-8")
     for text in (html, css):
         assert not re.search(r"https?://(fonts|cdn|unpkg|jsdelivr)", text)
 
@@ -76,7 +76,7 @@ def test_site_is_bilingual():
     """Every translatable node must carry both languages."""
     import re
 
-    html = (ROOT / "site" / "index.html").read_text()
+    html = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
     en = len(re.findall(r'data-en="', html))
     pl = len(re.findall(r'data-pl="', html))
     assert en > 80, "expected a fully translated page"
