@@ -47,6 +47,8 @@ def _explain_failure(log_path) -> None:
         + (tail or "Brak szczegółów.")
         + ("\n\nPełny log: " + str(log_path) if log_path else "")
     )
+    # Tk is not guaranteed: a slim Python or a headless Linux box has no
+    # tkinter. The failure must still be visible, so try each route in turn.
     try:
         import tkinter
         from tkinter import messagebox
@@ -55,6 +57,14 @@ def _explain_failure(log_path) -> None:
         root.withdraw()
         messagebox.showerror("Ultron", message)
         root.destroy()
+        return
+    except Exception:
+        pass
+    # Windows fallback: a native message box with no extra dependency.
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(0, message, "Ultron", 0x10)  # type: ignore[attr-defined]
         return
     except Exception:
         pass
