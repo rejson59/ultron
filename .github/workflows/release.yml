@@ -62,13 +62,16 @@ jobs:
           cp README.md LICENSE dist/
           # Each OS produces exactly one archive format; uploading a pattern
           # for the format it does not produce would silently drop the file.
+          # The archive must stay INSIDE the workspace: upload-artifact rejects
+          # any pattern containing '..'.
+          mkdir -p release
           cd dist
           if [ "${{ runner.os }}" = "Windows" ]; then
-            powershell -Command "Compress-Archive -Path * -DestinationPath ../${{ matrix.artifact }}.zip"
-            echo "ARCHIVE=../${{ matrix.artifact }}.zip" >> "$GITHUB_ENV"
+            powershell -Command "Compress-Archive -Path * -DestinationPath ../release/${{ matrix.artifact }}.zip"
+            echo "ARCHIVE=release/${{ matrix.artifact }}.zip" >> "$GITHUB_ENV"
           else
-            tar -czf ../${{ matrix.artifact }}.tar.gz .
-            echo "ARCHIVE=../${{ matrix.artifact }}.tar.gz" >> "$GITHUB_ENV"
+            tar -czf ../release/${{ matrix.artifact }}.tar.gz .
+            echo "ARCHIVE=release/${{ matrix.artifact }}.tar.gz" >> "$GITHUB_ENV"
           fi
 
       - uses: actions/upload-artifact@v4
