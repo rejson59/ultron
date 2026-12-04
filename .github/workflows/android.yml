@@ -56,13 +56,16 @@ jobs:
 
       # The wrapper JAR is a binary and is not committed, so CI generates it
       # once from the pinned Gradle distribution instead of trusting a blob.
+      # Gradle needs the generated settings file on disk before it can resolve
+      # the plugins, so this runs even though the APK itself is the real target.
       - name: Generate the Gradle wrapper
         working-directory: android
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
-          unzip -q /tmp/gradle.zip -d /tmp
-          /tmp/gradle-8.7/bin/gradle wrapper --gradle-version 8.7 --distribution-type bin
+          unzip -q -o /tmp/gradle.zip -d /tmp
+          /tmp/gradle-8.7/bin/gradle --no-daemon wrapper --gradle-version 8.7 --distribution-type bin
+          test -f gradle/wrapper/gradle-wrapper.jar
 
       - name: Assemble the debug APK
         working-directory: android
