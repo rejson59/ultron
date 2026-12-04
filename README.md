@@ -31,6 +31,32 @@
 | **Patterns** | Notices repeated requests (`"check the bitcoin price" ×7`) and proposes forging them, with the evidence and the counts. |
 | **Routines** | Scheduled habits (`hourly`/`daily`/`weekly`) stored in SQLite, listed and fired through the CLI, agent or phone. |
 
+## Windows: one file, and it installs itself
+
+Download `Ultron-Setup.exe` from the [latest release](https://github.com/rejson59/ultron/releases/latest)
+and double-click it. That is the whole procedure — there is no separate
+installer to run afterwards.
+
+The executable *is* the installer. It asks for a folder (default
+`%LOCALAPPDATA%\Ultron`), copies the complete application there — staged in a
+sibling folder and swapped in, so an interrupted install leaves the previous
+one working — creates a Start-menu entry that points at the installed copy, and
+relaunches from it. Your data stays in `%USERPROFILE%\.ultron` and survives both
+reinstalling and uninstalling.
+
+```powershell
+Ultron-Setup.exe setup D:\Apps\Ultron   # skip the dialog, choose the folder upfront
+ultron uninstall                        # remove shortcuts and files, keep your data
+```
+
+Prefer no install at all? `ultron-windows-x64.zip` is the same build as a
+portable folder.
+
+**If nothing appears when you run it,** read `%USERPROFILE%\.ultron\ultron.log`.
+Every start writes there, and a crash shows the last lines in a dialog. In 0.3 a
+missing GUI made the window flash and disappear with no trace at all; that is
+fixed in 0.4 and covered by a test.
+
 ## Quick start
 
 Requirements: **Python 3.11+**, and for the RE arm **Node.js 22.23.4+ /
@@ -140,6 +166,7 @@ ultron update              # check, download, verify SHA-256, swap, restart
 ultron update --no-restart # stage it and exit
 ultron install             # add to the app list (Start menu on Windows)
 ultron install --remove    # take the entry back out
+ultron setup [folder]      # frozen build: install into a folder (GUI wizard without an argument)
 ```
 
 The desktop app checks GitHub shortly after launch and shows an **Update**
@@ -297,7 +324,7 @@ libraries.
 `packaging/ultron.spec` produces a single-file binary with PyInstaller; the
 `web/` PWA is bundled inside it so `ultron serve` works from the frozen exe.
 Tagging `v*` runs `.github/workflows/release.yml`, which tests on
-Linux + Windows, builds `ultron-windows-x64.zip`, `ultron-linux-x64.tar.gz`
+Linux + Windows, builds `Ultron-Setup.exe`, `ultron-windows-x64.zip`, `ultron-linux-x64.tar.gz`
 and `ultron-macos-arm64.tar.gz`, and attaches them to the GitHub release.
 The project site in `site/` deploys to GitHub Pages through
 `.github/workflows/pages.yml`.
