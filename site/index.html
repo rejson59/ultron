@@ -22,6 +22,7 @@
     </a>
     <div class="links">
       <a class="navlink" href="#capabilities" data-en="Capabilities" data-pl="Możliwości">Capabilities</a>
+      <a class="navlink" href="#skills" data-en="Skills" data-pl="Umiejętności">Skills</a>
       <a class="navlink" href="#how" data-en="How it works" data-pl="Jak działa">How it works</a>
       <a class="navlink" href="#compare" data-en="Comparison" data-pl="Porównanie">Comparison</a>
       <a class="navlink" href="#install" data-en="Download" data-pl="Pobierz">Download</a>
@@ -39,19 +40,20 @@
 
 <header class="hero" id="top">
   <div class="hero-art" aria-hidden="true"></div>
+  <canvas id="orb" aria-hidden="true"></canvas>
   <div class="hero-veil" aria-hidden="true"></div>
   <div class="hero-inner wrap">
     <span class="kicker">
       <i></i>
-      <span data-en="v0.3 · Python · Windows · Linux · Android" data-pl="v0.3 · Python · Windows · Linux · Android">v0.3 · Python · Windows · Linux · Android</span>
+      <span data-en="v0.4 · Python · Windows · Linux · Android" data-pl="v0.4 · Python · Windows · Linux · Android">v0.4 · Python · Windows · Linux · Android</span>
     </span>
 
     <h1>
       <span data-en="An agent that" data-pl="Agent, który">An agent that</span><br>
       <span data-en="rewrites itself" data-pl="przepisuje sam siebie">rewrites itself</span>
       <span class="thin"
-            data-en="Writes new skills when you need them. Repairs its own crashes. Proves every change in a sandbox. And still answers on your phone."
-            data-pl="Pisze nowe umiejętności, gdy ich potrzebujesz. Naprawia własne awarie. Każdą zmianę udowadnia w piaskownicy. I nadal odpowiada na Twoim telefonie.">Writes new skills when you need them. Repairs its own crashes. Proves every change in a sandbox. And still answers on your phone.</span>
+            data-en="Thirteen skills out of the box, from file tidy-up to screen reading. It writes the fourteenth when you need it, proves it in a sandbox, and repairs its own crashes. The phone runs the same agent — not a remote control."
+            data-pl="Trzynaście umiejętności od razu: od porządkowania plików po czytanie ekranu. Czternastą napisze, gdy jej potrzebujesz, udowodni ją w piaskownicy i naprawi własne awarie. Telefon uruchamia tego samego agenta — to nie pilot do komputera.">Thirteen skills out of the box, from file tidy-up to screen reading. It writes the fourteenth when you need it, proves it in a sandbox, and repairs its own crashes. The phone runs the same agent — not a remote control.</span>
     </h1>
 
     <div class="cta">
@@ -126,10 +128,34 @@
 
       <article class="card reveal">
         <div class="glyph">📱</div>
-        <h3 data-en="Phone control" data-pl="Sterowanie z telefonu">Phone control</h3>
-        <p data-en="A local API and an installable PWA: token streaming over WebSocket, dictation, forge, heal, system status. Token-authenticated off localhost."
-           data-pl="Lokalne API i instalowalna PWA: streaming tokenów po WebSocket, dyktowanie, kuźnia, leczenie, status systemu. Token wymagany poza localhost.">A local API and an installable PWA: token streaming over WebSocket, dictation, forge, heal, system status. Token-authenticated off localhost.</p>
-        <span class="tagline" data-en="same agent, same memory" data-pl="ten sam agent, ta sama pamięć">same agent, same memory</span>
+        <h3 data-en="A phone that works alone" data-pl="Telefon, który działa sam">A phone that works alone</h3>
+        <p data-en="The APK carries CPython and the whole agent. Close the laptop and it keeps answering, keeps its own memory, keeps forging. It is not a thin client pointed at your PC."
+           data-pl="APK zawiera CPython i całego agenta. Zamknij laptopa, a telefon dalej odpowiada, ma własną pamięć i dalej wykuwa. To nie cienki klient wskazujący na Twój komputer.">The APK carries CPython and the whole agent. Close the laptop and it keeps answering, keeps its own memory, keeps forging. It is not a thin client pointed at your PC.</p>
+        <span class="tagline" data-en="Chaquopy · arm64 · offline-first" data-pl="Chaquopy · arm64 · działa bez sieci">Chaquopy · arm64 · offline-first</span>
+      </article>
+
+      <article class="card reveal">
+        <div class="glyph">🔗</div>
+        <h3 data-en="Devices that find each other" data-pl="Urządzenia, które się znajdują">Devices that find each other</h3>
+        <p data-en="When both are awake they pair with a six-digit code and share a signed channel. Ask the phone to open something on the desktop, or the reverse — the task runs where the app lives."
+           data-pl="Gdy oba są uruchomione, parują się sześciocyfrowym kodem i dzielą podpisany kanał. Poproś telefon, żeby otworzył coś na desktopie, albo odwrotnie — zadanie wykonuje to urządzenie, na którym jest aplikacja.">When both are awake they pair with a six-digit code and share a signed channel. Ask the phone to open something on the desktop, or the reverse — the task runs where the app lives.</p>
+        <span class="tagline" data-en="UDP discovery · HMAC · revocable" data-pl="UDP discovery · HMAC · odwoływalne">UDP discovery · HMAC · revocable</span>
+      </article>
+
+      <article class="card reveal">
+        <div class="glyph">👁</div>
+        <h3 data-en="It can look" data-pl="Potrafi patrzeć">It can look</h3>
+        <p data-en="“What is this error?” — a screenshot goes to the model at 1280 px, downscaled before it leaves the process, and the answer quotes the message back. Never silent: a switch in the UI shows when the camera is open."
+           data-pl="„Co to za błąd?” — zrzut ekranu trafia do modelu w 1280 px, pomniejszony zanim opuści proces, a odpowiedź cytuje komunikat. Nigdy po cichu: w interfejsie widać, kiedy podgląd jest otwarty.">“What is this error?” — a screenshot goes to the model at 1280 px, downscaled before it leaves the process, and the answer quotes the message back. Never silent: a switch in the UI shows when the camera is open.</p>
+        <span class="tagline" data-en="one call, one image" data-pl="jedno wywołanie, jeden obraz">one call, one image</span>
+      </article>
+
+      <article class="card reveal">
+        <div class="glyph">🔐</div>
+        <h3 data-en="Asked once. Never again." data-pl="Zapyta raz. Potem nigdy.">Asked once. Never again.</h3>
+        <p data-en="One setup screen lists every capability with a plain-language reason and a risk label. Answer it once; the answer is remembered. A refusal is honoured instead of re-prompted."
+           data-pl="Jedno okno konfiguracji wymienia każdą możliwość z wyjaśnieniem po ludzku i oznaczeniem ryzyka. Odpowiedz raz; odpowiedź jest zapamiętana. Odmowa jest szanowana, a nie pytana ponownie.">One setup screen lists every capability with a plain-language reason and a risk label. Answer it once; the answer is remembered. A refusal is honoured instead of re-prompted.</p>
+        <span class="tagline" data-en="13 grants · stored, revocable" data-pl="13 zgód · zapisane, odwoływalne">13 grants · stored, revocable</span>
       </article>
 
       <article class="card reveal">
@@ -156,6 +182,43 @@
         <span class="tagline" data-en="evidence, not guesses" data-pl="dowody, nie domysły">evidence, not guesses</span>
       </article>
     </div>
+  </div>
+</section>
+
+<!-- ── the shelf ────────────────────────────────────────────────────── -->
+<section id="skills">
+  <div class="wrap">
+    <div class="sec-head split">
+      <div>
+        <p class="eyebrow" data-en="Out of the box" data-pl="Od razu po instalacji">Out of the box</p>
+        <h2 data-html="1"
+            data-en="Thirteen skills, <em>before you ask for one</em>"
+            data-pl="Trzynaście umiejętności, <em>zanim o nie poprosisz</em>">Thirteen skills, <em>before you ask for one</em></h2>
+      </div>
+      <p class="sec-lede"
+         data-en="The forge is for what nobody thought of. The common work is already here, written as ordinary skills with declarations, permissions and tests — so you can read them, fork them or delete them."
+         data-pl="Kuźnia jest od tego, czego nikt nie przewidział. Zwykła praca jest już gotowa, zapisana jako zwykłe umiejętności z deklaracjami, uprawnieniami i testami — możesz je przeczytać, skopiować albo usunąć.">The forge is for what nobody thought of. The common work is already here, written as ordinary skills with declarations, permissions and tests — so you can read them, fork them or delete them.</p>
+    </div>
+
+    <div class="chips reveal">
+      <span class="chip"><b>file_search</b><i data-en="find by name, type or content" data-pl="szukaj po nazwie, typie lub treści">find by name, type or content</i></span>
+      <span class="chip"><b>file_read</b><i data-en="read with a size guard" data-pl="czytaj z limitem rozmiaru">read with a size guard</i></span>
+      <span class="chip"><b>file_write</b><i data-en="write, keeping a backup" data-pl="zapisuj, zachowując kopię">write, keeping a backup</i></span>
+      <span class="chip"><b>file_organize</b><i data-en="sort a messy folder, dry-run first" data-pl="porządkuj folder, najpierw na próbę">sort a messy folder, dry-run first</i></span>
+      <span class="chip"><b>app_launch</b><i data-en="apps, URLs, folders" data-pl="aplikacje, adresy, foldery">apps, URLs, folders</i></span>
+      <span class="chip"><b>window_control</b><i data-en="list, focus, minimise, close" data-pl="lista, przełącz, minimalizuj, zamknij">list, focus, minimise, close</i></span>
+      <span class="chip"><b>system_control</b><i data-en="CPU, RAM, battery, processes" data-pl="CPU, RAM, bateria, procesy">CPU, RAM, battery, processes</i></span>
+      <span class="chip"><b>net_scan</b><i data-en="who is on the Wi-Fi" data-pl="kto jest w Wi-Fi">who is on the Wi-Fi</i></span>
+      <span class="chip"><b>clipboard</b><i data-en="read and write" data-pl="czytaj i pisz">read and write</i></span>
+      <span class="chip"><b>screen_look</b><i data-en="what is on screen" data-pl="co jest na ekranie">what is on screen</i></span>
+      <span class="chip"><b>notebook</b><i data-en="notes in a file you can read" data-pl="notatki w pliku, który przeczytasz">notes in a file you can read</i></span>
+      <span class="chip"><b>notes_search</b><i data-en="search what you told it before" data-pl="szukaj tego, co już mówiłeś">search what you told it before</i></span>
+      <span class="chip"><b>android_control</b><i data-en="battery, screen, taps, intents" data-pl="bateria, ekran, kliknięcia, intencje">battery, screen, taps, intents</i></span>
+    </div>
+
+    <p class="aside reveal"
+       data-en="And when something is missing: it says so, forges the skill, proves it in the Crucible, loads it, and only then does the work."
+       data-pl="A gdy czegoś brakuje: mówi to wprost, wykuwa umiejętność, udowadnia ją w Tygielu, ładuje — i dopiero wtedy wykonuje zadanie.">And when something is missing: it says so, forges the skill, proves it in the Crucible, loads it, and only then does the work.</p>
   </div>
 </section>
 
@@ -284,19 +347,24 @@
             <td class="us" data-en="in-app, SHA-256 verified" data-pl="w aplikacji, weryfikacja SHA-256">in-app, SHA-256 verified</td>
           </tr>
           <tr>
-            <td data-en="Native audio in/out" data-pl="Natywne audio we/wy">Native audio in/out</td>
+            <td data-en="Sees the screen" data-pl="Widzi ekran">Sees the screen</td>
             <td><span class="dot-no">—</span></td>
-            <td class="us" data-en="file-based TTS + STT" data-pl="TTS i STT przez pliki">file-based TTS + STT</td>
-          </tr>
-          <tr>
-            <td data-en="Real-time vision" data-pl="Wizja w czasie rzeczywistym">Real-time vision</td>
-            <td><span class="dot-no">—</span></td>
-            <td><span class="warn" data-en="not yet — 0.4" data-pl="jeszcze nie — 0.4">not yet — 0.4</span></td>
+            <td class="us" data-en="screenshot on request, 1280 px" data-pl="zrzut na żądanie, 1280 px">screenshot on request, 1280 px</td>
           </tr>
           <tr>
             <td data-en="Native Android app" data-pl="Natywna aplikacja Android">Native Android app</td>
             <td><span class="dot-no">—</span></td>
-            <td><span class="warn" data-en="PWA instead (PyQt6 cannot be packaged)" data-pl="zamiast tego PWA (PyQt6 nie da się spakować)">PWA instead (PyQt6 cannot be packaged)</span></td>
+            <td class="us" data-en="APK, runs the agent itself" data-pl="APK, uruchamia samego agenta">APK, runs the agent itself</td>
+          </tr>
+          <tr>
+            <td data-en="Continuous video stream" data-pl="Ciągły strumień wideo">Continuous video stream</td>
+            <td><span class="dot-no">—</span></td>
+            <td><span class="warn" data-en="not yet — frame on request only" data-pl="jeszcze nie — tylko klatka na żądanie">not yet — frame on request only</span></td>
+          </tr>
+          <tr>
+            <td data-en="Native audio in/out" data-pl="Natywne audio we/wy">Native audio in/out</td>
+            <td><span class="dot-no">—</span></td>
+            <td><span class="warn" data-en="file-based TTS + STT" data-pl="TTS i STT przez pliki">file-based TTS + STT</span></td>
           </tr>
         </tbody>
       </table>
@@ -379,17 +447,19 @@ open -a Ultron</pre>
 
       <div class="pane" data-pane="phone">
         <div class="note" style="margin-top:0">
-          <strong data-en="There is no .apk, deliberately." data-pl="Nie ma .apk i jest to celowe.">There is no .apk, deliberately.</strong>
-          <span data-en=" Ultron's desktop shell is PyQt6, which cannot be packaged for Android. Shipping a wrapper that cannot run would be worse than shipping nothing. The phone experience is an installable PWA served by your own desktop — the same agent, the same memory, real token streaming."
-                data-pl=" Powłoka desktopowa Ultrona to PyQt6, którego nie da się spakować na Androida. Wysyłanie opakowania, które nie działa, byłoby gorsze niż brak. Doświadczenie na telefonie to instalowalna PWA serwowana z Twojego komputera — ten sam agent, ta sama pamięć, prawdziwy streaming tokenów."> Ultron's desktop shell is PyQt6, which cannot be packaged for Android. Shipping a wrapper that cannot run would be worse than shipping nothing. The phone experience is an installable PWA served by your own desktop — the same agent, the same memory, real token streaming.</span>
+          <strong data-en="The APK runs Python itself." data-pl="APK sam uruchamia Pythona.">The APK runs Python itself.</strong>
+          <span data-en=" Chaquopy bundles CPython and the whole agent inside the app, so the phone does not need your computer to think, remember or forge. When both are on the same Wi-Fi they pair — a six-digit code, a signed channel — and either can hand the other a task. Without a desktop, the phone is simply on its own."
+                data-pl=" Chaquopy pakuje CPython i całego agenta do aplikacji, więc telefon nie potrzebuje Twojego komputera, żeby myśleć, pamiętać czy wykuwać. Gdy oba są w tej samej sieci Wi-Fi, parują się — sześciocyfrowy kod, podpisany kanał — i każde może przekazać drugiemu zadanie. Bez komputera telefon po prostu działa sam."> Chaquopy bundles CPython and the whole agent inside the app, so the phone does not need your computer to think, remember or forge. When both are on the same Wi-Fi they pair — a six-digit code, a signed channel — and either can hand the other a task. Without a desktop, the phone is simply on its own.</span>
         </div>
-        <pre><span class="c"># On the computer:</span>
-<span class="k">ultron serve</span>
-<span class="c">→ phone: http://192.168.x.x:8765</span>
-<span class="c">→ token: .ultron/api_token   (required off localhost)</span>
+        <pre><span class="c"># Install the APK, open it once, allow what it asks for.
+# It runs the agent on the phone: no computer needed.</span>
 
-<span class="c"># On the phone: open the URL → “Add to Home Screen”.
-# Termux works too, if you want the CLI natively:</span>
+<span class="c"># To have the two work together, on the same Wi-Fi:</span>
+<span class="k">ultron pair</span>              <span class="c"># on one device: shows a code</span>
+<span class="k">ultron pair --connect 123456</span>   <span class="c"># on the other</span>
+<span class="k">ultron pair --devices</span>    <span class="c"># who is trusted, and how to revoke</span>
+
+<span class="c"># Termux, if you want the CLI on the phone as well:</span>
 pkg install python git clang &amp;&amp; pip install ultron</pre>
       </div>
 
@@ -453,6 +523,7 @@ ultron gui
   </div>
 </footer>
 
+<script src="assets/orb.js"></script>
 <script src="assets/site.js"></script>
 </body>
 </html>

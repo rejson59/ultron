@@ -1,0 +1,40 @@
+{
+  "name": "app_launch",
+  "description": "Open an application, a website or a folder. Use when the user says 'open', 'launch' or 'start' something.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "open app",
+    "launch",
+    "start the program",
+    "otwórz",
+    "uruchom",
+    "odpal"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "target": {
+        "type": "STRING",
+        "description": "App name ('spotify', 'notepad'), URL (https://...) or a path."
+      },
+      "args": {
+        "type": "STRING",
+        "description": "Optional arguments passed to the application."
+      }
+    },
+    "required": [
+      "target"
+    ]
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": true
+  },
+  "tags": [
+    "apps",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}

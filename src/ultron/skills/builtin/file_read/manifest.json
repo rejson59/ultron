@@ -1,0 +1,44 @@
+{
+  "name": "file_read",
+  "description": "Read a text file and return its contents, optionally only the first N lines. Use for documents, logs, configs and source code.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "read file",
+    "show me the file",
+    "open the document",
+    "przeczytaj plik",
+    "pokaż plik",
+    "co jest w pliku"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "path": {
+        "type": "STRING",
+        "description": "Absolute or ~-relative path to the file."
+      },
+      "lines": {
+        "type": "INTEGER",
+        "description": "Maximum lines to return (default 400)."
+      },
+      "offset": {
+        "type": "INTEGER",
+        "description": "First line to return, 1-based."
+      }
+    },
+    "required": [
+      "path"
+    ]
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": false
+  },
+  "tags": [
+    "files",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}

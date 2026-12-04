@@ -1,0 +1,50 @@
+{
+  "name": "file_search",
+  "description": "Find files by name, extension or content under a folder. Use when the user asks where a file is, or what is in a directory.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "find file",
+    "where is",
+    "search files",
+    "znajdź plik",
+    "gdzie jest plik",
+    "wyszukaj pliki"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "query": {
+        "type": "STRING",
+        "description": "Text to match in the file name (empty matches everything)."
+      },
+      "root": {
+        "type": "STRING",
+        "description": "Folder to search, defaults to the home directory."
+      },
+      "extension": {
+        "type": "STRING",
+        "description": "Only files with this extension, e.g. 'pdf'."
+      },
+      "contains": {
+        "type": "STRING",
+        "description": "Only files whose text content contains this string."
+      },
+      "limit": {
+        "type": "INTEGER",
+        "description": "Maximum results (default 40)."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": false
+  },
+  "tags": [
+    "files",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}

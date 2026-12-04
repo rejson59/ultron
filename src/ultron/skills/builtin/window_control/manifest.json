@@ -1,0 +1,40 @@
+{
+  "name": "window_control",
+  "description": "List open windows, focus one, minimise or close them. Use when the user wants to switch to a window or tidy the desktop.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "list windows",
+    "switch to window",
+    "close the window",
+    "minimise",
+    "pokaż okna",
+    "przełącz okno",
+    "zamknij okno",
+    "zminimalizuj"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "action": {
+        "type": "STRING",
+        "description": "'list' (default), 'focus', 'minimise', 'close'."
+      },
+      "title": {
+        "type": "STRING",
+        "description": "Part of the window title, for focus/minimise/close."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": true
+  },
+  "tags": [
+    "apps",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}

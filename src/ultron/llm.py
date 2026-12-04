@@ -99,6 +99,10 @@ class _Provider:
         self.settings = settings
         self._client = httpx.Client(timeout=settings.request_timeout_s)
 
+    def vision(self, prompt: str, image_data_url: str, max_tokens: int = 900) -> str:
+        """One image + one question. Overridden by providers that can see."""
+        raise NotImplementedError(f"{self.name} does not accept images")
+
     def chat(self, messages: List[Message], temperature: float, max_tokens: int) -> str:  # pragma: no cover
         raise NotImplementedError
 
@@ -131,6 +135,36 @@ class _OpenAICompatible(_Provider):
             return data["choices"][0]["message"]["content"] or ""
         except (KeyError, IndexError) as exc:
             raise LLMError(f"{self.name} returned an unexpected shape: {exc}") from exc
+
+    def vision(self, prompt: str, image_data_url: str, max_tokens: int = 900) -> str:
+        headers = {"Content-Type": "application/json", **self.extra_headers}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        resp = self._client.post(
+            f"{self.base_url}/chat/completions",
+            headers=headers,
+            json={
+                "model": self.model,
+                "max_tokens": max_tokens,
+                "temperature": 0.2,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {"type": "image_url", "image_url": {"url": image_data_url}},
+                        ],
+                    }
+                ],
+            },
+        )
+        if resp.status_code >= 400:
+            raise LLMError(f"{self.name} vision HTTP {resp.status_code}: {resp.text[:300]}")
+        data = resp.json()
+        try:
+            return data["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError) as exc:
+            raise LLMError(f"{self.name} vision returned an unexpected shape: {exc}") from exc
 
     def chat_stream(self, messages: List[Message], temperature: float, max_tokens: int):
         """Yield content deltas (SSE). Falls back to one chunk if unsupported."""
@@ -211,6 +245,34 @@ class _Gemini(_Provider):
         except (KeyError, IndexError) as exc:
             raise LLMError(f"gemini returned an unexpected shape: {exc}") from exc
 
+    def vision(self, prompt: str, image_data_url: str, max_tokens: int = 900) -> str:
+        header, _, payload = image_data_url.partition(",")
+        mime = header.split(";")[0].split(":")[1] if ":" in header else "image/jpeg"
+        body = {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {"text": prompt},
+                        {"inline_data": {"mime_type": mime, "data": payload}},
+                    ],
+                }
+            ],
+            "generationConfig": {"temperature": 0.2, "maxOutputTokens": max_tokens},
+        }
+        resp = self._client.post(
+            f"{self.base_url}/models/{self.model}:generateContent",
+            headers={"x-goog-api-key": self.api_key, "Content-Type": "application/json"},
+            json=body,
+        )
+        if resp.status_code >= 400:
+            raise LLMError(f"gemini vision HTTP {resp.status_code}: {resp.text[:300]}")
+        data = resp.json()
+        try:
+            return data["candidates"][0]["content"]["parts"][0]["text"]
+        except (KeyError, IndexError) as exc:
+            raise LLMError(f"gemini vision returned an unexpected shape: {exc}") from exc
+
 
 class _Anthropic(_Provider):
     name = "anthropic"
@@ -244,6 +306,36 @@ class _Anthropic(_Provider):
             return "".join(block.get("text", "") for block in data["content"])
         except (KeyError, TypeError) as exc:
             raise LLMError(f"anthropic returned an unexpected shape: {exc}") from exc
+
+    def vision(self, prompt: str, image_data_url: str, max_tokens: int = 900) -> str:
+        header, _, payload = image_data_url.partition(",")
+        mime = header.split(";")[0].split(":")[1] if ":" in header else "image/jpeg"
+        body = {
+            "model": self.model,
+            "max_tokens": max_tokens,
+            "temperature": 0.2,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "image", "source": {"type": "base64", "media_type": mime, "data": payload}},
+                        {"type": "text", "text": prompt},
+                    ],
+                }
+            ],
+        }
+        resp = self._client.post(
+            f"{self.base_url}/messages",
+            headers={"x-api-key": self.api_key, "anthropic-version": "2023-06-01", "Content-Type": "application/json"},
+            json=body,
+        )
+        if resp.status_code >= 400:
+            raise LLMError(f"anthropic vision HTTP {resp.status_code}: {resp.text[:300]}")
+        data = resp.json()
+        try:
+            return "".join(block.get("text", "") for block in data["content"])
+        except (KeyError, TypeError) as exc:
+            raise LLMError(f"anthropic vision returned an unexpected shape: {exc}") from exc
 
 
 class LLMClient:

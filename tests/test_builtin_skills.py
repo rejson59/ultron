@@ -1,0 +1,167 @@
+"""The built-in skills are real capabilities, so they get real tests.
+
+Each one is executed through the registry — the same path the model uses —
+against a temporary home and a temporary folder. Nothing here touches the
+user's actual files.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from ultron import permissions
+from ultron.permissions import PermissionStore
+from ultron.skills.registry import SkillRegistry
+
+BUILTIN = Path(__file__).resolve().parent.parent / "src" / "ultron" / "skills" / "builtin"
+
+
+@pytest.fixture()
+def registry(tmp_path, monkeypatch):
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path / "home"))
+    store = PermissionStore(tmp_path / "home" / "permissions.json")
+    permissions.use_store(store)
+    store.grant_all()
+    reg = SkillRegistry([BUILTIN])
+    reg.discover()
+    yield reg
+    permissions.use_store(None)
+
+
+@pytest.fixture()
+def workspace(tmp_path):
+    folder = tmp_path / "work"
+    folder.mkdir()
+    (folder / "notes.txt").write_text("Zażółć gęślą jaźń\nline two\n", encoding="utf-8")
+    (folder / "budget.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+    (folder / "photo.jpg").write_bytes(b"\xff\xd8\xff")
+    return folder
+
+
+def test_every_builtin_has_a_valid_manifest():
+    names = set()
+    for folder in sorted(BUILTIN.iterdir()):
+        if not folder.is_dir():
+            continue
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        assert manifest["name"] == folder.name
+        assert len(manifest["description"]) > 30
+        assert manifest["permissions"]["files"] in ("none", "read", "write", "sandbox")
+        assert (folder / "skill.py").is_file()
+        names.add(manifest["name"])
+    assert len(names) >= 12, f"expected a useful library, found {len(names)}"
+
+
+def test_every_builtin_is_exposed_to_the_model(registry):
+    declared = {d["function"]["name"] for d in registry.tool_declarations()}
+    loaded = {s.manifest.name for s in registry.list()}
+    assert loaded <= declared, f"not offered to the model: {loaded - declared}"
+
+
+def test_file_write_then_read_roundtrip(registry, workspace):
+    target = workspace / "out" / "deep.txt"
+    written = registry.execute("file_write", {"path": str(target), "content": "héllo"})
+    assert written["ok"], written
+    assert target.read_text(encoding="utf-8") == "héllo"
+
+    read = registry.execute("file_read", {"path": str(target)})
+    assert read["ok"] and read["result"]["text"] == "héllo"
+
+
+def test_file_write_keeps_a_backup_of_what_it_replaces(registry, workspace):
+    target = workspace / "notes.txt"
+    registry.execute("file_write", {"path": str(target), "content": "new"})
+    backups = list(workspace.glob("notes.txt.bak-*"))
+    assert backups, "an overwrite must leave the old bytes recoverable"
+    assert "Zażółć" in backups[0].read_text(encoding="utf-8")
+
+
+def test_file_read_refuses_an_enormous_file(registry, workspace):
+    big = workspace / "big.log"
+    big.write_bytes(b"x" * 3_000_000)
+    result = registry.execute("file_read", {"path": str(big)})
+    assert result["ok"]
+    assert "error" in result["result"]
+
+
+def test_file_search_by_name_extension_and_content(registry, workspace):
+    by_name = registry.execute("file_search", {"root": str(workspace), "query": "notes"})
+    assert [r["name"] for r in by_name["result"]["results"]] == ["notes.txt"]
+
+    by_ext = registry.execute("file_search", {"root": str(workspace), "extension": "jpg"})
+    assert [r["name"] for r in by_ext["result"]["results"]] == ["photo.jpg"]
+
+    by_text = registry.execute("file_search", {"root": str(workspace), "contains": "jaźń"})
+    assert [r["name"] for r in by_text["result"]["results"]] == ["notes.txt"]
+
+
+def test_file_organize_is_a_dry_run_until_told_otherwise(registry, workspace):
+    preview = registry.execute("file_organize", {"folder": str(workspace)})
+    assert preview["ok"]
+    assert preview["result"]["dry_run"] is True
+    assert (workspace / "photo.jpg").exists(), "a dry run must not move anything"
+
+    applied = registry.execute("file_organize", {"folder": str(workspace), "dry_run": False})
+    assert applied["ok"] and applied["result"]["moved"] >= 3
+    assert (workspace / "images" / "photo.jpg").exists()
+    assert (workspace / "documents" / "notes.txt").exists()
+
+
+def test_notebook_add_then_find(registry):
+    before = registry.execute("notebook", {"action": "list"})["result"]["count"]
+    added = registry.execute("notebook", {"action": "add", "text": "kupić kawę", "tag": "todo"})
+    assert added["ok"], added
+    assert added["result"]["entries"] == before + 1
+    listed = registry.execute("notebook", {"action": "list"})
+    assert listed["result"]["count"] == before + 1
+    assert "kawę" in listed["result"]["entries"][0]["text"]
+
+    found = registry.execute("notebook", {"action": "search", "text": "kawa"})
+    assert found["result"]["count"] == 0   # accents matter: "kawa" != "kawę"
+    found = registry.execute("notebook", {"action": "search", "text": "kaw"})
+    assert found["result"]["count"] == 1
+
+
+def test_system_snapshot_reports_this_machine(registry):
+    result = registry.execute("system_control", {"action": "snapshot"})
+    assert result["ok"], result
+    assert "platform" in result["result"]
+
+
+def test_free_memory_lists_candidates_without_killing_anything(registry):
+    result = registry.execute("system_control", {"action": "free_memory"})
+    assert result["ok"]
+    assert result["result"]["note"], "the skill must state that it will not act unprompted"
+
+
+def test_net_scan_returns_addresses(registry):
+    result = registry.execute("net_scan", {})
+    assert result["ok"]
+    assert "local_ip" in result["result"]
+
+
+def test_a_denied_permission_never_runs_the_skill(tmp_path, monkeypatch):
+    """The check happens inside the skill, before any file is touched."""
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path / "home"))
+    store = PermissionStore(tmp_path / "home" / "permissions.json")
+    permissions.use_store(store)
+    store.apply([])          # onboarding answered "nothing"
+    reg = SkillRegistry([BUILTIN])
+    reg.discover()
+    target = tmp_path / "must-not-exist.txt"
+    result = reg.execute("file_write", {"path": str(target), "content": "x"})
+    permissions.use_store(None)
+    assert result["ok"] is False
+    assert "PermissionDenied" in result["error"]
+    assert not target.exists()
+
+
+def test_android_skill_explains_itself_on_a_desktop(registry):
+    result = registry.execute("android_control", {"action": "tap", "label": "Play"})
+    assert result["ok"]
+    body = result["result"]
+    assert "error" in body and "desktop" in body["error"]
+    assert "ultron pair" in body["hint"]

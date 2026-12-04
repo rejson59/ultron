@@ -293,6 +293,35 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_see_screen",
+                    "description": "Look at the user's screen and answer a question about it (what is shown, what an error says). Requires the screen.capture permission.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "question": {"type": "STRING", "description": "What to look for on screen."},
+                        },
+                        "required": [],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_permissions",
+                    "description": "Show which permissions are granted, and optionally grant or revoke one, or open first-run onboarding.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "action": {"type": "STRING", "description": "'list' (default), 'grant', 'revoke', 'onboard'."},
+                            "permission": {"type": "STRING", "description": "Permission id, e.g. 'files.write'."},
+                        },
+                        "required": [],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_patterns",
                     "description": "Show recurring requests worth turning into a forged skill, and due routines.",
                     "parameters": {"type": "OBJECT", "properties": {}},
@@ -378,6 +407,27 @@ class Agent:
             if detail == "network":
                 return system_mod.network_info()
             return system_mod.snapshot().to_dict()
+        if name == "ultron_see_screen":
+            note("tool", tool=name)
+            from . import vision
+
+            language = getattr(self.settings, "language", "pl")
+            return vision.describe(args.get("question", ""), self.llm, language=language)
+        if name == "ultron_permissions":
+            from . import permissions
+
+            store = permissions.store()
+            action = (args.get("action") or "list").lower()
+            target = args.get("permission") or ""
+            if action == "grant" and target:
+                store.grant(target)
+                return {"granted": store.granted()}
+            if action == "revoke" and target:
+                store.revoke(target)
+                return {"revoked": store.revoked()}
+            if action == "onboard":
+                return {"needs_onboarding": True, "catalog": store.summary()["catalog"]}
+            return store.summary()
         if name == "ultron_speak":
             from .voice import TextToSpeech
 

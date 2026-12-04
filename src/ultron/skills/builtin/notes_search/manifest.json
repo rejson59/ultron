@@ -1,0 +1,40 @@
+{
+  "name": "notes_search",
+  "description": "Search the user's own memory for things they told Ultron earlier. Use before saying you do not know something about the user.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "do you remember",
+    "what did I say",
+    "search memory",
+    "pamiętasz",
+    "co mówiłem",
+    "szukaj w pamięci"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "query": {
+        "type": "STRING",
+        "description": "What to look for."
+      },
+      "limit": {
+        "type": "INTEGER",
+        "description": "Maximum memories (default 8)."
+      }
+    },
+    "required": [
+      "query"
+    ]
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": false
+  },
+  "tags": [
+    "memory",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}

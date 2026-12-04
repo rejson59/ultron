@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ultron"
-version = "0.3.0"
+version = "0.4.0"
 description = "Self-evolving personal AI: forges its own skills, heals its own code, reverse-engineers anything."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -65,8 +65,9 @@ ultron = "ultron.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-# The phone PWA is looked up relative to the package, so it must ship inside it.
-ultron = ["web/*"]
+# The phone PWA and the built-in skills are looked up relative to the package,
+# so they must ship inside it.
+ultron = ["web/*", "gui/assets/*", "skills/builtin/*/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

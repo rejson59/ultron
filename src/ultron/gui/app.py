@@ -23,6 +23,8 @@ from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
+    QCheckBox,
+    QDialog,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -74,6 +76,95 @@ class Heartbeat(QWidget):
         painter.setBrush(colour)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawEllipse(1, 1, 10, 10)
+
+
+GROUP_LABELS = {
+    "device": "Urządzenie",
+    "files": "Pliki",
+    "network": "Sieć",
+    "apps": "Aplikacje i okna",
+    "vision": "Wzrok",
+    "automation": "Automatyzacja",
+}
+
+RISK_LABELS = {"low": "niskie ryzyko", "medium": "średnie ryzyko", "high": "wysokie ryzyko"}
+
+
+class PermissionSetup(QDialog):
+    """The single consent screen. Shown once, on first run, and never again.
+
+    Everything Ultron can ever touch is listed here — grouped by area, with a
+    plain-language reason and a risk label — so the user is never interrupted
+    mid-task to approve one capability at a time. Low-risk items start checked;
+    destructive ones start off and take a deliberate click.
+    """
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        from .. import permissions as perms
+
+        self.setWindowTitle("Ultron — uprawnienia")
+        self.setMinimumWidth(660)
+        self._boxes: dict[str, QCheckBox] = {}
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(26, 22, 26, 20)
+        layout.setSpacing(10)
+
+        title = QLabel("Jedno okno zgód — i koniec pytań")
+        title.setObjectName("h1")
+        layout.addWidget(title)
+        intro = QLabel(
+            "Zaznacz, na co Ultron może mieć dostęp. Ten wybór jest zapamiętany "
+            "i obowiązuje zawsze; nie zapyta ponownie przy każdej czynności. "
+            "Wszystko można zmienić później w Ustawieniach → Uprawnienia."
+        )
+        intro.setWordWrap(True)
+        intro.setObjectName("muted")
+        layout.addWidget(intro)
+
+        groups: dict[str, list] = {}
+        for permission in perms.CATALOG:
+            groups.setdefault(permission.group, []).append(permission)
+        for group, items in groups.items():
+            header = QLabel(GROUP_LABELS.get(group, group))
+            header.setObjectName("section")
+            layout.addWidget(header)
+            for permission in items:
+                box = QCheckBox(f"{permission.title_pl}   ·   {RISK_LABELS[permission.risk]}")
+                box.setChecked(permission.id in perms.PRESELECTED)
+                box.setToolTip(permission.why_pl)
+                detail = QLabel(permission.why_pl)
+                detail.setWordWrap(True)
+                detail.setObjectName("muted")
+                detail.setContentsMargins(24, 0, 0, 6)
+                layout.addWidget(box)
+                layout.addWidget(detail)
+                self._boxes[permission.id] = box
+
+        buttons = QHBoxLayout()
+        choose_all = QPushButton("Zaznacz wszystko")
+        choose_all.clicked.connect(lambda: [b.setChecked(True) for b in self._boxes.values()])
+        buttons.addWidget(choose_all)
+        buttons.addStretch(1)
+        accept = QPushButton("Zapisz i uruchom")
+        accept.setObjectName("primary")
+        accept.clicked.connect(self.accept)
+        buttons.addWidget(accept)
+        layout.addLayout(buttons)
+
+    def chosen(self) -> list[str]:
+        return [pid for pid, box in self._boxes.items() if box.isChecked()]
+
+
+def show_permission_setup() -> None:
+    from .. import permissions as perms
+
+    dialog = PermissionSetup()
+    if dialog.exec() == QDialog.DialogCode.Accepted:
+        perms.store().apply(dialog.chosen())
+    else:
+        # Closing the window is a decision too: honour it instead of nagging.
+        perms.store().apply([])
 
 
 class UltronWindow(QMainWindow):
@@ -566,6 +657,10 @@ def run() -> int:
     font = QFont("Inter")
     font.setPointSize(10)
     app.setFont(font)
+    from .. import permissions as perms
+
+    if not perms.store().asked:
+        show_permission_setup()
     try:
         window = UltronWindow()
     except Exception:

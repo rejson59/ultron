@@ -21,6 +21,11 @@ def ultron_home() -> Path:
     return (_REPO_ROOT / ".ultron").resolve()
 
 
+def builtin_skills_dir() -> Path:
+    """Skills that ship with the package. Read-only; user skills shadow them."""
+    return Path(__file__).resolve().parent / "skills" / "builtin"
+
+
 def user_skills_dir() -> Path:
     return ultron_home() / "skills"
 

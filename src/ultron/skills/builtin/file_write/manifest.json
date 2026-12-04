@@ -1,0 +1,45 @@
+{
+  "name": "file_write",
+  "description": "Create or overwrite a text file, or append to it. Use when the user asks to save something to disk.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "save to file",
+    "write file",
+    "create a file",
+    "zapisz do pliku",
+    "utwórz plik",
+    "dopisz do pliku"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "path": {
+        "type": "STRING",
+        "description": "Where to write. Parent folders are created."
+      },
+      "content": {
+        "type": "STRING",
+        "description": "Text to write."
+      },
+      "mode": {
+        "type": "STRING",
+        "description": "'write' (default) or 'append'."
+      }
+    },
+    "required": [
+      "path",
+      "content"
+    ]
+  },
+  "permissions": {
+    "network": false,
+    "files": "write",
+    "subprocess": false
+  },
+  "tags": [
+    "files",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}

@@ -50,6 +50,36 @@ Optional extras, if you want a smaller install: `gui` (PyQt6), `office`
 (document writers), `voice` (TTS + faster-whisper), `system` (psutil), `core`
 (server only), `all`.
 
+### What it can do before you teach it anything
+
+Thirteen skills ship with the package — `file_search`, `file_read`,
+`file_write`, `file_organize`, `app_launch`, `window_control`,
+`system_control`, `net_scan`, `clipboard`, `screen_look`, `notebook`,
+`notes_search`, `android_control`. They are ordinary skills: a manifest, a
+`skill.py`, declared permissions, and tests. Read them, fork them, delete them.
+The forge is for the fourteenth.
+
+```bash
+ultron init                # one consent screen, then a health check
+ultron see "co to za błąd?"  # look at the screen and answer
+```
+
+### The phone is not a remote control
+
+The APK (`android/`) bundles CPython through Chaquopy and runs the whole agent
+on the device: its own memory, its own skills, its own keys. Close the laptop
+and it still answers. When both are awake they can hand each other work:
+
+```bash
+ultron pair                      # shows a six-digit code
+ultron pair --connect 123456     # on the other device
+ultron pair --devices            # who is trusted; --remove to revoke
+```
+
+Pairing uses UDP broadcast to find the peer and HMAC-signed requests after
+that. The trust file stores only SHA-256 digests, and a revoked device is
+refused immediately.
+
 ### Update it, and let it sit in the Start menu
 
 The packaged build is a folder, not an installer, so it can replace its own
@@ -241,10 +271,6 @@ studying two public repositories:
   module loading, declared permissions, automatic rollback and audit.
 
 Ultron itself has **no licence yet**: none has been chosen, so the default applies (all rights reserved). This will be decided deliberately rather than inherited by accident.
-
-The detailed comparison against Brahma, and the proposals for what to build
-next (streaming voice, screen vision, OS automation, GUI state), live in
-[`docs/ROADMAP-GAPS.md`](docs/ROADMAP-GAPS.md).
 
 ## Roadmap
 
