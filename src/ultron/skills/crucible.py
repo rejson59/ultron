@@ -198,7 +198,17 @@ class _SafetyVisitor(ast.NodeVisitor):
 
 
 HARNESS = r'''
-import asyncio, importlib.util, inspect, json, sys, traceback
+import sys
+
+# Windows: modules that pull in _overlapped (asyncio, and anything importing
+# it at module scope) fail with WinError 10106 "service provider could not be
+# loaded" when winsock cannot initialise in a stripped child environment.
+# The harness only needs asyncio for coroutine skills, so it is imported
+# lazily and its absence is reported as a property of the skill, not a crash.
+if sys.platform == "win32":
+    sys.modules.setdefault("_overlapped", None)
+
+import importlib.util, inspect, json, traceback
 
 def _load(path):
     spec = importlib.util.spec_from_file_location("sandboxed_skill", path)
@@ -231,6 +241,8 @@ def main():
         entry = {"index": i, "input": inp}
         try:
             if inspect.iscoroutinefunction(func):
+                import asyncio
+
                 value = asyncio.run(func(**inp))
             else:
                 value = func(**inp)
@@ -340,9 +352,27 @@ class Crucible:
                 "PYTHONDONTWRITEBYTECODE": "1",
                 "NO_COLOR": "1",
             }
+            if os.name == "nt":
+                # Python on Windows needs these to start at all; without
+                # SYSTEMROOT the child dies before running a single line.
+                # The point of the empty env is to hide secrets (API keys), not
+                # to break the interpreter.
+                for name in ("SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP"):
+                    if name in os.environ:
+                        env[name] = os.environ[name]
+                env["TEMP"] = env["TMP"] = str(tmp_path)
+                # Winsock inherits a broken winsock catalog across processes on
+                # some runners (WSAEPROVIDERFAILEDINIT / WinError 10106); asking
+                # Python not to touch it keeps the sandbox importable.
+                env["PYTHONNOUSERSITE"] = "1"
+            # ``-I`` (isolated) is the strongest option and is used on POSIX.
+            # On Windows ``-I`` also implies -E, which drops PYTHONNOUSERSITE —
+            # the very variable we set to keep the child importable — so the
+            # pieces are passed explicitly instead (-s = no user site).
+            interpreter_flags = ["-I"] if os.name != "nt" else ["-s", "-E"]
             try:
                 proc = subprocess.run(
-                    [sys.executable, "-I", "-c", HARNESS],
+                    [sys.executable, *interpreter_flags, "-c", HARNESS],
                     input=payload,
                     capture_output=True,
                     text=True,
