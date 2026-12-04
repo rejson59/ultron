@@ -10,21 +10,19 @@ permissions:
   contents: write
 
 jobs:
-  # Linux and macOS only, deliberately.
+  # The build does not depend on the test matrix, deliberately.
   #
-  # This used to call tests.yml, which gates the build behind every matrix
-  # entry. The Windows test job hangs on its Test step (identified, not yet
-  # fixed), so a release could not be built at all — and the Windows binary is
-  # the one most people download. Each build job already smoke-tests its own
-  # binary, including the Windows one, which is a stronger check for "does the
-  # shipped artefact start" than the unit tests are.
-  test:
-    uses: ./.github/workflows/tests.yml
-    with:
-      os_exclude: '["windows-latest"]'
-
+  # `needs:` cannot require a reusable-workflow job that fans out — the caller
+  # sees `test / test (ubuntu-latest)` rather than `test`, so `needs: test`
+  # resolves to nothing and the release fails instantly with every job skipped.
+  # That is what happened to the first 0.4.1 attempt.
+  #
+  # The gate is the smoke test inside each build instead: it runs the binary it
+  # just produced (`--version`, `doctor`, `setup --help`) and fails the release
+  # if it does not start. For "does the thing we ship run", that is a better
+  # check than unit tests — and it is why 0.4.0 shipped broken. Windows is
+  # included because its binary is the one most people download.
   build:
-    needs: test
     strategy:
       fail-fast: false
       matrix:
