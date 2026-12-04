@@ -79,6 +79,27 @@ def _first(pattern: Pattern[str], text: str) -> str:
     return text[start:end].strip(" .!?")
 
 
+_NUMBERS = {
+    "dwa": 2, "dwie": 2, "two": 2,
+    "trzy": 3, "three": 3,
+    "cztery": 4, "four": 4,
+    "piec": 5, "five": 5,
+}
+
+
+def _undo_steps(text: str) -> int:
+    """How many actions to reverse. Bare "undo" means one."""
+    import re as _re
+
+    match = _re.search(r"\b(\d+)\b", text)
+    if match:
+        return max(1, min(12, int(match.group(1))))
+    for word, value in _NUMBERS.items():
+        if word in _strip(text):
+            return value
+    return 1
+
+
 def _clean_target(raw: str) -> str:
     # "Spotify na moim komputerze" -> "Spotify"
     raw = re.split(r"\s+(?:na|on|w|in)\s+(?:moim\s+|my\s+)?(?:komputerze|telefonie|phone|pc|laptopie)\b", raw)[0]
@@ -87,6 +108,21 @@ def _clean_target(raw: str) -> str:
 
 # ── the rules ────────────────────────────────────────────────────────────
 RULES: List[Route] = [
+    # Undo first: "cofnij to" must never be routed anywhere else, and it is the
+    # one command where a wrong match is harmless while a slow one is not.
+    Route(
+        skill="undo",
+        # Anchored at both ends: "cofnij się do poprzedniego rozdziału" is a
+        # request to discuss, not to undo, and acting on it would be worse than
+        # doing nothing. A command is the whole message, optionally with a
+        # number of steps.
+        pattern=re.compile(
+            r"^(?:cofnij(?:\s+(?:to|ostatnie))?|przywroc|undo(?:\s+(?:that|last))?|revert)"
+            r"(?:\s+(?:\d+|dwa|dwie|trzy|cztery|piec|two|three|four|five))?\s*[.!?]*$"
+        ),
+        args=lambda text: {"steps": _undo_steps(text)},
+        description="undo the last action",
+    ),
     Route(
         skill="system_control",
         pattern=re.compile(
