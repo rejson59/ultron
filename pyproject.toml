@@ -46,6 +46,10 @@ test = ["pytest>=8.0"]
 # CI installs exactly this extra.
 dev = [
     "pytest>=8.0",
+    # One test that never returns used to hang a whole CI job with no
+    # conclusion. The timeout plugin turns that into a named failure, and its
+    # thread method works on Windows.
+    "pytest-timeout>=2.3",
     "ruff>=0.5",
     "psutil>=5.9",
     "python-docx>=1.1",
@@ -73,6 +77,12 @@ ultron = ["web/*", "gui/assets/*", "skills/builtin/*/*"]
 testpaths = ["tests"]
 addopts = "-q"
 filterwarnings = ["ignore::DeprecationWarning"]
+# A test that never returns hangs the whole job, and a hung job has no
+# conclusion to read: three Windows runs sat on their Test step for over forty
+# minutes with nothing to show for it. The timeout turns that into a failure
+# naming the test, which is the difference between a bug we can fix and a
+# spinner. The signal is not SIGALRM, so it works on Windows too.
+timeout = 120
 
 [tool.ruff]
 line-length = 110
