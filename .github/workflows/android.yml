@@ -134,24 +134,29 @@ jobs:
           # exit code alone proves nothing. Say out loud what it planned.
           grep -E "Task :app:(assemble|package|compile)" /tmp/build.log | head -20 || true
           if grep -q "BUILD SUCCESSFUL" /tmp/build.log; then echo "Gradle reported BUILD SUCCESSFUL"; fi
-          echo "--- anything that looks like an APK ---"
-          find android -name "*.apk" -o -name "*.ap_" | head -10 || true
+          echo "--- anything that looks like an APK (relative to android/) ---"
+          find . -name "*.apk" -o -name "*.ap_" | head -10 || true
           echo "--- app build dirs ---"
-          find android/app/build -maxdepth 2 -type d 2>/dev/null | head -20 || true
+          find ./app/build -maxdepth 2 -type d 2>/dev/null | head -20 || true
 
       # The APK's exact location depends on Gradle's output layout, which is a
       # detail of the build plugin rather than something to hard-code. Look for
       # it, and if it is missing say where we looked instead of exiting 2.
       - name: Locate the APK
         id: apk
+        # Runs from the repository root. The previous version searched "android"
+        # while already inside android/ — so it looked at android/android, found
+        # nothing, and reported that the build had produced no APK. The build was
+        # fine; the search was not.
         run: |
           set -euo pipefail
-          found=$(find android -type f -name "*.apk" | sort | head -5)
+          found=$(find android -type f -name "*.apk" 2>/dev/null | sort | head -5)
           if [ -z "$found" ]; then
-            echo "::error::assembleDebug reported success but no .apk exists under android/"
-            find android -maxdepth 5 -type d -name "outputs" -o -maxdepth 5 -type d -name "apk" | head -20
+            echo "::error::assembleDebug finished but no .apk exists under android/; build dirs:"
+            find android -maxdepth 6 -type d \( -name outputs -o -name apk \) 2>/dev/null | head -10 | while IFS= read -r d; do echo "::error::dir $d"; done
             exit 1
           fi
+          echo "::notice::found APK: $found"
           primary=$(echo "$found" | grep -m1 -i debug || echo "$found" | head -1)
           echo "app=$primary" >> "$GITHUB_OUTPUT"
           {
