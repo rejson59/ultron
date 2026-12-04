@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor, wait as futures_wait
+from concurrent.futures import wait as futures_wait
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
@@ -94,6 +94,69 @@ def _truncate(text: str, limit: int = MAX_ANSWER_CHARS) -> str:
     return text[:limit].rstrip() + " […]"
 
 
+class _DaemonPool:
+    """A tiny thread pool whose workers do not keep the process alive.
+
+    ``concurrent.futures.ThreadPoolExecutor`` joins its workers at interpreter
+    exit even when they are abandoned. A subagent blocked on an HTTP read that
+    has already been reported as a timeout would therefore delay shutdown for
+    as long as the socket stays open — the exact failure this module exists to
+    avoid, moved from the answer to the exit.
+
+    The surface is deliberately small: ``submit`` returns a future, ``shutdown``
+    stops accepting work. That is all the runner uses.
+    """
+
+    def __init__(self, workers: int):
+        from concurrent.futures import Future
+        from queue import SimpleQueue
+        import threading
+
+        self._Future = Future
+        self._queue: "SimpleQueue" = SimpleQueue()
+        self._lock = threading.Lock()
+        self._closed = False
+        self._workers = []
+        for index in range(max(1, workers)):
+            thread = threading.Thread(
+                target=self._work, daemon=True, name=f"ultron-subagent-{index}"
+            )
+            thread.start()
+            self._workers.append(thread)
+
+    def _work(self) -> None:
+        while True:
+            item = self._queue.get()
+            if item is None:  # sentinel: shutdown
+                return
+            fn, future = item
+            if not future.set_running_or_notify_cancel():
+                continue
+            try:
+                future.set_result(fn())
+            except BaseException as exc:  # noqa: BLE001 - mirrored to the future
+                future.set_exception(exc)
+
+    def submit(self, fn):
+        future = self._Future()
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("pool is shut down")
+            self._queue.put((fn, future))
+        return future
+
+    def shutdown(self, wait: bool = False) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+        for _ in self._workers:
+            self._queue.put(None)
+        if wait:
+            for thread in self._workers:
+                thread.join(timeout=1.0)
+
+
 class SubAgentRunner:
     """Runs briefs concurrently and returns what survived."""
 
@@ -143,9 +206,14 @@ class SubAgentRunner:
             return []
 
         results: Dict[str, SubResult] = {}
-        pool = ThreadPoolExecutor(max_workers=min(self.max_workers, len(accepted)))
+        # A deliberately hand-rolled pool instead of ThreadPoolExecutor.
+        # ThreadPoolExecutor threads are non-daemon and joined at interpreter
+        # exit, so a subagent stuck on a socket after we already reported a
+        # timeout keeps the process alive for its full duration — measured at
+        # 30s for a 0.2s timeout. Daemon threads let the caller leave.
+        pool = _DaemonPool(min(self.max_workers, len(accepted)))
         try:
-            futures = {pool.submit(self._one, task): task for task in accepted}
+            futures = {pool.submit(lambda t=task: self._one(t)): task for task in accepted}
             pending = set(futures)
 
             # One shared deadline for the whole batch: a batch that takes five
@@ -166,11 +234,11 @@ class SubAgentRunner:
                     name=task.name,
                     role=task.role,
                     ok=False,
-                    error=f"przekroczono czas ({self.task_timeout_s:.0f}s)",
+                    error=f"przekroczono czas ({self.task_timeout_s:g}s)",
                 )
         finally:
-            # Do not wait for hung threads: they are daemons of the process and
-            # the caller has already been told they timed out.
+            # Do not wait for hung workers: the caller has already been told
+            # they timed out.
             pool.shutdown(wait=False)
 
         return [results[task.name] for task in accepted if task.name in results]

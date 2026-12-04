@@ -193,3 +193,36 @@ def test_a_time_budget_skips_the_merge_and_says_so():
     assert report.results[0].ok is True
     assert report.synthesis == ""
     assert "przekroczono czas całości" in report.synthesis_error
+
+
+def test_a_timed_out_subagent_does_not_keep_the_process_alive():
+    """The pool must not outlive the answer.
+
+    ThreadPoolExecutor joins its workers at interpreter exit, so an agent still
+    blocked on a socket after we reported a timeout held the whole process open
+    for its full duration — 30s for a 0.2s timeout. Measured, not assumed: this
+    runs in a subprocess and fails if teardown waits for the hung worker.
+    """
+    import subprocess
+    import sys
+
+    script = """
+import sys, threading, time
+sys.path.insert(0, %r)
+from ultron.subagents import SubAgentRunner, SubTask
+release = threading.Event()
+def hang(system, brief):
+    release.wait(20)
+    return "za późno"
+t0 = time.monotonic()
+SubAgentRunner(hang, task_timeout_s=0.2).run([SubTask("zawieszony", "x")])
+print(f"{time.monotonic() - t0:.2f}")
+""" % str(__import__("pathlib").Path(__file__).resolve().parents[1] / "src")
+
+    started = time.monotonic()
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=25)
+    elapsed = time.monotonic() - started
+
+    assert result.returncode == 0, result.stderr
+    assert elapsed < 5, f"process took {elapsed:.1f}s to exit after a 0.2s timeout"
+    assert float(result.stdout.strip()) < 2.0
