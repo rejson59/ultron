@@ -58,12 +58,33 @@ jobs:
       - name: Which test was running
         # Runs when the *job* times out, where no later step would otherwise
         # execute. Without this, a hang leaves only the word "in_progress".
+        #
+        # The summary is the point: job logs need authentication and are
+        # truncated, while the step summary is readable from the API. When a
+        # test hangs, this is the only place its name survives.
         if: cancelled() || failure()
         shell: bash
         run: |
-          echo "Ostatnie testy w kolejce:"
-          grep -E "PASSED|FAILED|ERROR|::" pytest.log | tail -10 || echo "  (brak — pytest nie zdążył nic wypisać)"
-          echo "::error title=pytest::Test nie zakończył się — ostatni wpis powyżej to miejsce zatrzymania"
+          {
+            echo "### Ostatnie testy przed zatrzymaniem"
+            echo '```'
+            grep -E "PASSED|FAILED|ERROR|SKIPPED" pytest.log | tail -12 || echo "(pytest nie zdążył nic wypisać)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY" || true
+          echo "::error title=pytest::Test nie zakończył się — nazwa jest w podsumowaniu kroku"
+
+      - name: Test summary
+        # Always, not only on failure: the tail is what identifies the hanging
+        # test on the *next* run, and success runs are cheap to describe.
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### pytest (ostatnie 12 wpisów)"
+            echo '```'
+            grep -E "PASSED|FAILED|ERROR|SKIPPED|passed|failed" pytest.log | tail -12 || echo "(brak)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Surface failures as annotations
         # Artifact downloads are not always reachable; the check-run annotation
