@@ -7,9 +7,12 @@ name: Android
 # Every step reports its own failure through ::error:: annotations. That is
 # deliberate — job logs are not readable from every environment, so the reason
 # has to travel in the checks API, not only in a log file.
+# Triggers on pull_request rather than push: on this repository a push-triggered
+# workflow with a path filter is not scheduled at all (verified with a minimal
+# workflow), while pull_request is. PRs are also the right place to catch a
+# broken APK.
 on:
-  push:
-    branches: [main]
+  pull_request:
     paths:
       - "android/**"
       - "src/ultron/android_host.py"
