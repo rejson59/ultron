@@ -18,6 +18,12 @@ on:
 permissions:
   contents: read
 
+# A superseded push has nothing left to prove, and leaving it queued is what
+# starves everything behind it.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:
