@@ -242,6 +242,10 @@ studying two public repositories:
 
 Ultron itself has **no licence yet**: none has been chosen, so the default applies (all rights reserved). This will be decided deliberately rather than inherited by accident.
 
+The detailed comparison against Brahma, and the proposals for what to build
+next (streaming voice, screen vision, OS automation, GUI state), live in
+[`docs/ROADMAP-GAPS.md`](docs/ROADMAP-GAPS.md).
+
 ## Roadmap
 
 - [x] Voice (STT/TTS) on top of the same agent

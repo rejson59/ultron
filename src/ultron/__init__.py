@@ -17,7 +17,9 @@ The package is organised as a small organism:
 - :mod:`ultron.voice`        — TTS backends + faster-whisper transcription
 - :mod:`ultron.system`       — machine introspection with guarded mutations
 - :mod:`ultron.patterns`     — habit detection and scheduled routines
+- :mod:`ultron.updater`      — self-update: verify, swap, restart
+- :mod:`ultron.shortcut`     — app-list entry for the desktop
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __codename__ = "PROJECT ULTRON"
