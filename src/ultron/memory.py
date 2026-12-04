@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .paths import memory_db_path
+from .semantic import HybridIndex, expand_query
 
 _STOPWORDS = {
     "a", "an", "the", "and", "or", "to", "for", "of", "in", "on", "at", "by", "with",
@@ -100,6 +101,35 @@ class Memory:
         )
         self._conn.commit()
         return {"success": True, "id": mem_id, "content": content, "kind": kind}
+
+    def _semantic_index(self) -> HybridIndex:
+        """Rebuild the hybrid index from SQLite on demand (cheap at this scale)."""
+        index = HybridIndex()
+        for row in self._conn.execute("SELECT * FROM memories").fetchall():
+            index.add(row["id"], f"{row['kind']} {row['content']}", kind=row["kind"], content=row["content"], created_at=row["created_at"], access_count=row["access_count"])
+        for row in self._conn.execute("SELECT * FROM lessons").fetchall():
+            index.add(
+                "lesson:" + row["id"],
+                f"{row['topic']} {row['mistake']} {row['lesson']}",
+                kind="lesson",
+                topic=row["topic"],
+                mistake=row["mistake"],
+                content=row["lesson"],
+                created_at=row["created_at"],
+            )
+        return index
+
+    def recall_semantic(self, query: str, limit: int = 6) -> List[Dict[str, Any]]:
+        """Hybrid BM25 + semantic recall across memories and lessons."""
+        index = self._semantic_index()
+        hits = index.search(expand_query(query), limit=limit)
+        out: List[Dict[str, Any]] = []
+        for score, doc in hits:
+            payload = dict(doc.payload)
+            payload["score"] = round(score, 3)
+            payload["text"] = doc.text
+            out.append(payload)
+        return out
 
     def recall(self, query: str, limit: int = 6) -> List[Dict[str, Any]]:
         q_kw = set(_keywords(query))

@@ -132,6 +132,49 @@ class _OpenAICompatible(_Provider):
         except (KeyError, IndexError) as exc:
             raise LLMError(f"{self.name} returned an unexpected shape: {exc}") from exc
 
+    def chat_stream(self, messages: List[Message], temperature: float, max_tokens: int):
+        """Yield content deltas (SSE). Falls back to one chunk if unsupported."""
+        headers = {"Content-Type": "application/json", **self.extra_headers}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        with self._client.stream(
+            "POST",
+            f"{self.base_url}/chat/completions",
+            headers=headers,
+            json={
+                "model": self.model,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+                "stream": True,
+            },
+        ) as resp:
+            if resp.status_code >= 400:
+                body = resp.read().decode("utf-8", "replace")
+                raise LLMError(f"{self.name} HTTP {resp.status_code}: {body[:300]}")
+            saw_any = False
+            for line in resp.iter_lines():
+                if not line:
+                    continue
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if payload == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(payload)
+                except json.JSONDecodeError:
+                    continue
+                try:
+                    delta = chunk["choices"][0].get("delta", {}).get("content")
+                except (KeyError, IndexError):
+                    continue
+                if delta:
+                    saw_any = True
+                    yield delta
+            if not saw_any:
+                raise LLMError(f"{self.name} stream produced no content")
+
 
 class _Gemini(_Provider):
     name = "gemini"
@@ -272,6 +315,34 @@ class LLMClient:
                         continue
                     break
         raise LLMError("All providers failed:\n  " + "\n  ".join(errors))
+
+    def chat_stream(self, messages: List[Message], *, temperature: float = 0.3, max_tokens: int = 4096):
+        """Yield text deltas from the first provider that streams successfully.
+
+        If the first provider fails before emitting anything, later providers
+        are tried. Once a delta has been emitted we cannot switch providers
+        without duplicating text, so a mid-stream failure ends the stream.
+        """
+        if not self._providers:
+            raise LLMError("No LLM provider configured. Add a key to .env and restart.")
+        errors: list[str] = []
+        for provider in self._providers:
+            streamer = getattr(provider, "chat_stream", None)
+            if streamer is None:
+                continue
+            emitted = False
+            try:
+                for delta in streamer(messages, temperature, max_tokens):
+                    emitted = True
+                    yield delta
+                if emitted:
+                    return
+            except (httpx.HTTPError, LLMError) as exc:
+                errors.append(f"{provider.name}: {exc}")
+                if emitted:
+                    raise LLMError(f"stream broke after output started: {exc}") from exc
+                continue
+        raise LLMError("No provider could stream a reply:\n  " + "\n  ".join(errors))
 
     def chat_json(self, messages: List[Message], **kwargs: Any) -> Dict[str, Any]:
         result = self.chat(messages, json_mode=True, **kwargs)

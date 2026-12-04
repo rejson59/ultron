@@ -81,6 +81,7 @@ class Agent:
         config: Optional[AgentConfig] = None,
         rea_command: Optional[str] = None,
         emit: Optional[Event] = None,
+        mcp_manager: Any = None,
     ):
         self.settings = settings
         self.llm = llm
@@ -91,6 +92,12 @@ class Agent:
         self.config = config or AgentConfig()
         self.rea_command = rea_command or settings.rea_command
         self.emit = emit or (lambda event: None)
+        self.mcp = mcp_manager
+        if self.mcp is not None:
+            try:
+                self.mcp.refresh_tools()
+            except Exception as exc:  # a broken MCP server must not block chat
+                logger.warning("MCP refresh failed: %s", exc)
         self.tools = self._build_tools()
 
     # ── public ──────────────────────────────────────────────────────────
@@ -165,6 +172,8 @@ class Agent:
     # ── tools ───────────────────────────────────────────────────────────
     def _build_tools(self) -> List[Dict[str, Any]]:
         tools = list(self.registry.tool_declarations())
+        if self.mcp is not None:
+            tools += self.mcp.tool_declarations()
         tools += [
             {
                 "type": "function",
@@ -243,10 +252,80 @@ class Agent:
                     "parameters": {"type": "OBJECT", "properties": {}},
                 },
             },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_document",
+                    "description": "Create a real .docx, .xlsx, .pptx or .pdf file and return its path.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "kind": {"type": "STRING", "enum": ["docx", "xlsx", "pptx", "pdf"]},
+                            "title": {"type": "STRING"},
+                            "content": {"type": "STRING", "description": "Markdown-ish body for docx/pdf (# heading, - bullet)"},
+                            "rows": {"type": "STRING", "description": "For xlsx: JSON array of arrays"},
+                            "slides": {"type": "STRING", "description": "For pptx: JSON array of {title, bullets}"},
+                            "path": {"type": "STRING", "description": "Optional output path"},
+                        },
+                        "required": ["kind", "title"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_system",
+                    "description": "Read-only system status: CPU, memory, disks, top processes, network.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {"detail": {"type": "STRING", "enum": ["snapshot", "processes", "network"]}},
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_speak",
+                    "description": "Render text to speech and return the audio file path.",
+                    "parameters": {"type": "OBJECT", "properties": {"text": {"type": "STRING"}}, "required": ["text"]},
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_patterns",
+                    "description": "Show recurring requests worth turning into a forged skill, and due routines.",
+                    "parameters": {"type": "OBJECT", "properties": {}},
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_routine",
+                    "description": "Create or list scheduled routines the user asked to repeat.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "action": {"type": "STRING", "enum": ["add", "list"]},
+                            "name": {"type": "STRING"},
+                            "prompt": {"type": "STRING"},
+                            "schedule": {"type": "STRING", "enum": ["hourly", "daily", "weekly"]},
+                        },
+                    },
+                },
+            },
         ]
         return tools
 
     def _dispatch(self, name: str, args: Dict[str, Any], note: Event) -> Any:
+        if self.mcp is not None and "__" in name and any(
+            t.qualified_name == name for t in (self.mcp.refresh_tools() or [])
+        ):
+            note("mcp_call", tool=name, args=args)
+            try:
+                return self.mcp.call(name, args)
+            except Exception as exc:
+                return {"error": f"MCP call failed: {exc}"}
         if name in {s.manifest.name for s in self.registry.list()}:
             note("tool", tool=name, args=args)
             return self.registry.execute(name, args)
@@ -279,6 +358,47 @@ class Agent:
                 {"name": s.manifest.name, "version": s.manifest.version, "description": s.manifest.description}
                 for s in self.registry.list()
             ]
+        if name == "ultron_document":
+            from .documents import write_from_spec
+
+            spec = dict(args)
+            for key in ("rows", "slides"):
+                if isinstance(spec.get(key), str):
+                    try:
+                        spec[key] = json.loads(spec[key])
+                    except json.JSONDecodeError:
+                        return {"error": f"{key} is not valid JSON"}
+            return write_from_spec(spec).to_dict()
+        if name == "ultron_system":
+            from . import system as system_mod
+
+            detail = args.get("detail", "snapshot")
+            if detail == "processes":
+                return {"processes": system_mod.list_processes(15)}
+            if detail == "network":
+                return system_mod.network_info()
+            return system_mod.snapshot().to_dict()
+        if name == "ultron_speak":
+            from .voice import TextToSpeech
+
+            ok, result = TextToSpeech().synthesize(args.get("text", ""))
+            return {"ok": ok, "audio": result} if ok else {"error": result}
+        if name == "ultron_patterns":
+            store = self._pattern_store()
+            return {
+                "candidates": [
+                    {"signature": c.signature, "count": c.count, "days": c.distinct_days, "goal": c.suggested_goal}
+                    for c in store.candidates()
+                ],
+                "due_routines": [r["name"] for r in store.due_routines()],
+            }
+        if name == "ultron_routine":
+            store = self._pattern_store()
+            if args.get("action", "list") == "list":
+                return {"routines": store.routines()}
+            if not args.get("name") or not args.get("prompt"):
+                return {"error": "name and prompt are required"}
+            return store.add_routine(args["name"], args["prompt"], args.get("schedule", "daily"))
         return {"error": f"unknown tool {name}"}
 
     def _reverse_engineer(self, target: str, question: str, execute: bool, note: Event) -> Dict[str, Any]:
@@ -309,6 +429,20 @@ class Agent:
             note("rea_failed", error=str(exc)[:300])
             return {"executed": False, "error": str(exc), "plan": plan_prompt}
 
+    def _pattern_store(self):
+        if getattr(self, "_patterns", None) is None:
+            from .patterns import PatternStore
+
+            self._patterns = PatternStore()
+        return self._patterns
+
+    def _record_pattern(self, message: str) -> None:
+        """Observation only — no side effect on the reply path if SQLite fails."""
+        try:
+            self._pattern_store().record_turn(message)
+        except Exception:
+            logger.debug("pattern recording failed", exc_info=True)
+
     # ── LLM turn ────────────────────────────────────────────────────────
     def _llm_turn(self, message: str, history: List[Dict[str, str]], note: Event, started: float, events: List[Dict[str, Any]]) -> AgentTurn:
         context = self.memory.build_context(message)
@@ -329,6 +463,7 @@ class Agent:
             action = self._parse_action(reply.text)
             if not action:
                 self.memory.record_event("chat", message[:120])
+                self._record_pattern(message)
                 return AgentTurn(reply.text.strip(), events, tool_calls=tool_calls, elapsed_s=time.monotonic() - started, provider=reply.provider)
 
             tool_calls += 1

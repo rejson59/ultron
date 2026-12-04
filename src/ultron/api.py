@@ -1,0 +1,436 @@
+"""Local HTTP + WebSocket API — the phone (and PWA) talk to the desktop this way.
+
+Design constraints, and why:
+
+* **Bind on 0.0.0.0** so a device on the same Wi-Fi can reach it, but
+  **authentication is mandatory for any non-loopback peer**. A shared token is
+  generated on first run and stored in ``$ULTRON_HOME/api_token``; requests
+  without it from another machine are rejected before they can touch the agent.
+* **No framework.** ``http.server`` + threaded handler keeps the dependency
+  surface at zero, which matters for PyInstaller builds.
+* **Streaming over WebSocket.** LLM replies arrive token-by-token; a phone
+  should feel alive instead of waiting 8 seconds for a paragraph.
+* The same object graph as the CLI/GUI (``bootstrap.build_ultron``), so a
+  skill forged on the phone is instantly available on the desktop.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import logging
+import os
+import secrets
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Dict, Optional
+from urllib.parse import parse_qs, urlparse
+
+from . import __version__, audit
+from .bootstrap import Ultron, build_ultron
+from .mcp.manager import MCPManager
+from .paths import ensure_state_dirs, ultron_home
+
+logger = logging.getLogger("ultron.api")
+
+WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+MAX_BODY = 2 * 1024 * 1024
+
+
+def token_path() -> Path:
+    return ultron_home() / "api_token"
+
+
+def load_or_create_token() -> str:
+    path = token_path()
+    if path.is_file():
+        token = path.read_text(encoding="utf-8").strip()
+        if token:
+            return token
+    ensure_state_dirs()
+    token = secrets.token_urlsafe(24)
+    path.write_text(token, encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return token
+
+
+class UltronService:
+    """The shared object graph plus concurrency guards for HTTP workers."""
+
+    def __init__(self, ultron: Optional[Ultron] = None, settings=None):
+        self.ultron = ultron or build_ultron(settings)
+        self.mcp = MCPManager()
+        self.ultron.agent.mcp = self.mcp
+        self.token = load_or_create_token()
+        self._turn_lock = threading.Lock()
+        self.started_at = time.time()
+        self._history: list[Dict[str, str]] = []
+
+    # ── helpers ─────────────────────────────────────────────────────────
+    def status(self) -> Dict[str, Any]:
+        registry = self.ultron.registry
+        return {
+            "version": __version__,
+            "uptime_s": round(time.time() - self.started_at),
+            "providers": self.ultron.settings.available_providers(),
+            "autonomy": self.ultron.settings.autonomy,
+            "skills": [
+                {"name": s.manifest.name, "version": s.manifest.version, "description": s.manifest.description}
+                for s in registry.list()
+            ],
+            "patches": len(self.ultron.healer.history(200)),
+            "memory": self.ultron.memory.stats(),
+            "mcp": self.mcp.servers(),
+        }
+
+    def chat(self, message: str) -> Dict[str, Any]:
+        with self._turn_lock:
+            turn = self.ultron.agent.chat(message, self._history)
+            self._history.append({"role": "user", "content": message})
+            self._history.append({"role": "assistant", "content": turn.text})
+            self._history = self._history[-40:]
+            audit.record("api.chat", chars=len(message))
+            return {"text": turn.text, "events": turn.events, "elapsed_s": round(turn.elapsed_s, 2)}
+
+    def stream(self, message: str, send) -> None:
+        """Stream a plain conversational reply as WebSocket text frames."""
+        send(json.dumps({"type": "start"}))
+        try:
+            system = self.ultron.memory.build_context(message)
+            messages = [{"role": "system", "content": system}] if system else []
+            messages += self._history[-10:]
+            messages.append({"role": "user", "content": message})
+            chunks = []
+            for delta in self.ultron.llm.chat_stream(messages):
+                chunks.append(delta)
+                send(json.dumps({"type": "delta", "text": delta}, ensure_ascii=False))
+            text = "".join(chunks)
+            self._history.append({"role": "user", "content": message})
+            self._history.append({"role": "assistant", "content": text})
+            self._history = self._history[-40:]
+            self.ultron.memory.record_event("chat", message[:120])
+            send(json.dumps({"type": "done", "text": text}, ensure_ascii=False))
+        except Exception as exc:
+            send(json.dumps({"type": "error", "error": str(exc)[:300]}, ensure_ascii=False))
+
+    def close(self) -> None:
+        try:
+            self.mcp.stop_all()
+        finally:
+            self.ultron.close()
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server_version = f"Ultron/{__version__}"
+    service: UltronService  # injected by make_server
+    static_dir: Optional[Path] = None
+
+    # ── logging / auth ──────────────────────────────────────────────────
+    def log_message(self, fmt: str, *args: Any) -> None:  # quieter than default
+        logger.debug("%s - %s", self.address_string(), fmt % args)
+
+    def _peer_is_local(self) -> bool:
+        host = self.client_address[0]
+        return host in ("127.0.0.1", "::1", "localhost")
+
+    def _authorised(self) -> bool:
+        if self._peer_is_local():
+            return True
+        header = self.headers.get("Authorization", "")
+        token = header[7:].strip() if header.lower().startswith("bearer ") else self.headers.get("X-Ultron-Token", "")
+        if not token:
+            # Browsers cannot attach headers to a WebSocket handshake.
+            token = parse_qs(urlparse(self.path).query).get("token", [""])[0]
+        return secrets.compare_digest(token, self.service.token)
+
+    def _deny(self) -> None:
+        self._json({"error": "unauthorised", "hint": "send Authorization: Bearer <token>"}, status=401)
+
+    # ── responses ───────────────────────────────────────────────────────
+    def _json(self, payload: Any, status: int = 200) -> None:
+        data = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'",
+        )
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _read_json(self) -> Dict[str, Any]:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return {}
+        if length > MAX_BODY:
+            raise ValueError("body too large")
+        raw = self.rfile.read(length)
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"invalid JSON: {exc}") from exc
+        return data if isinstance(data, dict) else {}
+
+    # ── routes ──────────────────────────────────────────────────────────
+    def do_GET(self) -> None:  # noqa: N802
+        path = "/" + urlparse(self.path).path.strip("/")
+        if path == "/healthz":
+            return self._json({"ok": True, "version": __version__})
+        if not self._authorised():
+            return self._deny()
+        if path in ("/", "/index.html"):
+            return self._serve_static("index.html")
+        if path in ("/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png"):
+            return self._serve_static(path.lstrip("/"))
+        if path == "/api/status":
+            return self._json(self.service.status())
+        if path == "/api/skills":
+            return self._json({"skills": self.service.status()["skills"]})
+        if path == "/api/patches":
+            return self._json({"patches": self.service.ultron.healer.history(20)})
+        if path == "/api/audit":
+            return self._json({"entries": audit.tail(50)})
+        if path == "/api/memory":
+            return self._json({"stats": self.service.ultron.memory.stats(), "rules": self.service.ultron.memory.rules()})
+        if path == "/api/patterns":
+            from .patterns import PatternStore
+
+            store = PatternStore()
+            return self._json({
+                "candidates": [
+                    {"signature": c.signature, "count": c.count, "days": c.distinct_days, "goal": c.suggested_goal}
+                    for c in store.candidates()
+                ],
+                "routines": store.routines(),
+                "due": [r["name"] for r in store.due_routines()],
+            })
+        return self._json({"error": "not found"}, status=404)
+
+    def do_POST(self) -> None:  # noqa: N802
+        path = "/" + urlparse(self.path).path.strip("/")
+        if not self._authorised():
+            return self._deny()
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            return self._json({"error": str(exc)}, status=400)
+        try:
+            if path == "/api/chat":
+                message = str(body.get("message", "")).strip()
+                if not message:
+                    return self._json({"error": "message is required"}, status=400)
+                return self._json(self.service.chat(message))
+            if path == "/api/forge":
+                goal = str(body.get("goal", "")).strip()
+                if not goal:
+                    return self._json({"error": "goal is required"}, status=400)
+                outcome = self.service.ultron.forge.forge(goal, body.get("name", "") or "", body.get("context", "") or "")
+                return self._json(outcome.to_dict())
+            if path == "/api/heal":
+                tb = str(body.get("traceback", "")).strip()
+                if not tb:
+                    return self._json({"error": "traceback is required"}, status=400)
+                outcome = self.service.ultron.healer.heal(
+                    tb,
+                    dry_run=bool(body.get("dry_run")),
+                    verification=None if body.get("dry_run") else self.service.ultron.healer.verify_with_tests,
+                )
+                return self._json(outcome.to_dict())
+            if path == "/api/speak":
+                from .voice import TextToSpeech
+
+                ok, result = TextToSpeech().synthesize(str(body.get("text", "")))
+                if not ok:
+                    return self._json({"error": result}, status=503)
+                data = Path(result).read_bytes()
+                return self._json({"ok": True, "audio_base64": base64.b64encode(data).decode(), "format": Path(result).suffix.lstrip(".")})
+            if path == "/api/transcribe":
+                audio = str(body.get("audio_base64", ""))
+                if not audio:
+                    return self._json({"error": "audio_base64 is required"}, status=400)
+                from .voice import Transcriber
+
+                try:
+                    data = base64.b64decode(audio, validate=True)
+                except Exception:
+                    return self._json({"error": "audio_base64 is not valid base64"}, status=400)
+                if len(data) > 25 * 1024 * 1024:
+                    return self._json({"error": "audio too large (max 25 MB)"}, status=413)
+                ok, text = Transcriber().transcribe_bytes(data, suffix="." + str(body.get("format", "webm")))
+                if not ok:
+                    return self._json({"error": text}, status=503)
+                return self._json({"ok": True, "text": text})
+            if path == "/api/remember":
+                content = str(body.get("content", "")).strip()
+                if not content:
+                    return self._json({"error": "content is required"}, status=400)
+                if body.get("kind") == "rule":
+                    return self._json(self.service.ultron.memory.add_rule(content))
+                return self._json(self.service.ultron.memory.remember(content, kind=body.get("kind", "fact")))
+            if path == "/api/routine":
+                from .patterns import PatternStore
+
+                store = PatternStore()
+                return self._json(store.add_routine(body["name"], body["prompt"], body.get("schedule", "daily")))
+            if path == "/api/mcp/enable":
+                ok = self.service.mcp.set_enabled(str(body.get("name", "")), bool(body.get("enabled", True)))
+                return self._json({"ok": ok})
+        except KeyError as exc:
+            return self._json({"error": f"missing field {exc}"}, status=400)
+        except Exception as exc:  # never leak a traceback to the network
+            logger.exception("API error on %s", path)
+            return self._json({"error": f"{type(exc).__name__}: {str(exc)[:300]}"}, status=500)
+        return self._json({"error": "not found"}, status=404)
+
+    # ── websocket upgrade (minimal RFC 6455) ────────────────────────────
+
+    def handle_websocket(self) -> None:
+        if "websocket" not in (self.headers.get("Upgrade") or "").lower():
+            return self._json({"error": "expected websocket upgrade"}, status=400)
+        key = self.headers.get("Sec-WebSocket-Key", "")
+        accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
+        self.send_response(101, "Switching Protocols")
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", accept)
+        self.end_headers()
+        self.close_connection = True
+
+        def send_text(text: str) -> None:
+            payload = text.encode("utf-8")
+            header = bytearray([0x81])
+            length = len(payload)
+            if length < 126:
+                header.append(length)
+            elif length < 65536:
+                header.append(126)
+                header += length.to_bytes(2, "big")
+            else:
+                header.append(127)
+                header += length.to_bytes(8, "big")
+            self.wfile.write(bytes(header) + payload)
+            self.wfile.flush()
+
+        try:
+            while True:
+                frame = self._read_frame()
+                if frame is None:
+                    return
+                opcode, data = frame
+                if opcode == 0x8:  # close
+                    return
+                if opcode == 0x9:  # ping
+                    self.wfile.write(bytes([0x8A, len(data)]) + data)
+                    self.wfile.flush()
+                    continue
+                if opcode not in (0x1, 0x2):
+                    continue
+                try:
+                    message = json.loads(data.decode("utf-8"))
+                except json.JSONDecodeError:
+                    continue
+                if message.get("type") == "chat" and message.get("message"):
+                    self.service.stream(str(message["message"]), send_text)
+        except (ConnectionError, OSError):
+            return
+
+    def _read_frame(self):
+        header = self.rfile.read(2)
+        if len(header) < 2:
+            return None
+        opcode = header[0] & 0x0F
+        masked = header[1] & 0x80
+        length = header[1] & 0x7F
+        if length == 126:
+            length = int.from_bytes(self.rfile.read(2), "big")
+        elif length == 127:
+            length = int.from_bytes(self.rfile.read(8), "big")
+        if length > MAX_BODY:
+            return None
+        mask = self.rfile.read(4) if masked else b"\x00\x00\x00\x00"
+        payload = bytearray(self.rfile.read(length))
+        if masked:
+            for i in range(length):
+                payload[i] ^= mask[i % 4]
+        return opcode, bytes(payload)
+
+    # ── static PWA ──────────────────────────────────────────────────────
+    def _serve_static(self, name: str) -> None:
+        base = self.static_dir
+        if not base:
+            return self._json({"error": "no static assets"}, status=500)
+        target = (base / name).resolve()
+        if base.resolve() not in target.parents and target != base.resolve():
+            return self._json({"error": "invalid path"}, status=400)
+        if not target.is_file():
+            return self._json({"error": "not found"}, status=404)
+        content_type = {
+            ".html": "text/html; charset=utf-8",
+            ".js": "text/javascript; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".webmanifest": "application/manifest+json",
+            ".png": "image/png",
+            ".svg": "image/svg+xml",
+        }.get(target.suffix, "application/octet-stream")
+        data = target.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
+
+
+class _WebSocketAwareHandler(_Handler):
+    """Route GETs with an Upgrade header to the WebSocket loop."""
+
+    def do_GET(self) -> None:  # noqa: N802
+        # BaseHTTPRequestHandler stores headers with .capitalize() ('Upgrade'),
+        # so a lowercase lookup misses. Use the case-insensitive .get().
+        # The header's *value* is "websocket"; testing for the word "upgrade"
+        # inside it always fails (that was a real bug caught by the smoke test).
+        if "websocket" in (self.headers.get("Upgrade") or "").lower():
+            # NB: rstrip("/") would turn "/ws" into "ws" — strip only the
+            # trailing slash, not the leading one.
+            path = "/" + urlparse(self.path).path.strip("/")
+            if path != "/ws":
+                return self._json({"error": "websocket endpoint is /ws"}, status=404)
+            if not self._authorised():
+                return self._deny()
+            return self.handle_websocket()
+        return super().do_GET()
+
+
+def make_server(
+    host: str = "0.0.0.0",
+    port: int = 8765,
+    service: Optional[UltronService] = None,
+    static_dir: Optional[Path] = None,
+) -> ThreadingHTTPServer:
+    handler = type("BoundHandler", (_WebSocketAwareHandler,), {})
+    handler.service = service or UltronService()
+    handler.static_dir = static_dir
+    server = ThreadingHTTPServer((host, port), handler)
+    server.daemon_threads = True
+    return server
+
+
+def serve(host: str = "0.0.0.0", port: int = 8765, static_dir: Optional[Path] = None) -> None:  # pragma: no cover
+    service = UltronService()
+    server = make_server(host, port, service, static_dir)
+    print(f"Ultron API on http://{host}:{port}  (token: {service.token})")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        service.close()
