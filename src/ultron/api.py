@@ -34,8 +34,32 @@ from .bootstrap import Ultron, build_ultron
 from .mcp.manager import MCPManager
 from .paths import ensure_state_dirs, ultron_home
 from .permissions import PermissionDenied
+from .watcher import Watcher as AttentionWatcher
 
 logger = logging.getLogger("ultron.api")
+
+
+def local_brain_status() -> Dict[str, Any]:
+    """Which local runtimes are up. Each probe is a TCP connect with a timeout."""
+    from . import local_brain
+
+    return local_brain.status()
+
+
+def attention_preview() -> Dict[str, Any]:
+    """What the watcher would say right now, without saying it.
+
+    A fresh Watcher, deliberately: cooldowns are the watcher's memory, and a
+    preview must not consume them or checking would silence what is checked.
+    """
+    from . import system, watcher as watcher_module
+
+    state = watcher_module.state_from_snapshot(system.snapshot())
+    preview = watcher_module.Watcher()
+    observations: list = []
+    for _ in range(3):  # enough confirmations for any default rule
+        observations.extend(preview.observe(state))
+    return {"state": state, "would_say": [o.to_dict() for o in observations]}
 
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_BODY = 2 * 1024 * 1024
@@ -69,6 +93,9 @@ class UltronService:
         self.mcp = MCPManager()
         self.ultron.agent.mcp = self.mcp
         self.token = load_or_create_token()
+        # One watcher for the process: its cooldowns are its memory, so a fresh
+        # instance per request could never stay quiet.
+        self.watcher = AttentionWatcher()
         self._turn_lock = threading.Lock()
         self.started_at = time.time()
         self._history: list[Dict[str, str]] = []
@@ -88,6 +115,7 @@ class UltronService:
             "patches": len(self.ultron.healer.history(200)),
             "memory": self.ultron.memory.stats(),
             "mcp": self.mcp.servers(),
+            "attention": self.watcher.status()["spoken"][-5:],
         }
 
     def chat(self, message: str) -> Dict[str, Any]:
@@ -224,6 +252,36 @@ class _Handler(BaseHTTPRequestHandler):
     def _deny(self) -> None:
         self._json({"error": "unauthorised", "hint": "send Authorization: Bearer <token>"}, status=401)
 
+    # ── work that must not block the request thread ─────────────────────
+    def run_blocking(self, fn, timeout: float = 12.0):
+        """Run a slow probe off-thread and wait only as long as it is worth it.
+
+        A firewall that drops packets to port 11434 does not refuse the
+        connection — it waits. Without this, a phone would sit on a spinner with
+        no reply at all, and no way to tell "working" from "gone". A timeout
+        comes back as an answer instead.
+        """
+        result: Dict[str, Any] = {}
+
+        def target() -> None:
+            try:
+                result["value"] = fn()
+            except Exception as exc:  # reported, never raised into the socket
+                result["error"] = str(exc)
+
+        worker = threading.Thread(target=target, daemon=True, name="ultron-api-probe")
+        worker.start()
+        worker.join(timeout)
+        if worker.is_alive():
+            return {
+                "ok": False,
+                "timeout": True,
+                "error": f"badanie trwało dłużej niż {timeout:.0f}s — urządzenie lub usługa nie odpowiada",
+            }
+        if "error" in result:
+            return {"ok": False, "error": result["error"]}
+        return result.get("value")
+
     # ── responses ───────────────────────────────────────────────────────
     def _json(self, payload: Any, status: int = 200) -> None:
         data = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
@@ -268,21 +326,11 @@ class _Handler(BaseHTTPRequestHandler):
             available = undo_module.history()
             return self._json({"available": available, "count": len(available)})
         if path == "/api/brain":
-            from . import local_brain
-
-            return self._json(local_brain.status())
+            # Probing five local runtimes means TCP connects: never in the
+            # request thread, which also serves the UI and the audio stream.
+            return self._json(self.run_blocking(local_brain_status, timeout=12.0))
         if path == "/api/attention":
-            # What the watcher would say right now, without saying it. Reading
-            # this must not consume a cooldown, or checking would silence it.
-            from . import system, watcher as watcher_module
-
-            state = watcher_module.state_from_snapshot(system.snapshot())
-            preview = watcher_module.Watcher()
-            preview.rules = preview.rules  # fresh counters, fresh clock
-            observations = []
-            for _ in range(3):  # enough confirmations for any default rule
-                observations.extend(preview.observe(state))
-            return self._json({"state": state, "would_say": [o.to_dict() for o in observations]})
+            return self._json(self.run_blocking(attention_preview, timeout=12.0))
         if path == "/api/permissions":
             from . import permissions as perms
 
@@ -388,6 +436,14 @@ class _Handler(BaseHTTPRequestHandler):
                 steps = int(body.get("steps", 1) or 1)
                 result = undo_module.undo(steps=max(1, min(12, steps)))
                 return self._json(result, status=200 if result["ok"] or result["empty"] else 409)
+            if path == "/api/attention/check":
+                from . import system, watcher as watcher_module
+
+                # The real thing, not a preview: it may speak, and therefore
+                # consumes cooldowns. Cheap enough to be a heartbeat.
+                state = watcher_module.state_from_snapshot(system.snapshot())
+                heard = self.service.watcher.observe(state)
+                return self._json({"observations": [o.to_dict() for o in heard], "count": len(heard)})
             if path == "/api/speak/stream":
                 # Newline-delimited JSON chunks of base64 MP3. The first sentence
                 # leaves as soon as it is synthesised instead of after the whole reply.

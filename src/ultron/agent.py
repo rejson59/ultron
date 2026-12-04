@@ -280,6 +280,37 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_delegate",
+                    "description": (
+                        "Split one large question into 2-4 independent briefs and run them at the same "
+                        "time, each with its own context, then merge the findings. Use it when parts "
+                        "of the task do not depend on each other; do not use it for a single step."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "goal": {"type": "STRING", "description": "The whole task, for the final merge."},
+                            "tasks": {
+                                "type": "ARRAY",
+                                "description": "2-4 independent briefs.",
+                                "items": {
+                                    "type": "OBJECT",
+                                    "properties": {
+                                        "name": {"type": "STRING"},
+                                        "brief": {"type": "STRING", "description": "One self-contained question, no shared context."},
+                                        "role": {"type": "STRING", "enum": ["research", "compute", "critique"]},
+                                    },
+                                    "required": ["brief"],
+                                },
+                            },
+                        },
+                        "required": ["goal", "tasks"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_list_skills",
                     "description": "List every skill Ultron currently knows, with version and description.",
                     "parameters": {"type": "OBJECT", "properties": {}},
@@ -403,6 +434,29 @@ class Agent:
                 verification=None if args.get("dry_run") else self.healer.verify_with_tests,
             )
             return outcome.to_dict()
+        if name == "ultron_delegate":
+            from .subagents import delegate, tasks_from_payload
+
+            tasks = tasks_from_payload(args.get("tasks"))
+            if not tasks:
+                return {"error": "brak poprawnych zadań: podaj listę {brief, role?}"}
+            note("delegate", goal=args.get("goal", ""), tasks=[t.name for t in tasks])
+
+            def ask(system_prompt: str, user_prompt: str) -> str:
+                reply = self.llm.chat(
+                    [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    temperature=self.config.temperature,
+                    max_tokens=1500,
+                )
+                return reply.text
+
+            report = delegate(args.get("goal", ""), tasks, ask)
+            summary = report.to_dict()
+            note("delegate_result", succeeded=summary["succeeded"], failed=summary["failed"])
+            return summary
         if name == "ultron_remember":
             kind = args.get("kind", "fact")
             if kind == "rule":

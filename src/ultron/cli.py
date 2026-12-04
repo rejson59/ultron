@@ -55,8 +55,34 @@ def _print_json(data: Any) -> None:
     print(json.dumps(data, ensure_ascii=False, indent=2, default=str))
 
 
+def _interactive() -> bool:
+    """Can we actually type at this process?
+
+    A frozen windowed build has ``sys.stdin`` set to ``None``, not to a closed
+    stream — so ``sys.stdin.isatty()`` is an AttributeError, and checking it
+    crashed startup inside the error dialog it was meant to prevent. Treating
+    "no stdin" as "not interactive" is the only correct reading: there is
+    nobody there to answer.
+    """
+    if os.environ.get("ULTRON_NO_ONBOARDING") == "1":
+        return False
+    stream = sys.stdin
+    if stream is None:
+        return False
+    try:
+        return bool(stream.isatty())
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
 # ── commands ─────────────────────────────────────────────────────────────
 def cmd_chat(args: argparse.Namespace) -> int:
+    # Checked before booting: loading skills, memory and providers takes seconds,
+    # and doing that only to discover there is no console is a slow failure.
+    if not args.message and not _interactive():
+        print("Brak konsoli do rozmowy. Użyj: ultron chat -m \"twoje pytanie\"")
+        print("albo uruchom okno: ultron gui")
+        return 2
     settings, llm, memory, registry, forge, healer, agent = _boot()
     print(BANNER)
     print(f"  providers: {', '.join(settings.available_providers()) or 'NONE — set a key in .env'}")
@@ -1078,7 +1104,7 @@ def _first_run_onboarding(args: argparse.Namespace) -> None:
     Skipped for non-interactive shells and for the commands that manage the
     question itself, so nothing recurses and scripts never block on input.
     """
-    if not sys.stdin.isatty() or os.environ.get("ULTRON_NO_ONBOARDING") == "1":
+    if not _interactive():
         return
     if getattr(args, "command", "") in ("permissions", "install", "update", "help", None):
         return
