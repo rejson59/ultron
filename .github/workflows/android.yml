@@ -1,8 +1,12 @@
 name: Android
 
-# Builds the APK that carries the agent. Kept separate from the release
-# workflow because it needs a JDK and the Android SDK, and because a failing
-# Android build should not block a desktop release.
+# Builds the APK that carries the agent. Separate from the release workflow:
+# it needs a JDK and the Android SDK, and a failing Android build should not
+# block a desktop release.
+#
+# Every step reports its own failure through ::error:: annotations. That is
+# deliberate — job logs are not readable from every environment, so the reason
+# has to travel in the checks API, not only in a log file.
 on:
   push:
     branches: [main]
@@ -16,9 +20,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -27,9 +36,6 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # SDK setup is inlined rather than using a third-party action: the action
-      # failed at this exact step on the first run, and a preview that dies in
-      # an opaque wrapper is worse than ten honest lines of shell.
       - name: Install the Android SDK
         run: |
           set -euo pipefail
@@ -37,47 +43,87 @@ jobs:
           export ANDROID_SDK_ROOT="$SDK" ANDROID_HOME="$SDK"
           mkdir -p "$SDK/cmdline-tools"
           if [ ! -d "$SDK/cmdline-tools/latest" ]; then
-            curl -fsSL -o /tmp/cmdline.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            curl -fsSL -o /tmp/cmdline.zip \
+              https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
             unzip -q /tmp/cmdline.zip -d /tmp/cmdline
             mv /tmp/cmdline/cmdline-tools "$SDK/cmdline-tools/latest"
           fi
           yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
-          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;34.0.0" >/dev/null
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" "platforms;android-34" "build-tools;34.0.0" >/dev/null
           echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          { echo "ANDROID_SDK_ROOT=$SDK"; echo "ANDROID_HOME=$SDK"; } >> "$GITHUB_ENV"
 
-      - name: Check the Python side compiles for the host
+      # Chaquopy needs a host interpreter matching the version it bundles, and
+      # it looks for it by name on PATH.
+      - name: Provide the Python 3.11 that Chaquopy expects
         run: |
+          set -euo pipefail
+          if ! command -v python3.11 >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq python3.11 python3.11-venv python3.11-dev
+          fi
+          python3.11 --version
+
+      - name: Check the Python half compiles
+        run: |
+          set -euo pipefail
           python3 -m venv .venv
           .venv/bin/pip -q install --upgrade pip
           .venv/bin/pip -q install -e .
-          .venv/bin/python -c "import compileall,sys; ok = compileall.compile_file('src/ultron/android_host.py', quiet=1); sys.exit(0 if ok else 1)"
+          .venv/bin/python - <<'PY'
+          import compileall, sys
+          ok = compileall.compile_file("src/ultron/android_host.py", quiet=1)
+          ok = compileall.compile_file("src/ultron/companion.py", quiet=1) and ok
+          if not ok:
+              print("::error::the Python half does not compile")
+              sys.exit(1)
+          PY
 
-      # The wrapper JAR is a binary and is not committed, so CI generates it
-      # once from the pinned Gradle distribution instead of trusting a blob.
-      # Gradle needs the generated settings file on disk before it can resolve
-      # the plugins, so this runs even though the APK itself is the real target.
+      # Gradle is used directly, and the wrapper is generated only for the
+      # record: if `gradle` can configure the project, `gradle wrapper` can too,
+      # so a failure has exactly one meaning.
       - name: Generate the Gradle wrapper
         working-directory: android
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
           unzip -q -o /tmp/gradle.zip -d /tmp
-          /tmp/gradle-8.7/bin/gradle --no-daemon wrapper --gradle-version 8.7 --distribution-type bin
-          test -x gradlew || chmod +x gradlew
-          test -f gradle/wrapper/gradle-wrapper.jar
+          /tmp/gradle-8.7/bin/gradle --no-daemon wrapper --gradle-version 8.7 --distribution-type bin \
+            || { echo "::error::gradle wrapper failed"; exit 1; }
+          chmod +x gradlew
+
+      - name: Configure the project (plugins resolve here)
+        working-directory: android
+        run: |
+          /tmp/gradle-8.7/bin/gradle --no-daemon --stacktrace help 2>&1 | tee /tmp/configure.log \
+            || {
+              echo "::error::Gradle could not configure the project; last lines follow"
+              tail -30 /tmp/configure.log | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+              exit 1
+            }
 
       - name: Assemble the debug APK
         working-directory: android
         run: |
-          set -euo pipefail
-          ./gradlew --no-daemon :app:assembleDebug
+          /tmp/gradle-8.7/bin/gradle --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee /tmp/build.log \
+            || {
+              echo "::error::the APK did not build; last lines follow"
+              tail -40 /tmp/build.log | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+              exit 1
+            }
 
       - name: Report the artefact
         run: |
-          echo "### APK" >> "$GITHUB_STEP_SUMMARY"
-          ls -lh android/app/build/outputs/apk/debug/ >> "$GITHUB_STEP_SUMMARY"
+          ls -lh android/app/build/outputs/apk/debug/
+          {
+            echo "### APK"
+            ls -lh android/app/build/outputs/apk/debug/
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:

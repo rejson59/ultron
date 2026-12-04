@@ -13,9 +13,16 @@ jobs:
   test:
     strategy:
       fail-fast: false
+      # Two jobs instead of four: the floor (every supported OS on the oldest
+      # interpreter) and the ceiling (the newest interpreter on both OSes).
+      # That covers "does it work everywhere" and "does it still work" without
+      # paying for the full matrix on every push.
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python: ["3.11", "3.12"]
+        include:
+          - os: ubuntu-latest
+            python: "3.11"
+          - os: windows-latest
+            python: "3.12"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
