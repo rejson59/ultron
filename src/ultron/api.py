@@ -361,6 +361,41 @@ class _Handler(BaseHTTPRequestHandler):
                     verification=None if body.get("dry_run") else self.service.ultron.healer.verify_with_tests,
                 )
                 return self._json(outcome.to_dict())
+            if path == "/api/speak/stream":
+                # Newline-delimited JSON chunks of base64 MP3. The first sentence
+                # leaves as soon as it is synthesised instead of after the whole reply.
+                from .voice import SpeakStream
+
+                text = str(body.get("text", "")).strip()
+                if not text:
+                    return self._json({"error": "text is required"}, status=400)
+                stream = SpeakStream()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Accel-Buffering", "no")
+                self.end_headers()
+                stopped = threading.Event()
+
+                def on_chunk(chunk: bytes) -> None:
+                    if stopped.is_set():
+                        return
+                    try:
+                        line = json.dumps({"audio_base64": base64.b64encode(chunk).decode()}) + "\n"
+                        self.wfile.write(line.encode("utf-8"))
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError):
+                        stopped.set()
+                        stream.stop()
+
+                stream.start(text, on_chunk=on_chunk)
+                stream.wait(timeout=120)
+                try:
+                    self.wfile.write(b'{"done": true}\n')
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return None
             if path == "/api/speak":
                 from .voice import TextToSpeech
 

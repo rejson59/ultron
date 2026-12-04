@@ -193,6 +193,7 @@
 
 <footer>
   <button class="mic" id="micBtn" title="Dyktuj">🎙</button>
+  <button class="mic" id="sayBtn" title="Czytaj odpowiedzi na głos">🔈</button>
   <textarea id="input" rows="1" placeholder="Napisz do Ultrona…"></textarea>
   <button class="send" id="sendBtn" title="Wyślij">➤</button>
 </footer>
@@ -262,6 +263,74 @@
       : 'Podgląd zatrzymany.';
   });
 
+  // ── speech ────────────────────────────────────────────────────────
+  // Chunks arrive as newline-delimited JSON and are queued into one Audio
+  // element each. Playing them in order means the first sentence is heard
+  // while the second is still being synthesised — the whole point.
+  const speech = { on: false, queue: [], playing: false, stopping: false, audio: null };
+
+  function enqueueSpeech(base64) {
+    if (speech.stopping) return;
+    speech.queue.push('data:audio/mpeg;base64,' + base64);
+    if (!speech.playing) playNextChunk();
+  }
+
+  function playNextChunk() {
+    const src = speech.queue.shift();
+    if (!src || speech.stopping) { speech.playing = false; return; }
+    speech.playing = true;
+    const audio = new Audio(src);
+    speech.audio = audio;
+    audio.onended = playNextChunk;
+    audio.onerror = playNextChunk;  // skip a bad chunk rather than stall the reply
+    audio.play().catch(() => { speech.playing = false; });
+  }
+
+  function stopSpeech() {
+    speech.stopping = true;
+    speech.queue.length = 0;
+    if (speech.audio) { speech.audio.pause(); speech.audio = null; }
+    speech.playing = false;
+  }
+
+  $('sayBtn')?.addEventListener('click', () => {
+    speech.on = !speech.on;
+    $('sayBtn').style.opacity = speech.on ? '1' : '0.45';
+    if (!speech.on) stopSpeech();
+    toast(speech.on ? 'Będę czytać odpowiedzi na głos.' : 'Czytanie wyłączone.', 'sys');
+  });
+
+  async function say(text) {
+    if (!speech.on || !text) return;
+    stopSpeech();            // a new answer replaces the old one, never overlaps
+    speech.stopping = false;
+    try {
+      const res = await fetch('/api/speak/stream', {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, state.token ? { Authorization: 'Bearer ' + state.token } : {}),
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const item = JSON.parse(line);
+            if (item.audio_base64) enqueueSpeech(item.audio_base64);
+          } catch (_) { /* a partial line is normal at the chunk boundary */ }
+        }
+      }
+    } catch (err) { toast('Nie mogę mówić: ' + err.message, 'err'); }
+  }
+
   // ── tabs ──────────────────────────────────────────────────────────
   $('tabs').addEventListener('click', (event) => {
     const btn = event.target.closest('button[data-tab]');
@@ -290,7 +359,7 @@
         state.bubble.textContent += data.text;
         state.bubble.scrollIntoView({ block: 'end' });
       }
-      if (data.type === 'done') { state.bubble = null; }
+      if (data.type === 'done') { if (data.text) say(data.text); state.bubble = null; }
       if (data.type === 'error') { toast(data.error, 'err'); state.bubble = null; $('seeHint').textContent = data.error; }
 
       // vision: the frame arrives first so the user sees what is being looked at
