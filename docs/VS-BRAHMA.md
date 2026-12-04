@@ -19,9 +19,9 @@ hardware detection for acceleration. This is the single biggest gap: without it,
 the app is useless without an API key and without internet. We have a router
 that answers twelve things locally, which is not the same claim.
 
-**Status: to build.** A provider that speaks the local OpenAI-compatible API,
-uses the existing tool registry, and degrades honestly when no local runtime is
-reachable.
+**Done.** `local_brain.py` probes Ollama, LM Studio, llama.cpp, vLLM and
+LocalAI, picks a model and applies it before the provider list is built.
+`ultron brain` reports the three states a user can be in.
 
 ### 2. Undo for every state-changing action
 `core/undo.py` keeps one shared stack. The reasoning in its docstring is the
@@ -31,7 +31,8 @@ worse, because every confirmation is a round trip and nobody keeps using an
 assistant that asks permission to lower the volume. So: act, remember how to
 reverse it, and let the user say *undo*.
 
-We have permissions (may I?) but no memory of what was just done. **To build.**
+**Done.** `undo.py` holds the last twelve reversals; `file_write` registers
+both directions; `cofnij` is a 2 ms router rule and `/api/undo` exposes it.
 
 ### 3. Anticipatory watcher
 `core/anticipatory_watcher.py` watches RAM pressure, latency spikes, late-night
@@ -41,8 +42,8 @@ do-not-disturb mode. We react when asked; we never volunteer.
 Worth noting what is right here: it throttles itself. A watcher without
 cooldowns is a notification generator.
 
-**To build, on top of what we already have** — `system.py` already samples RAM,
-CPU and network, and `patterns.py` already notices repetition.
+**Done.** `watcher.py` speaks only after a problem persists across readings,
+with per-rule cooldowns. `ultron attention` shows its reasoning.
 
 ### 4. Workspace snapshots (FlowState)
 `core/flowstate.py` saves and restores a whole working environment — windows,
@@ -123,12 +124,12 @@ This matters for the plan: we should not rebuild what is already better here.
 
 ## Order of work
 
-1. **Local brain** — the difference between an app that needs a key and one
-   that works on a plane.
-2. **Undo** — cheapest large improvement in how the thing feels, and it makes
-   every other action less frightening to grant.
-3. **Anticipatory watcher** — we already collect the signals; we only lack the
-   judgment about when to speak.
+1. ~~**Local brain**~~ — done. The difference between an app that needs a key
+   and one that works on a plane.
+2. ~~**Undo**~~ — done. Cheapest large improvement in how the thing feels, and
+   it makes every other action less frightening to grant.
+3. ~~**Anticipatory watcher**~~ — done. We collected the signals; the judgment
+   about when to speak is now written down and tested.
 4. **Plan executor**, then subagents.
 5. **Workspace snapshots**, then the **embedded browser**.
 6. The long tail: briefing, calendar, meeting notes, game sentinel, shopping.
