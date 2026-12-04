@@ -1,0 +1,493 @@
+"""Ultron desktop shell.
+
+Layout::
+
+    ┌────────────────────────── header: ULTRON · status · heartbeat ─────────┐
+    │ sidebar (240)            │  tabs: CONSOLE · FORGE · SELF-HEAL · REVERSE │
+    │  status tiles            │  transcript / panels                          │
+    │  skills list             │  input row                                    │
+    └──────────────────────────┴──────────────────────────────────────────────┘
+
+The GUI owns no logic: it builds the same objects as the CLI, runs agent
+turns in a worker thread, and renders events. Closing the window stops the
+LLM clients and the REA session cleanly.
+"""
+
+from __future__ import annotations
+
+import sys
+import traceback
+from typing import Any, Dict, List, Optional
+
+from PyQt6.QtCore import QTimer, Qt
+from PyQt6.QtGui import QColor, QFont, QPainter
+from PyQt6.QtWidgets import (
+    QApplication,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QSplitter,
+    QTabWidget,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .. import __codename__, __version__
+from ..agent import Agent
+from ..config import Settings
+from ..llm import LLMClient
+from ..memory import Memory
+from ..paths import ensure_state_dirs, user_skills_dir
+from ..selfheal.healer import Healer
+from ..skills.forge import Forge
+from ..skills.registry import SkillRegistry
+from . import theme
+from .widgets import ActivityTrace, MalfunctionBanner, SkillList, StatTile, Transcript
+from .worker import BackgroundTask, TurnWorker
+
+
+class Heartbeat(QWidget):
+    """A small pulsing dot — proves the process is alive, not hung."""
+
+    def __init__(self, parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        self.setFixedSize(12, 12)
+        self._phase = 0
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start(900)
+
+    def _tick(self) -> None:
+        self._phase = (self._phase + 1) % 2
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        colour = QColor(theme.GREEN if self._phase else theme.CYAN)
+        colour.setAlpha(255 if self._phase else 110)
+        painter.setBrush(colour)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawEllipse(1, 1, 10, 10)
+
+
+class UltronWindow(QMainWindow):
+    def __init__(self, settings: Optional[Settings] = None):
+        super().__init__()
+        ensure_state_dirs()
+        self.settings = settings or Settings.load()
+        self.llm = LLMClient(self.settings)
+        self.memory = Memory()
+        self.registry = SkillRegistry([user_skills_dir()])
+        self.registry.discover()
+        self.forge = Forge(self.llm, memory=self.memory, registry=self.registry)
+        self.healer = Healer(self.llm, memory=self.memory, settings=self.settings)
+        self.agent = Agent(self.settings, self.llm, self.registry, self.memory, self.forge, self.healer)
+        self.history: List[Dict[str, str]] = []
+        self._workers: List[Any] = []
+
+        self.setWindowTitle(f"ULTRON · {__codename__}")
+        self.resize(1180, 760)
+        self._build_ui()
+        self._refresh_skills()
+        self._refresh_stats()
+
+    # ── UI ──────────────────────────────────────────────────────────────
+    def _build_ui(self) -> None:
+        root = QWidget()
+        root.setObjectName("root")
+        self.setCentralWidget(root)
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(18, 14, 18, 10)
+        outer.setSpacing(10)
+
+        outer.addLayout(self._build_header())
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.addWidget(self._build_sidebar())
+        splitter.addWidget(self._build_main())
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([250, 900])
+        outer.addWidget(splitter, 1)
+
+        self.status = self.statusBar()
+        self._update_status_bar()
+
+    def _build_header(self) -> QHBoxLayout:
+        header = QHBoxLayout()
+        header.setSpacing(10)
+        title = QLabel("ULTRON")
+        title.setObjectName("title")
+        subtitle = QLabel(f"{__codename__} · v{__version__}")
+        subtitle.setObjectName("subtitle")
+        block = QVBoxLayout()
+        block.setSpacing(0)
+        block.addWidget(title)
+        block.addWidget(subtitle)
+        header.addLayout(block)
+        header.addStretch(1)
+        self.mode_label = QLabel(f"AUTONOMY: {self.settings.autonomy.upper()}")
+        self.mode_label.setStyleSheet(f"color:{theme.AMBER}; font-size:10px; letter-spacing:2px;")
+        header.addWidget(self.mode_label)
+        header.addWidget(Heartbeat())
+        return header
+
+    def _build_sidebar(self) -> QWidget:
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(0, 0, 8, 0)
+        layout.setSpacing(10)
+
+        tiles = QGridLayout()
+        tiles.setSpacing(8)
+        self.tile_skills = StatTile("skills", "0")
+        self.tile_patches = StatTile("patches", "0", theme.GREEN)
+        self.tile_memories = StatTile("memories", "0", theme.AMBER)
+        tiles.addWidget(self.tile_skills, 0, 0)
+        tiles.addWidget(self.tile_patches, 0, 1)
+        tiles.addWidget(self.tile_memories, 1, 0, 1, 2)
+        layout.addLayout(tiles)
+
+        label = QLabel("FORGED SKILLS")
+        label.setObjectName("section")
+        layout.addWidget(label)
+        self.skill_list = SkillList()
+        self.skill_list.itemDoubleClicked.connect(self._on_skill_activated)
+        layout.addWidget(self.skill_list, 1)
+
+        self.btn_refresh = QPushButton("rescan skills")
+        self.btn_refresh.clicked.connect(self._refresh_skills)
+        layout.addWidget(self.btn_refresh)
+        return panel
+
+    def _build_main(self) -> QWidget:
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(8, 0, 0, 0)
+        layout.setSpacing(10)
+
+        self.malfunction = MalfunctionBanner()
+        layout.addWidget(self.malfunction)
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._build_console_tab(), "CONSOLE")
+        self.tabs.addTab(self._build_forge_tab(), "FORGE")
+        self.tabs.addTab(self._build_heal_tab(), "SELF-HEAL")
+        self.tabs.addTab(self._build_rea_tab(), "REVERSE")
+        layout.addWidget(self.tabs, 1)
+        return container
+
+    def _build_console_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
+
+        split = QSplitter(Qt.Orientation.Vertical)
+        self.transcript = Transcript()
+        self.trace = ActivityTrace()
+        split.addWidget(self.transcript)
+        split.addWidget(self.trace)
+        split.setSizes([480, 140])
+        layout.addWidget(split, 1)
+
+        row = QHBoxLayout()
+        self.input = QLineEdit()
+        self.input.setObjectName("input")
+        self.input.setPlaceholderText("Tell Ultron what to do — it can forge skills, heal itself, reverse-engineer your own apps…")
+        self.input.returnPressed.connect(self._send)
+        self.btn_send = QPushButton("SEND")
+        self.btn_send.setObjectName("primary")
+        self.btn_send.clicked.connect(self._send)
+        row.addWidget(self.input, 1)
+        row.addWidget(self.btn_send)
+        layout.addLayout(row)
+
+        self.transcript.add_system(
+            "Ready. Paste a traceback into SELF-HEAL, describe a capability in FORGE, "
+            "or give a target in REVERSE. Every action is audited."
+        )
+        return page
+
+    def _build_forge_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+
+        title = QLabel("FORGE — write, verify and hot-load a new skill")
+        title.setObjectName("section")
+        layout.addWidget(title)
+
+        self.forge_goal = QLineEdit()
+        self.forge_goal.setObjectName("input")
+        self.forge_goal.setPlaceholderText("goal, e.g. 'convert a CSV file to JSON and summarise the columns'")
+        self.forge_context = QLineEdit()
+        self.forge_context.setObjectName("input")
+        self.forge_context.setPlaceholderText("optional context / constraints")
+        self.btn_forge = QPushButton("FORGE SKILL")
+        self.btn_forge.setObjectName("primary")
+        self.btn_forge.clicked.connect(self._run_forge)
+        self.forge_output = QTextEdit()
+        self.forge_output.setObjectName("transcript")
+        self.forge_output.setReadOnly(True)
+
+        layout.addWidget(self.forge_goal)
+        layout.addWidget(self.forge_context)
+        layout.addWidget(self.btn_forge)
+        layout.addWidget(self.forge_output, 1)
+        return page
+
+    def _build_heal_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+
+        title = QLabel("SELF-HEAL — paste a traceback, get a verified patch or a rollback")
+        title.setObjectName("section")
+        layout.addWidget(title)
+
+        self.heal_input = QTextEdit()
+        self.heal_input.setObjectName("transcript")
+        self.heal_input.setPlaceholderText("Traceback (most recent call last):\n  File \"...\", line ..., in ...\n...")
+        self.heal_input.setStyleSheet(f"font-family:{theme.MONO}; font-size:11px;")
+        self.heal_input.setMaximumHeight(220)
+
+        row = QHBoxLayout()
+        self.btn_heal = QPushButton("DIAGNOSE & PATCH")
+        self.btn_heal.setObjectName("primary")
+        self.btn_heal.clicked.connect(self._run_heal)
+        self.btn_heal_dry = QPushButton("PROPOSE ONLY")
+        self.btn_heal_dry.clicked.connect(lambda: self._run_heal(dry_run=True))
+        row.addWidget(self.btn_heal)
+        row.addWidget(self.btn_heal_dry)
+        row.addStretch(1)
+
+        self.heal_output = QTextEdit()
+        self.heal_output.setObjectName("transcript")
+        self.heal_output.setReadOnly(True)
+
+        layout.addWidget(self.heal_input)
+        layout.addLayout(row)
+        layout.addWidget(self.heal_output, 1)
+        return page
+
+    def _build_rea_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+
+        title = QLabel("REVERSE — evidence-first investigation (REA MCP)")
+        title.setObjectName("section")
+        layout.addWidget(title)
+
+        self.rea_target = QLineEdit()
+        self.rea_target.setObjectName("input")
+        self.rea_target.setPlaceholderText("target: a local path to an app/binary you own, or a URL")
+        self.rea_question = QLineEdit()
+        self.rea_question.setObjectName("input")
+        self.rea_question.setPlaceholderText("question, e.g. 'how does the search work?'")
+        self.btn_rea = QPushButton("PLAN INVESTIGATION")
+        self.btn_rea.setObjectName("primary")
+        self.btn_rea.clicked.connect(self._run_rea)
+        self.rea_output = QTextEdit()
+        self.rea_output.setObjectName("transcript")
+        self.rea_output.setReadOnly(True)
+        self.rea_output.setStyleSheet(f"font-family:{theme.MONO}; font-size:11px;")
+
+        layout.addWidget(self.rea_target)
+        layout.addWidget(self.rea_question)
+        layout.addWidget(self.btn_rea)
+        layout.addWidget(self.rea_output, 1)
+        return page
+
+    # ── actions ─────────────────────────────────────────────────────────
+    def _send(self) -> None:
+        text = self.input.text().strip()
+        if not text or self._busy():
+            return
+        self.input.clear()
+        self.transcript.add_user(text)
+        self._set_busy(True)
+
+        worker = TurnWorker(self.agent, text, self.history)
+        worker.event.connect(self.trace.add_event)
+        worker.finished_turn.connect(lambda turn: self._on_turn(turn, text))
+        worker.failed.connect(self._on_failure)
+        worker.finished.connect(lambda: self._set_busy(False))
+        self._workers.append(worker)
+        worker.start()
+
+    def _on_turn(self, turn: Any, user_text: str) -> None:
+        self.transcript.add_ultron(turn.text)
+        self.history.append({"role": "user", "content": user_text})
+        self.history.append({"role": "assistant", "content": turn.text})
+        self._refresh_skills()
+        self._refresh_stats()
+
+    def _run_forge(self) -> None:
+        goal = self.forge_goal.text().strip()
+        if not goal or self._busy():
+            return
+        self.forge_output.setPlainText("Forging… static analysis → sandbox execution → hot-load")
+        self._set_busy(True)
+        self.tabs.setCurrentIndex(1)
+
+        task = BackgroundTask(self.forge.forge, goal, context=self.forge_context.text().strip())
+        task.done.connect(self._on_forge_done)
+        task.failed.connect(self._on_failure)
+        task.finished.connect(lambda: self._set_busy(False))
+        self._workers.append(task)
+        task.start()
+
+    def _on_forge_done(self, outcome: Any) -> None:
+        lines = [outcome.message, ""]
+        if outcome.crucible:
+            lines.append(outcome.crucible.report.render())
+            for case in outcome.crucible.test_results:
+                status = "PASS" if case.get("passed") else "FAIL"
+                lines.append(f"[{status}] {case.get('input')} → {str(case.get('output', case.get('error', '')))[:200]}")
+        if outcome.directory:
+            lines.append(f"\ninstalled at: {outcome.directory}")
+        self.forge_output.setPlainText("\n".join(lines))
+        self.transcript.add_system(f"forge: {outcome.message}")
+        self._refresh_skills()
+        self._refresh_stats()
+
+    def _run_heal(self, dry_run: bool = False) -> None:
+        tb = self.heal_input.toPlainText().strip()
+        if not tb or self._busy():
+            return
+        self.heal_output.setPlainText("Diagnosing…")
+        self.malfunction.begin("locating the failing frame and extracting scope…")
+        self._set_busy(True)
+
+        def job():
+            return self.healer.heal(tb, verification=None if dry_run else self.healer.verify_with_tests, dry_run=dry_run)
+
+        task = BackgroundTask(job)
+        task.done.connect(self._on_heal_done)
+        task.failed.connect(self._on_failure)
+        task.finished.connect(lambda: self._set_busy(False))
+        self._workers.append(task)
+        task.start()
+
+    def _on_heal_done(self, outcome: Any) -> None:
+        data = outcome.to_dict()
+        lines = [outcome.message, ""]
+        if data.get("exception"):
+            lines.append(f"exception: {data['exception']}")
+        if data.get("target"):
+            lines.append(f"target:    {data['target']}:{data.get('line')}")
+        if outcome.diff:
+            lines += ["", outcome.diff]
+        if data.get("verification"):
+            lines += ["", "verification:", data["verification"][-1500:]]
+        self.heal_output.setPlainText("\n".join(lines))
+        self.malfunction.finish(outcome.message)
+        QTimer.singleShot(6000, self.malfunction.hide)
+        self._refresh_stats()
+
+    def _run_rea(self) -> None:
+        target = self.rea_target.text().strip()
+        question = self.rea_question.text().strip() or "What does it do and how?"
+        if not target or self._busy():
+            return
+        self.rea_output.setPlainText("Building the investigation plan…")
+        self._set_busy(True)
+
+        def job():
+            from ..re.playbook import InvestigationBrief, build_investigation_prompt
+
+            return build_investigation_prompt(InvestigationBrief(target=target, question=question))
+
+        task = BackgroundTask(job)
+        task.done.connect(lambda text: self.rea_output.setPlainText(text))
+        task.failed.connect(self._on_failure)
+        task.finished.connect(lambda: self._set_busy(False))
+        self._workers.append(task)
+        task.start()
+
+    def _on_skill_activated(self, item) -> None:
+        name = item.data(Qt.ItemDataRole.UserRole)
+        if name:
+            self.tabs.setCurrentIndex(0)
+            self.input.setText(f"use the skill {name}")
+            self.input.setFocus()
+
+    def _on_failure(self, message: str) -> None:
+        self.transcript.add_error(message)
+        self._set_busy(False)
+
+    def _on_skill_activated_noop(self) -> None:
+        pass
+
+    # ── state ───────────────────────────────────────────────────────────
+    def _busy(self) -> bool:
+        return any(w.isRunning() for w in self._workers if hasattr(w, "isRunning"))
+
+    def _set_busy(self, busy: bool) -> None:
+        self.btn_send.setEnabled(not busy)
+        self.btn_forge.setEnabled(not busy)
+        self.btn_heal.setEnabled(not busy)
+        self.btn_heal_dry.setEnabled(not busy)
+        self.btn_rea.setEnabled(not busy)
+        self.input.setEnabled(not busy)
+
+    def _refresh_skills(self) -> None:
+        self.registry.discover()
+        self.skill_list.populate(self.registry.list())
+
+    def _refresh_stats(self) -> None:
+        stats = self.memory.stats()
+        self.tile_skills.set_value(len(self.registry.list()))
+        self.tile_patches.set_value(len(self.healer.history(200)))
+        self.tile_memories.set_value(stats["memories"] + stats["rules"] + stats["lessons"])
+
+    def _update_status_bar(self) -> None:
+        providers = ", ".join(self.settings.available_providers()) or "no provider configured"
+        self.status.showMessage(
+            f"providers: {providers}   ·   home: {user_skills_dir().parent}   ·   autonomy: {self.settings.autonomy}"
+        )
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        for worker in self._workers:
+            try:
+                if hasattr(worker, "isRunning") and worker.isRunning():
+                    worker.wait(2000)
+            except Exception:
+                pass
+        try:
+            self.llm.close()
+            self.memory.close()
+        except Exception:
+            pass
+        super().closeEvent(event)
+
+
+def run() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName("Ultron")
+    app.setStyleSheet(theme.STYLESHEET)
+    font = QFont("Inter")
+    font.setPointSize(10)
+    app.setFont(font)
+    try:
+        window = UltronWindow()
+    except Exception:
+        QMessageBox.critical(None, "Ultron", "Failed to start:\n\n" + traceback.format_exc()[-2000:])
+        return 1
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(run())

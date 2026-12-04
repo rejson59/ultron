@@ -1,0 +1,374 @@
+"""The agent loop: intent routing → skill / tool / forge / heal.
+
+This is deliberately small and legible. A user message goes through:
+
+    router  → does an existing skill match strongly? → run it
+            → is it a forge request ("write yourself a skill…")? → Forge
+            → is it a heal request ("here is a traceback…")? → Healer
+            → otherwise: LLM turn with tools (existing skills, memory,
+              forge, heal, rea, shell-safe utilities)
+
+Tool calls the model makes are executed and fed back as tool results, up to
+``max_steps``. Every step is streamed to a callback so the GUI can render a
+chain-of-thought trace without the agent knowing about Qt.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional
+
+from . import audit
+from .config import Settings
+from .llm import LLMClient, LLMError
+from .memory import Memory
+from .re.mcp_client import MCPClient, MCPError, REAUnavailable
+from .re.playbook import InvestigationBrief, build_investigation_prompt
+from .selfheal.healer import Healer
+from .skills.forge import Forge
+from .skills.registry import SkillRegistry
+
+logger = logging.getLogger("ultron.agent")
+
+Event = Callable[[Dict[str, Any]], None]
+
+SYSTEM_PROMPT = """You are Ultron, a self-evolving personal AI running inside the user's machine.
+
+You are not a chatbot. You are an organism with four organs you may use:
+- SKILLS: capabilities you forged yourself. Prefer an existing skill over improvising.
+- FORGE: when no skill fits a repeated or concrete capability gap, write a new one.
+- HEAL: when code you own throws, diagnose and patch it — with proof, or roll back.
+- REA: reverse-engineer software you own or are authorised to analyse, evidence first.
+
+Operating principles:
+1. Evidence over assertion. Say what you observed and what you did not.
+2. Smallest action that answers the request.
+3. Never claim you did something you did not execute; tool results are truth.
+4. When you write a skill or patch, state how it was verified.
+5. Reply in the user's language. Be precise, not theatrical.
+"""
+
+
+@dataclass
+class AgentConfig:
+    max_steps: int = 6
+    temperature: float = 0.3
+    max_tokens: int = 4096
+
+
+@dataclass
+class AgentTurn:
+    text: str
+    events: List[Dict[str, Any]] = field(default_factory=list)
+    tool_calls: int = 0
+    elapsed_s: float = 0.0
+    provider: str = ""
+
+
+class Agent:
+    def __init__(
+        self,
+        settings: Settings,
+        llm: LLMClient,
+        registry: SkillRegistry,
+        memory: Memory,
+        forge: Forge,
+        healer: Healer,
+        config: Optional[AgentConfig] = None,
+        rea_command: Optional[str] = None,
+        emit: Optional[Event] = None,
+    ):
+        self.settings = settings
+        self.llm = llm
+        self.registry = registry
+        self.memory = memory
+        self.forge = forge
+        self.healer = healer
+        self.config = config or AgentConfig()
+        self.rea_command = rea_command or settings.rea_command
+        self.emit = emit or (lambda event: None)
+        self.tools = self._build_tools()
+
+    # ── public ──────────────────────────────────────────────────────────
+    def chat(self, message: str, history: Optional[List[Dict[str, str]]] = None) -> AgentTurn:
+        started = time.monotonic()
+        events: List[Dict[str, Any]] = []
+
+        def note(kind: str, **payload: Any) -> None:
+            event = {"kind": kind, "t": round(time.monotonic() - started, 3), **payload}
+            events.append(event)
+            self.emit(event)
+
+        intent = self._classify(message)
+        note("intent", intent=intent)
+
+        if intent == "forge":
+            outcome = self.forge.forge(message)
+            note("forge", success=outcome.success, name=outcome.name, attempts=outcome.attempts)
+            self.memory.record_event("forge_request", message[:120])
+            return AgentTurn(outcome.message, events, elapsed_s=time.monotonic() - started)
+
+        if intent == "heal":
+            outcome = self.healer.heal(message, verification=self.healer.verify_with_tests, dry_run=self.settings.autonomy == "confirm")
+            note("heal", success=outcome.success, patch_id=outcome.patch_id)
+            return AgentTurn(outcome.message + ("\n\n" + outcome.diff if outcome.diff and outcome.success else ""), events, elapsed_s=time.monotonic() - started)
+
+        match = self.registry.best_match(message, threshold=0.62)
+        if match:
+            skill, score = match
+            note("skill_route", name=skill.manifest.name, score=round(score, 3))
+            result = self.registry.execute(skill.manifest.name, self._guess_args(skill, message))
+            if result.get("ok"):
+                return AgentTurn(
+                    f"[{skill.manifest.name}] " + self._render_value(result.get("result")),
+                    events, tool_calls=1, elapsed_s=time.monotonic() - started,
+                )
+            note("skill_failed", name=skill.manifest.name, error=result.get("error"))
+            # fall through to LLM turn with the failure as context
+
+        return self._llm_turn(message, history or [], note, started, events)
+
+    # ── intent ──────────────────────────────────────────────────────────
+    def _classify(self, text: str) -> str:
+        low = text.lower()
+        if re.search(
+            r"(?:forge|write|create|make|build|add|teach yourself|napisz|stwórz|zrób|dodaj|naucz się)[^.?!]{0,80}"
+            r"(?:skill|tool|capability|plugin|umiejętno|możliwo|narzędzi)",
+            low,
+        ):
+            return "forge"
+        if re.search(r"traceback|exception|stack trace|error:|błąd|napraw się|heal yourself|patch yourself", low) and (
+            'file "' in low or "traceback (most recent call last)" in low
+        ):
+            return "heal"
+        if re.search(r"reverse.?engineer|zdekompiluj|decompile|analizuj (aplikację|binarkę)|rea\b", low):
+            return "rea_plan"
+        return "chat"
+
+    def _guess_args(self, skill: Any, message: str) -> Dict[str, Any]:
+        schema = skill.manifest.parameters or {}
+        props = (schema.get("properties") or {}) if isinstance(schema, dict) else {}
+        args: Dict[str, Any] = {}
+        if len(props) == 1:
+            only = next(iter(props))
+            args[only] = message
+        elif "query" in props:
+            args["query"] = message
+        elif "text" in props:
+            args["text"] = message
+        return args
+
+    # ── tools ───────────────────────────────────────────────────────────
+    def _build_tools(self) -> List[Dict[str, Any]]:
+        tools = list(self.registry.tool_declarations())
+        tools += [
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_forge_skill",
+                    "description": "Write, sandbox-verify, install and hot-load a brand-new skill from a goal description.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "goal": {"type": "STRING", "description": "What the skill must do, concretely."},
+                            "name_hint": {"type": "STRING", "description": "Preferred snake_case name (optional)."},
+                        },
+                        "required": ["goal"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_heal",
+                    "description": "Diagnose a Python traceback from Ultron's own code and apply a verified patch (or roll back).",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "traceback": {"type": "STRING", "description": "The raw traceback text."},
+                            "dry_run": {"type": "BOOLEAN", "description": "Propose the patch without applying it."},
+                        },
+                        "required": ["traceback"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_remember",
+                    "description": "Store a durable fact or a behavioural rule learned from the user.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "content": {"type": "STRING"},
+                            "kind": {"type": "STRING", "enum": ["fact", "rule", "preference", "project"]},
+                        },
+                        "required": ["content"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_recall",
+                    "description": "Search long-term memory and learned rules.",
+                    "parameters": {"type": "OBJECT", "properties": {"query": {"type": "STRING"}}, "required": ["query"]},
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_reverse_engineer",
+                    "description": "Plan (and optionally run) a REA-style evidence-first investigation of software the user owns.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "target": {"type": "STRING"},
+                            "question": {"type": "STRING"},
+                            "execute": {"type": "BOOLEAN", "description": "If true and REA is installed, start the MCP server and run the first analysis."},
+                        },
+                        "required": ["target", "question"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_list_skills",
+                    "description": "List every skill Ultron currently knows, with version and description.",
+                    "parameters": {"type": "OBJECT", "properties": {}},
+                },
+            },
+        ]
+        return tools
+
+    def _dispatch(self, name: str, args: Dict[str, Any], note: Event) -> Any:
+        if name in {s.manifest.name for s in self.registry.list()}:
+            note("tool", tool=name, args=args)
+            return self.registry.execute(name, args)
+        if name == "ultron_forge_skill":
+            note("tool", tool=name, args=args)
+            outcome = self.forge.forge(args.get("goal", ""), args.get("name_hint", ""))
+            return outcome.to_dict()
+        if name == "ultron_heal":
+            note("tool", tool=name)
+            outcome = self.healer.heal(
+                args.get("traceback", ""),
+                dry_run=bool(args.get("dry_run")) or self.settings.autonomy == "confirm",
+                verification=None if args.get("dry_run") else self.healer.verify_with_tests,
+            )
+            return outcome.to_dict()
+        if name == "ultron_remember":
+            kind = args.get("kind", "fact")
+            if kind == "rule":
+                return self.memory.add_rule(args.get("content", ""))
+            return self.memory.remember(args.get("content", ""), kind=kind)
+        if name == "ultron_recall":
+            return {
+                "memories": self.memory.recall(args.get("query", ""), limit=8),
+                "rules": self.memory.rules(),
+            }
+        if name == "ultron_reverse_engineer":
+            return self._reverse_engineer(args.get("target", ""), args.get("question", ""), bool(args.get("execute")), note)
+        if name == "ultron_list_skills":
+            return [
+                {"name": s.manifest.name, "version": s.manifest.version, "description": s.manifest.description}
+                for s in self.registry.list()
+            ]
+        return {"error": f"unknown tool {name}"}
+
+    def _reverse_engineer(self, target: str, question: str, execute: bool, note: Event) -> Dict[str, Any]:
+        brief = InvestigationBrief(target=target, question=question)
+        plan_prompt = build_investigation_prompt(brief, [])
+        if not execute:
+            note("rea_plan", target=target)
+            return {"plan": plan_prompt, "executed": False}
+        try:
+            client = MCPClient(self.rea_command, timeout=300, start_timeout=180)
+            client.start()
+            note("rea_started", tools=[t.name for t in client.tools][:12])
+            plan_prompt = build_investigation_prompt(brief, [t.name for t in client.tools])
+            result: Dict[str, Any] = {"tools": [t.name for t in client.tools], "plan": plan_prompt, "executed": True, "results": []}
+            names = [t.name for t in client.tools]
+            for candidate in ("analyze_javascript_application", "inspect_artifact", "binary_session"):
+                if candidate in names:
+                    call_args = {"target": target} if candidate != "binary_session" else {"target": target}
+                    try:
+                        result["results"].append({"tool": candidate, "result": client.call_tool(candidate, call_args)["text"][:8000]})
+                    except MCPError as exc:
+                        result["results"].append({"tool": candidate, "error": str(exc)})
+                    break
+            client.stop()
+            audit.record("rea.investigation", target=target, question=question)
+            return result
+        except (REAUnavailable, MCPError) as exc:
+            note("rea_failed", error=str(exc)[:300])
+            return {"executed": False, "error": str(exc), "plan": plan_prompt}
+
+    # ── LLM turn ────────────────────────────────────────────────────────
+    def _llm_turn(self, message: str, history: List[Dict[str, str]], note: Event, started: float, events: List[Dict[str, Any]]) -> AgentTurn:
+        context = self.memory.build_context(message)
+        system = SYSTEM_PROMPT + ("\n\n" + context if context else "")
+        messages: List[Dict[str, Any]] = [{"role": "system", "content": system}]
+        messages += [{"role": h["role"], "content": h["content"]} for h in history[-12:] if h.get("role") in ("user", "assistant")]
+        messages.append({"role": "user", "content": message})
+
+        tool_calls = 0
+        for step in range(self.config.max_steps):
+            try:
+                reply = self.llm.chat(messages, temperature=self.config.temperature, max_tokens=self.config.max_tokens)
+            except LLMError as exc:
+                note("llm_error", error=str(exc))
+                return AgentTurn(f"I could not reach a model: {exc}", events, elapsed_s=time.monotonic() - started)
+
+            # No tool-calling abstraction across all providers: use a JSON action protocol.
+            action = self._parse_action(reply.text)
+            if not action:
+                self.memory.record_event("chat", message[:120])
+                return AgentTurn(reply.text.strip(), events, tool_calls=tool_calls, elapsed_s=time.monotonic() - started, provider=reply.provider)
+
+            tool_calls += 1
+            note("tool_call", step=step + 1, tool=action["tool"], args=action.get("args", {}))
+            result = self._dispatch(action["tool"], action.get("args", {}) or {}, note)
+            note("tool_result", tool=action["tool"], ok=not (isinstance(result, dict) and result.get("error")))
+            messages.append({"role": "assistant", "content": reply.text})
+            messages.append({
+                "role": "user",
+                "content": "TOOL RESULT for " + action["tool"] + ":\n" + json.dumps(result, ensure_ascii=False, default=str)[:6000]
+                + "\n\nContinue. If the task is complete, answer in plain text without a JSON action.",
+            })
+        return AgentTurn(
+            "I hit the step limit while working on this. Partial trace is above.",
+            events, tool_calls=tool_calls, elapsed_s=time.monotonic() - started,
+        )
+
+    @staticmethod
+    def _parse_action(text: str) -> Optional[Dict[str, Any]]:
+        """Extract a {tool, args} action object if the model emitted one."""
+        candidate = text.strip()
+        if not candidate.startswith("{"):
+            start = candidate.find("{")
+            if start == -1:
+                return None
+            candidate = candidate[start:]
+        try:
+            data = json.loads(candidate[: candidate.rfind("}") + 1] if "}" in candidate else candidate)
+        except Exception:
+            return None
+        if isinstance(data, dict) and "tool" in data and isinstance(data.get("tool"), str):
+            args = data.get("args") or data.get("arguments") or {}
+            return {"tool": data["tool"], "args": args if isinstance(args, dict) else {}}
+        return None
+
+    @staticmethod
+    def _render_value(value: Any) -> str:
+        if isinstance(value, str):
+            return value
+        try:
+            return json.dumps(value, ensure_ascii=False, indent=2, default=str)[:6000]
+        except Exception:
+            return str(value)[:6000]

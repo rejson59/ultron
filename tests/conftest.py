@@ -1,0 +1,34 @@
+"""Shared fixtures: an isolated Ultron home per test."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SRC = REPO_ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path, monkeypatch):
+    """Point every state path at a temp dir so tests never touch the repo."""
+    home = tmp_path / "ultron_home"
+    home.mkdir()
+    monkeypatch.setenv("ULTRON_HOME", str(home))
+    from ultron import paths
+
+    monkeypatch.setattr(paths, "ultron_home", lambda: home)
+    yield home
+
+
+@pytest.fixture
+def sample_skill_source() -> str:
+    return (
+        "def execute(**kwargs):\n"
+        "    text = kwargs.get('text') or ''\n"
+        "    return {'words': len(text.split())}\n"
+    )
