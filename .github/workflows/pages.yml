@@ -29,13 +29,37 @@ jobs:
 
       - name: Validate the site is self-contained
         run: |
+          set -euo pipefail
           test -f site/index.html
+          test -f site/assets/site.css
+          test -f site/assets/site.js
           test -f site/assets/ultron-logo.png
+          test -f site/assets/ultron-logo-96.png
+          test -f site/assets/ultron-emblem.jpg
           # No external requests: the page must work offline and behind proxies.
-          if grep -nE "https?://(fonts|cdn|unpkg|jsdelivr)" site/index.html; then
-            echo "::error::site/index.html loads an external asset"
+          if grep -nE "https?://(fonts|cdn|unpkg|jsdelivr)" site/index.html site/assets/site.css; then
+            echo "::error::the site loads an external asset"
             exit 1
           fi
+          # Every local src/href and every css url() must resolve.
+          python3 - <<'PY'
+          import re, sys
+          from pathlib import Path
+          root = Path("site")
+          html = (root / "index.html").read_text()
+          css = (root / "assets" / "site.css").read_text()
+          refs = set(re.findall(r'(?:src|href)="([^"#:]+)"', html))
+          refs |= set(re.findall(r'url\("([^"]+)"\)', css))
+          missing = [r for r in refs if not r.startswith("data:") and not (root / r).exists()]
+          for m in missing:
+              print(f"::error file=site/index.html::missing asset {m}")
+          # Both languages must be present for every translatable node.
+          en, pl = len(re.findall(r'data-en="', html)), len(re.findall(r'data-pl="', html))
+          if en != pl:
+              print(f"::error file=site/index.html::{en} EN strings but {pl} PL strings")
+              sys.exit(1)
+          sys.exit(1 if missing else 0)
+          PY
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

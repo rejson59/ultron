@@ -20,7 +20,7 @@ import traceback
 from typing import Any, Dict, List, Optional
 
 from PyQt6.QtCore import QTimer, Qt
-from PyQt6.QtGui import QColor, QFont, QPainter
+from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QGridLayout,
@@ -90,8 +90,10 @@ class UltronWindow(QMainWindow):
         self.agent = Agent(self.settings, self.llm, self.registry, self.memory, self.forge, self.healer)
         self.history: List[Dict[str, str]] = []
         self._workers: List[Any] = []
+        self._update_info: Optional[Dict[str, Any]] = None
 
         self.setWindowTitle(f"ULTRON · {__codename__}")
+        self.setWindowIcon(QIcon(str(_icon_path())))
         self.resize(1180, 760)
         self._build_ui()
         self._refresh_skills()
@@ -122,6 +124,12 @@ class UltronWindow(QMainWindow):
     def _build_header(self) -> QHBoxLayout:
         header = QHBoxLayout()
         header.setSpacing(10)
+        mark = QLabel()
+        pixmap = QPixmap(str(_icon_path())).scaled(
+            34, 34, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+        )
+        mark.setPixmap(pixmap)
+        header.addWidget(mark)
         title = QLabel("ULTRON")
         title.setObjectName("title")
         subtitle = QLabel(f"{__codename__} · v{__version__}")
@@ -135,8 +143,78 @@ class UltronWindow(QMainWindow):
         self.mode_label = QLabel(f"AUTONOMY: {self.settings.autonomy.upper()}")
         self.mode_label.setStyleSheet(f"color:{theme.AMBER}; font-size:10px; letter-spacing:2px;")
         header.addWidget(self.mode_label)
+
+        # Only visible when a newer release exists; one click installs it.
+        self.update_button = QPushButton("UPDATE AVAILABLE")
+        self.update_button.setObjectName("updateButton")
+        self.update_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.update_button.clicked.connect(self._on_update_clicked)
+        self.update_button.hide()
+        header.addWidget(self.update_button)
+
         header.addWidget(Heartbeat())
+
+        QTimer.singleShot(1200, self._check_updates)
         return header
+
+    # ── self-update ─────────────────────────────────────────────────────
+    def _check_updates(self) -> None:
+        """Runs off the UI thread; a slow GitHub never freezes the window."""
+        import os
+
+        from ..updater import UpdateChecker
+
+        if os.environ.get("ULTRON_NO_UPDATE_CHECK") == "1":
+            return
+        self._checker = UpdateChecker(on_result=self._on_update_info)
+        self._checker.start()
+
+    def _on_update_info(self, info: Dict[str, Any]) -> None:
+        self._update_info = info
+        if info.get("error") or not info.get("available"):
+            self.update_button.hide()
+            return
+        self.update_button.setText(f"UPDATE TO {info.get('latest')}")
+        self.update_button.show()
+
+    def _on_update_clicked(self) -> None:
+        info = self._update_info or {}
+        if not info.get("available"):
+            return
+        answer = QMessageBox.question(
+            self,
+            "Ultron",
+            f"Download and install {info.get('latest')}?\n\n"
+            "The update is verified with SHA-256 before anything is replaced. "
+            "Ultron will restart itself when it is done.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.update_button.setText("UPDATING…")
+        self.update_button.setEnabled(False)
+
+        def job():
+            from .. import updater
+
+            return updater.run_update(restart=True)
+
+        def done(result):
+            if not result.get("ok"):
+                self.update_button.setText("UPDATE FAILED")
+                self.update_button.setEnabled(True)
+                QMessageBox.warning(self, "Ultron", str(result.get("error") or result)[:800])
+                return
+            # The swap helper restarts us; closing cleanly is all that is left.
+            self.close()
+
+        task = BackgroundTask(job)
+        task.done.connect(done)
+        task.failed.connect(lambda message: (self.update_button.setText("UPDATE FAILED"),
+                                             self.update_button.setEnabled(True),
+                                             QMessageBox.warning(self, "Ultron", message[:800])))
+        self._workers.append(task)
+        task.start()
 
     def _build_sidebar(self) -> QWidget:
         panel = QWidget()
@@ -473,9 +551,17 @@ class UltronWindow(QMainWindow):
         super().closeEvent(event)
 
 
+def _icon_path():
+    from pathlib import Path
+
+    return Path(__file__).resolve().parent / "assets" / "ultron.png"
+
+
 def run() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("Ultron")
+    app.setDesktopFileName("ultron")          # matches the .desktop entry on Linux
+    app.setWindowIcon(QIcon(str(_icon_path())))
     app.setStyleSheet(theme.STYLESHEET)
     font = QFont("Inter")
     font.setPointSize(10)

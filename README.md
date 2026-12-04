@@ -50,6 +50,24 @@ Optional extras, if you want a smaller install: `gui` (PyQt6), `office`
 (document writers), `voice` (TTS + faster-whisper), `system` (psutil), `core`
 (server only), `all`.
 
+### Update it, and let it sit in the Start menu
+
+The packaged build is a folder, not an installer, so it can replace its own
+files without administrator rights — that is what makes self-update possible.
+
+```bash
+ultron update              # check, download, verify SHA-256, swap, restart
+ultron update --no-restart # stage it and exit
+ultron install             # add to the app list (Start menu on Windows)
+ultron install --remove    # take the entry back out
+```
+
+The desktop app checks GitHub shortly after launch and shows an **Update**
+button when a newer release exists. Assets without a published
+`SHA256SUMS.txt` are refused rather than trusted. On Windows the first frozen
+launch registers the app in the Start menu automatically, with the icon, so it
+is searchable and pinnable like any other program.
+
 ### Run it on your phone
 
 ```bash
@@ -222,7 +240,7 @@ studying two public repositories:
   resource-limited sandbox instead of a bare subprocess, cache-defeating
   module loading, declared permissions, automatic rollback and audit.
 
-Ultron itself is MIT — see [`LICENSE`](LICENSE).
+Ultron itself has **no licence yet**: none has been chosen, so the default applies (all rights reserved). This will be decided deliberately rather than inherited by accident.
 
 ## Roadmap
 

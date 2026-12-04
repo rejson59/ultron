@@ -366,6 +366,67 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_install(args: argparse.Namespace) -> int:
+    from . import shortcut
+
+    if args.remove:
+        removed = shortcut.uninstall_shortcuts()
+        print(f"removed {removed} shortcut component(s)")
+        return 0
+    result = shortcut.install_shortcuts()
+    if result.get("ok") != "true":
+        print(f"could not install shortcuts: {result.get('error')}")
+        return 1
+    print("Ultron is now in your application list.")
+    for key in ("path", "icon", "note"):
+        if result.get(key):
+            print(f"  {key}: {result[key]}")
+    if not getattr(sys, "frozen", False):
+        print("  note: source installs need this environment active to launch.")
+    return 0
+
+
+def cmd_update(args: argparse.Namespace) -> int:
+    from . import updater
+
+    if args.install:
+        try:
+            result = updater.run_update(restart=not args.no_restart)
+        except updater.UpdateError as exc:
+            print(f"update failed: {exc}")
+            return 1
+        if result.get("up_to_date"):
+            print(f"already on the latest release ({result['current']})")
+            return 0
+        if result.get("restarting"):
+            print(f"installed {result['tag']} — restarting…")
+        else:
+            print(f"staged {result['tag']} at {result.get('staged_at')}")
+        return 0
+
+    try:
+        info = updater.check_for_update(include_prerelease=args.prerelease)
+    except updater.UpdateError as exc:
+        print(f"could not check for updates: {exc}")
+        return 1
+
+    print(f"current:  {info['current']}  (mode: {info['mode']})")
+    if not info["can_self_update"]:
+        print(f"latest:   {info.get('latest', 'unknown')}")
+        print(f"note:     {info.get('hint', '')}")
+        return 0
+    if info.get("latest"):
+        print(f"latest:   {info['latest']}  (asset: {info.get('asset') or 'none'})")
+    if not info.get("available"):
+        print("up to date.")
+        return 0
+    print()
+    print(info.get("notes", "")[:1200])
+    print()
+    print("run `ultron update --install` to download, verify and restart into it.")
+    return 0
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     settings = Settings.load()
     print(BANNER)
@@ -545,6 +606,16 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int, default=8765)
     serve.set_defaults(func=cmd_serve)
 
+    install = sub.add_parser("install", help="add Ultron to the OS application list")
+    install.add_argument("--remove", action="store_true", help="remove the shortcuts")
+    install.set_defaults(func=cmd_install)
+
+    update = sub.add_parser("update", help="check for, or install, a newer release")
+    update.add_argument("--install", action="store_true", help="download, verify and swap in place")
+    update.add_argument("--no-restart", action="store_true", help="stage the update without restarting")
+    update.add_argument("--prerelease", action="store_true", help="consider pre-releases")
+    update.set_defaults(func=cmd_update)
+
     doctor = sub.add_parser("doctor", help="check configuration and connectivity")
     doctor.set_defaults(func=cmd_doctor)
 
@@ -563,9 +634,33 @@ def _launch_gui() -> int:
     return run()
 
 
+def _first_run_install_shortcut() -> None:
+    """A downloaded .exe should never be a file you have to hunt for.
+
+    Runs once, silently, and only for a frozen build (a source checkout should
+    not litter the user's application list).
+    """
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        from . import shortcut
+        from .paths import ultron_home
+
+        marker = ultron_home() / ".shortcut_installed"
+        if marker.exists() or shortcut.shortcuts_installed():
+            return
+        result = shortcut.install_shortcuts()
+        if result.get("ok") == "true":
+            ultron_home().mkdir(parents=True, exist_ok=True)
+            marker.write_text(result.get("path", ""), encoding="utf-8")
+    except Exception:
+        pass  # never block startup on a convenience feature
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    _first_run_install_shortcut()
     if not getattr(args, "func", None):
         _launch_gui_or_help(parser)
         return 0
