@@ -62,7 +62,26 @@ The forge is for the fourteenth.
 ```bash
 ultron init                # one consent screen, then a health check
 ultron see "co to za błąd?"  # look at the screen and answer
+ultron watch               # report screen changes as they happen
 ```
+
+### Watching the screen without watching the wallet
+
+A live view that ships every frame to a model is slow, expensive, and mostly
+narrates a still image. So `watch` runs in two tiers: every tick hashes a 32×32
+grey thumbnail and compares it with the last frame it actually sent — no
+network, milliseconds. Only frames that genuinely changed are encoded, shown,
+and (if you add `--describe`) explained.
+
+```bash
+ultron watch --for 60            # a minute of change reports, no tokens spent
+ultron watch --describe          # same, but say what changed
+ultron watch --save              # keep each reported frame in ~/.ultron/captures
+```
+
+The same stream is what the PWA's **Dostęp → Wzrok** panel drives over the
+WebSocket: `stream` starts or stops it, `see` answers a question with the frame
+first so you see what is being looked at.
 
 ### Most questions never reach a model
 

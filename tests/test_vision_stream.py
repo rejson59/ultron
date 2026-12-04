@@ -107,3 +107,24 @@ def test_describe_is_ignored_without_a_model(granted):
     stream = vision.ScreenStream(interval_s=0, describe=True, llm=None)
     assert stream.describe is False
     assert stream.stats()["describing"] is False
+
+
+def test_capture_failure_names_the_tool_and_the_cause(monkeypatch):
+    """A bare "exit status 1" told the user nothing; the message must now explain."""
+    import subprocess
+
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/" + name if name == "import" else None)
+
+    def boom(*args, **kwargs):
+        raise subprocess.CalledProcessError(
+            1, "import", stderr=b"import-im6.q16: unable to open X server `'"
+        )
+
+    monkeypatch.setattr(subprocess, "run", boom)
+    with pytest.raises(vision.VisionUnavailable) as info:
+        vision._grab_linux()
+
+    message = str(info.value)
+    assert "import" in message
+    assert "wyświetlacz" in message or "X server" in message
+    assert "exit status" not in message

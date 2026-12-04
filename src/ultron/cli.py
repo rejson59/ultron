@@ -614,6 +614,61 @@ def cmd_see(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_watch(args: argparse.Namespace) -> int:
+    """Watch the screen and report changes as they happen.
+
+    Deliberately quiet: prints one line per genuine change, plus the model's
+    note when --describe is on. A still screen prints nothing at all, which is
+    the whole point — otherwise this is a very expensive way to say "nothing".
+    """
+    import time
+
+    from . import vision
+    from .config import Settings
+    from .llm import LLMClient
+    from .permissions import PermissionDenied
+
+    settings = Settings.load()
+    llm = LLMClient(settings) if args.describe else None
+    stream = vision.ScreenStream(interval_s=args.interval, describe=bool(args.describe), question=args.question, llm=llm)
+    deadline = time.time() + args.for_seconds if args.for_seconds else None
+    print(f"Obserwuję ekran co {stream.interval_s:g}s. Zmiany poniżej progu są pomijane.")
+    if deadline:
+        print(f"Zakończę po {args.for_seconds:g}s. Ctrl+C przerywa wcześniej.")
+    try:
+        while True:
+            if deadline and time.time() >= deadline:
+                break
+            event = stream.tick()
+            if event and event.get("type") == "frame":
+                stamp = time.strftime("%H:%M:%S")
+                print(f"[{stamp}] zmiana {event['changed'] * 100:.0f}%  ({event['changes']}/{event['frames']} klatek)")
+                if event.get("note"):
+                    print(f"          {event['note']}")
+                if args.save:
+                    from .paths import ultron_home
+
+                    target = ultron_home() / "captures" / f"watch-{int(time.time())}.jpg"
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    header, _, payload = event["image"].partition(",")
+                    import base64
+
+                    target.write_bytes(base64.b64decode(payload))
+                    print(f"          zapisane: {target}")
+            elif event and event.get("type") == "unavailable":
+                print(f"nie mogę patrzeć: {event['error']}")
+                return 1
+            time.sleep(stream.interval_s)
+    except KeyboardInterrupt:
+        print()
+    except PermissionDenied as exc:
+        print(str(exc))
+        return 1
+    stats = stream.stats()
+    print(f"Koniec: {stats['changes']} zmian na {stats['frames']} klatek, {stats['skipped']} pominiętych.")
+    return 0
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     """Everything a fresh install needs, in one command."""
     from . import permissions as perms
@@ -822,6 +877,14 @@ def build_parser() -> argparse.ArgumentParser:
     perms.add_argument("action", nargs="?", default="list", choices=["list", "onboard", "grant", "revoke"])
     perms.add_argument("ids", nargs="*", help="permission ids, e.g. files.write")
     perms.set_defaults(func=cmd_permissions)
+
+    watch = sub.add_parser("watch", help="report screen changes as they happen (no model unless --describe)")
+    watch.add_argument("--interval", type=float, default=1.0, help="seconds between polls (default 1.0)")
+    watch.add_argument("--for", dest="for_seconds", type=float, default=30.0, help="stop after N seconds, 0 = forever")
+    watch.add_argument("--describe", action="store_true", help="also ask the model what changed (costs tokens)")
+    watch.add_argument("--question", default="Co istotnego się zmieniło?", help="what to ask when describing")
+    watch.add_argument("--save", action="store_true", help="write each reported frame to ~/.ultron/captures")
+    watch.set_defaults(func=cmd_watch)
 
     see = sub.add_parser("see", help="look at the screen and answer a question about it")
     see.add_argument("question", nargs="?", default="Co jest na ekranie?")

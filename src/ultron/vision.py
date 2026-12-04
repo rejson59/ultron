@@ -150,7 +150,7 @@ def _grab_linux() -> Any:
     if shutil.which("scrot"):
         candidates.append(["scrot", "-o"])
 
-    last_error = "no screenshot tool found (install gnome-screenshot, grim or scrot)"
+    tried = []
     for command in candidates:
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
             target = tmp.name
@@ -158,14 +158,44 @@ def _grab_linux() -> Any:
             subprocess.run(command + [target], check=True, timeout=20, capture_output=True)
             if Path(target).stat().st_size:
                 return Image.open(target).convert("RGB")
+            tried.append(f"{command[0]}: wrote an empty file")
         except Exception as exc:  # try the next backend
-            last_error = f"{command[0]}: {exc}"
+            # The bare subprocess error ("returned non-zero exit status 1") tells
+            # a user nothing. Name the tool and the likely cause instead.
+            tried.append(f"{command[0]}: {_human_capture_error(command[0], exc)}")
         finally:
             try:
                 os.unlink(target)
             except OSError:
                 pass
-    raise VisionUnavailable(last_error)
+    if not candidates:
+        raise VisionUnavailable(
+            "nie ma czym zrobić zrzutu ekranu — zainstaluj gnome-screenshot, grim albo scrot"
+        )
+    raise VisionUnavailable(
+        "żadne narzędzie zrzutu nie zadziałało ("
+        + "; ".join(tried)
+        + "). Na Linuksie zwykle znaczy to, że sesja nie ma dostępu do wyświetlacza — "
+        "uruchom Ultrona w sesji graficznej albo ustaw DISPLAY."
+    )
+
+
+def _human_capture_error(tool: str, exc: Exception) -> str:
+    """Turn a subprocess failure into the sentence the user needs."""
+    import subprocess
+
+    if isinstance(exc, FileNotFoundError):
+        return "nie znaleziono programu"
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return "zawiesił się i został przerwany po 20 s"
+    text = str(getattr(exc, "stderr", "") or exc)
+    if isinstance(exc, subprocess.CalledProcessError):
+        text = (exc.stderr or b"").decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else str(exc.stderr or exc)
+    text = text.strip().splitlines()
+    detail = text[-1][:160] if text else ""
+    if "unable to open display" in detail.lower() or "cannot open display" in detail.lower():
+        return "brak dostępu do wyświetlacza (DISPLAY nie ustawiony?)"
+    return f"błąd: {detail}" if detail else "nie powiodło się"
 
 
 def grab_screen() -> Any:
