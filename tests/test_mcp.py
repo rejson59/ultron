@@ -158,8 +158,8 @@ def test_executable_normalises_launchers_on_any_platform(command, expected):
     assert MCPServerConfig(name="x", command=command, args=[]).executable() == expected
 
 
-def test_validate_rejects_command_outside_the_allowlist():
-    manager = MCPManager(config_path=Path("/tmp/ultron_allowlist_check.json"))
+def test_validate_rejects_command_outside_the_allowlist(tmp_path):
+    manager = MCPManager(config_path=tmp_path / "servers.json")
     ok, reason = manager.validate(MCPServerConfig(name="evil", command=r"C:\tools\curl.exe", args=[]))
     assert ok is False
     assert "allowlist" in reason

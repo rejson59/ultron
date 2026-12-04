@@ -33,10 +33,11 @@ class TestExtractJson:
 
 
 class TestClient:
-    def test_no_provider_raises_clear_error(self, monkeypatch):
+    def test_no_provider_raises_clear_error(self, monkeypatch, tmp_path):
         for key in ("ULTRON_OPENAI_API_KEY", "ULTRON_OPENROUTER_API_KEY", "ULTRON_GEMINI_API_KEY", "ULTRON_ANTHROPIC_API_KEY"):
             monkeypatch.delenv(key, raising=False)
-        monkeypatch.chdir("/tmp")
+        # Never chdir to a hard-coded POSIX path: /tmp does not exist on Windows.
+        monkeypatch.chdir(tmp_path)
         settings = Settings(openai_api_key="", openrouter_api_key="", gemini_api_key="", anthropic_api_key="")
         settings.provider_order = ["openai"]
         client = LLMClient(settings)
