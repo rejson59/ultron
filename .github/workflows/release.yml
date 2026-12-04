@@ -21,7 +21,7 @@ jobs:
   test:
     uses: ./.github/workflows/tests.yml
     with:
-      os_matrix: '["ubuntu-latest", "macos-latest"]'
+      os_exclude: '["windows-latest"]'
 
   build:
     needs: test
