@@ -65,6 +65,7 @@ jobs:
           curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
           unzip -q -o /tmp/gradle.zip -d /tmp
           /tmp/gradle-8.7/bin/gradle --no-daemon wrapper --gradle-version 8.7 --distribution-type bin
+          test -x gradlew || chmod +x gradlew
           test -f gradle/wrapper/gradle-wrapper.jar
 
       - name: Assemble the debug APK
