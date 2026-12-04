@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -162,3 +163,35 @@ def test_a_failed_swap_leaves_no_half_copied_folder(frozen_build, tmp_path, monk
     leftover = list(tmp_path.glob("*.ultron-new"))
     assert leftover == [], f"staging left behind: {leftover}"
     assert (target / "old-file.txt").read_text(encoding="utf-8") == "previous install"
+
+
+def test_a_frozen_build_keeps_data_in_the_profile_not_the_install_dir(tmp_path):
+    """Reinstalling must not destroy memory, keys and permissions.
+
+    Run in a subprocess: this session replaces ``paths.ultron_home`` with a
+    stub, so the real function has to be exercised in a clean interpreter.
+    """
+    import subprocess
+    import sys
+
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    probe = (
+        "import sys; sys.path.insert(0, {src!r}); sys.frozen = True;"
+        "from ultron.paths import ultron_home; print(ultron_home())"
+    ).format(src=src)
+    env = {"XDG_DATA_HOME": str(tmp_path / "data"), "PATH": "/usr/bin:/bin"}
+
+    out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, env=env, timeout=60)
+    assert out.returncode == 0, out.stderr
+    assert str(tmp_path / "data") in out.stdout
+    assert "Ultron" in out.stdout
+
+    # A source checkout keeps its old behaviour and stays inside the repo.
+    probe_source = (
+        "import sys; sys.path.insert(0, {src!r});"
+        "from ultron.paths import ultron_home; print(ultron_home())"
+    ).format(src=src)
+    env2 = {"PATH": "/usr/bin:/bin"}
+    out2 = subprocess.run([sys.executable, "-c", probe_source], capture_output=True, text=True, env=env2, timeout=60)
+    assert out2.returncode == 0, out2.stderr
+    assert out2.stdout.strip().endswith(".ultron")

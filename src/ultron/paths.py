@@ -8,16 +8,35 @@ with version control. Set ``ULTRON_HOME`` to override.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def ultron_home() -> Path:
-    """Root of all Ultron runtime state."""
+    """Root of all Ultron runtime state.
+
+    Three cases, in order:
+
+    * ``ULTRON_HOME`` wins — that is what tests and power users set.
+    * A frozen build keeps its state in the user's profile, *not* next to the
+      executable. An installed app lives in a folder the user chose, and writing
+      memory, keys and permissions in there means reinstalling or moving Ultron
+      destroys them — and on Windows it may be somewhere unwritable at all.
+    * A source checkout uses ``<repo>/.ultron``, which is git-ignored.
+    """
     override = os.environ.get("ULTRON_HOME")
     if override:
         return Path(override).expanduser().resolve()
+    if getattr(sys, "frozen", False):
+        if os.name == "nt":
+            base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        elif sys.platform == "darwin":
+            base = Path.home() / "Library" / "Application Support"
+        else:
+            base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+        return (base / "Ultron").resolve()
     return (_REPO_ROOT / ".ultron").resolve()
 
 
