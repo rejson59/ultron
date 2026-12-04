@@ -1,0 +1,203 @@
+"""The first screen a downloaded Ultron shows: where should it live?
+
+A downloaded ``.exe`` that quietly installs itself wherever it feels like is
+rude; one that silently does nothing is worse. This asks once, in plain Polish,
+shows what it is about to do, and reports the result — including the path of the
+log file, so a failure is something you can send rather than describe.
+
+Written with tkinter on purpose: it ships with CPython, so the wizard works even
+when the GUI toolkit is missing or broken, which is exactly when you need it.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from typing import Optional
+
+from . import installer
+
+
+def _ui_available() -> bool:
+    try:
+        import tkinter  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def run_wizard() -> int:
+    """Show the installer. Returns 0 when an install happened (or was accepted)."""
+    if not _ui_available():
+        return _run_headless()
+
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, ttk
+
+    root = tk.Tk()
+    root.title("Ultron — instalacja")
+    root.geometry("640x460")
+    root.minsize(560, 420)
+
+    state: dict = {"target": installer.default_install_dir(), "done": False}
+
+    header = tk.Label(
+        root,
+        text="ULTRON",
+        font=("Segoe UI", 22, "bold"),
+        fg="#c8a24a",
+        bg="#111114",
+        pady=14,
+    )
+    header.pack(fill="x")
+
+    body = tk.Frame(root, padx=22, pady=16)
+    body.pack(fill="both", expand=True)
+
+    tk.Label(
+        body,
+        text="Ten plik jest jednocześnie instalatorem i programem.\n"
+        "Wybierz folder, w którym Ultron ma zamieszkać — przeniesie się tam,\n"
+        "założy wpis w menu Start i od tej pory będzie się stamtąd uruchamiał.",
+        justify="left",
+        anchor="w",
+    ).pack(fill="x")
+
+    path_row = tk.Frame(body, pady=14)
+    path_row.pack(fill="x")
+    path_var = tk.StringVar(value=str(state["target"]))
+    entry = ttk.Entry(path_row, textvariable=path_var)
+    entry.pack(side="left", fill="x", expand=True)
+
+    def choose() -> None:
+        picked = filedialog.askdirectory(initialdir=str(state["target"].parent), mustexist=False)
+        if picked:
+            path_var.set(picked)
+
+    ttk.Button(path_row, text="Zmień…", command=choose).pack(side="left", padx=(8, 0))
+
+    options = tk.Frame(body, pady=4)
+    options.pack(fill="x")
+    shortcut_var = tk.BooleanVar(value=True)
+    ttk.Checkbutton(options, text="Dodaj skrót do menu Start", variable=shortcut_var).pack(anchor="w")
+    tk.Label(
+        options,
+        text="Twoje dane (pamięć, klucze, uprawnienia) zostają w %USERPROFILE%\\.ultron\n"
+        "i nie są ruszane przez instalację ani odinstalowanie.",
+        justify="left",
+        anchor="w",
+        fg="#666",
+    ).pack(anchor="w", pady=(6, 0))
+
+    log = tk.Text(body, height=9, wrap="word", state="disabled", bg="#f4f4f6")
+    log.pack(fill="both", expand=True, pady=(12, 0))
+
+    def append(text: str) -> None:
+        log.configure(state="normal")
+        log.insert("end", text + "\n")
+        log.see("end")
+        log.configure(state="disabled")
+        root.update_idletasks()
+
+    buttons = tk.Frame(body, pady=10)
+    buttons.pack(fill="x")
+
+    install_btn = ttk.Button(buttons, text="Zainstaluj", width=16)
+    install_btn.pack(side="right")
+    launch_var = tk.BooleanVar(value=True)
+    launch_check = ttk.Checkbutton(buttons, text="Uruchom po instalacji", variable=launch_var)
+
+    def fail(exc: Exception) -> None:
+        append("")
+        append(f"BŁĄD: {exc}")
+        append("Pełny log: " + str(installer._marker_path().parent / "ultron.log"))
+        install_btn.configure(state="normal")
+        launch_check.pack(side="right", padx=10)
+        messagebox.showerror("Ultron", f"Instalacja nie udała się:\n\n{exc}")
+
+    def worker(target: Path, shortcuts: bool) -> None:
+        try:
+            result = installer.install(target, create_shortcuts=shortcuts, report=append)
+        except Exception as exc:  # shown, never swallowed
+            # Bind through the default argument: the closure outlives this frame.
+            root.after(0, lambda error=exc: fail(error))
+            return
+        state["done"] = True
+
+        def finish() -> None:
+            shortcuts_result = result.get("shortcuts") or {}
+            if isinstance(shortcuts_result, dict) and shortcuts_result.get("ok") != "true":
+                append("Skrót w menu Start nie powstał: " + str(shortcuts_result.get("error", "?"))[:200])
+            append("")
+            append(f"Gotowe. Ultron jest w: {target}")
+            append(f"Uruchom go z menu Start albo z: {target / installer.running_executable().name}")
+            install_btn.configure(text="Zamknij", command=root.destroy)
+            install_btn.configure(state="normal")
+            if launch_var.get():
+                _launch_installed(target)
+                root.after(400, root.destroy)
+
+        root.after(0, finish)
+
+    def start() -> None:
+        target = Path(path_var.get().strip() or str(installer.default_install_dir())).expanduser()
+        if not target.is_absolute():
+            messagebox.showerror("Ultron", "Podaj pełną ścieżkę, np. C:\\Programy\\Ultron")
+            return
+        if installer.already_running_from(target) and installer.is_installed():
+            append("Ten program już działa z docelowego folderu — nic do zrobienia.")
+            return
+        install_btn.configure(state="disabled", text="Instaluję…")
+        launch_check.pack_forget()
+        append(f"Instaluję do: {target}")
+        threading.Thread(target=worker, args=(target, shortcut_var.get()), daemon=True).start()
+
+    install_btn.configure(command=start)
+    install_btn.pack(side="right")
+    launch_check.pack(side="right", padx=10)
+
+    append("Folder docelowy: " + str(state["target"]))
+    append("Kliknij „Zainstaluj”, żeby zacząć.")
+
+    root.lift()
+    root.attributes("-topmost", True)
+    root.after(300, lambda: root.attributes("-topmost", False))
+    root.mainloop()
+    return 0 if state["done"] else 1
+
+
+def _run_headless() -> int:
+    """No tkinter: install to the default location and print what happened."""
+    target = installer.default_install_dir()
+
+    def say(text: str) -> None:
+        print(f"  {text}")
+
+    print(f"Ultron installer — no GUI available, installing to {target}")
+    try:
+        result = installer.install(target, create_shortcuts=True, report=say)
+    except Exception as exc:
+        print(f"Installation failed: {exc}")
+        return 1
+    print(f"Done: {result['path']}")
+    return 0
+
+
+def _launch_installed(target: Path) -> Optional[subprocess.Popen]:
+    """Start the freshly installed copy as its own process and let this one go."""
+    exe = target / installer.running_executable().name
+    if not exe.is_file():
+        return None
+    try:
+        if sys.platform == "win32":
+            return subprocess.Popen([str(exe)], cwd=str(target), close_fds=True)
+        return subprocess.Popen([str(exe)], cwd=str(target))
+    except Exception:
+        return None
+
+
+def needs_install() -> bool:
+    """A frozen build that has not been installed yet should offer to install."""
+    return installer.is_frozen() and not installer.is_installed()

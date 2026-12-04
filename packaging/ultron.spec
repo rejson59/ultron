@@ -16,6 +16,16 @@ ROOT = Path(SPECPATH).parent
 
 hidden = collect_submodules("ultron")
 
+# Collect Qt only when it is actually installed. The release workflow installs
+# '.[all]', which includes the GUI extra; a slim build skips it and still runs.
+try:
+    import PyQt6  # noqa: F401
+
+    hidden += collect_submodules("PyQt6")
+    _have_qt = True
+except Exception:
+    _have_qt = False
+
 datas = [
     (str(ROOT / "src" / "ultron" / "web"), "ultron/web"),
     # The application icon is looked up relative to the package, so it has to
@@ -25,7 +35,9 @@ datas = [
 ]
 
 excludes = [
-    "PyQt6",
+    # PyQt6 is NOT excluded: a windowed build whose GUI is missing produced a
+    # console that flashed and vanished. It is collected only if installed, so
+    # a slim build still works — it just reports that, in the log, instead.
     "PySide6",
     "faster_whisper",
     "ctranslate2",

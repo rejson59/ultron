@@ -23,7 +23,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 APP_NAME = "Ultron"
 APP_ID = "ultron"
@@ -35,8 +35,8 @@ def icon_path() -> Path:
     return Path(__file__).resolve().parent / "gui" / "assets" / "ultron.png"
 
 
-def _frozen_exe() -> Path:
-    return Path(sys.executable).resolve()
+def _frozen_exe(executable: Optional[Path] = None) -> Path:
+    return Path(executable).resolve() if executable else Path(sys.executable).resolve()
 
 
 # ── Windows ───────────────────────────────────────────────────────────────
@@ -47,8 +47,8 @@ def _windows_start_menu_dir() -> Path:
     return Path.home() / "AppData" / "Roaming" / "Microsoft" / "Windows" / "Start Menu" / "Programs"
 
 
-def _install_windows() -> Dict[str, str]:
-    exe = _frozen_exe() if getattr(sys, "frozen", False) else Path(sys.executable)
+def _install_windows(executable: Optional[Path] = None) -> Dict[str, str]:
+    exe = _frozen_exe(executable) if getattr(sys, "frozen", False) else Path(sys.executable)
     target = _windows_start_menu_dir() / f"{APP_NAME}.lnk"
     target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -159,10 +159,15 @@ def _install_macos() -> Dict[str, str]:
 
 
 # ── public API ────────────────────────────────────────────────────────────
-def install_shortcuts() -> Dict[str, str]:
+def install_shortcuts(executable: Optional[Path] = None) -> Dict[str, str]:
+    """Create the launcher entries.
+
+    ``executable`` matters after an install: the shortcut must point at the
+    installed copy, not at the loose download the user started.
+    """
     system = platform.system()
     if system == "Windows":
-        return _install_windows()
+        return _install_windows(executable)
     if system == "Linux":
         return _install_linux()
     if system == "Darwin":

@@ -909,10 +909,59 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = sub.add_parser("doctor", help="check configuration and connectivity")
     doctor.set_defaults(func=cmd_doctor)
 
+    setup = sub.add_parser("setup", help="move this build into a folder and add a Start Menu entry")
+    setup.add_argument("target", nargs="?", default=None, help="folder to install into (default: ask)")
+    setup.add_argument("--no-shortcut", action="store_true", help="do not create a Start Menu / desktop entry")
+    setup.set_defaults(func=cmd_setup)
+
+    uninstall = sub.add_parser("uninstall", help="remove shortcuts and the installed files, keep your data")
+    uninstall.add_argument("--keep-files", action="store_true", help="only remove the shortcuts")
+    uninstall.set_defaults(func=cmd_uninstall)
+
     gui = sub.add_parser("gui", help="launch the desktop app")
     gui.set_defaults(func=lambda args: _launch_gui())
 
     return parser
+
+
+def cmd_setup(args: argparse.Namespace) -> int:
+    """Install this build, either to a named folder or through the wizard."""
+    from . import installer
+
+    if not installer.is_frozen():
+        print("Instalacja dotyczy pobranej aplikacji (.exe). Ze źródeł użyj: pip install -e .")
+        return 2
+    if args.target:
+        try:
+            result = installer.install(
+                Path(args.target).expanduser(),
+                create_shortcuts=not args.no_shortcut,
+                report=lambda line: print(f"  {line}"),
+            )
+        except Exception as exc:
+            print(f"Instalacja nie udała się: {exc}")
+            return 1
+        print(f"Gotowe: {result['path']}")
+        return 0
+    from .install_wizard import run_wizard
+
+    return run_wizard()
+
+
+def cmd_uninstall(args: argparse.Namespace) -> int:
+    from . import installer
+
+    result = installer.uninstall(remove_files=not args.keep_files)
+    print(f"Usunięto skrótów: {result['shortcuts']}")
+    if result["files"]:
+        print("Pliki aplikacji usunięte. Twoje dane w ~/.ultron zostały nietknięte.")
+    elif result.get("blocked_by_running_copy"):
+        print("Pliki zostały, bo Ultron działa właśnie z tego folderu — Windows nie pozwoli")
+        print("usunąć uruchomionego pliku. Zamknij program i wpisz:")
+        print("    ultron uninstall")
+    elif result.get("kept_data") and not args.keep_files:
+        print("Nie znalazłem folderu instalacji (może był już usunięty).")
+    return 0
 
 
 def _launch_gui() -> int:
@@ -965,23 +1014,80 @@ def _first_run_install_shortcut() -> None:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+
+    # A downloaded, double-clicked .exe is an installer first. Handle that before
+    # argparse so an unknown argument cannot turn the very first run into a
+    # usage error in a window that immediately closes.
+    if not argv and _offer_install():
+        return 0
+
     parser = build_parser()
     args = parser.parse_args(argv)
     _first_run_install_shortcut()
     _first_run_onboarding(args)
     if not getattr(args, "func", None):
-        _launch_gui_or_help(parser)
-        return 0
+        return _launch_gui_or_help(parser)
     return args.func(args)
 
 
-def _launch_gui_or_help(parser: argparse.ArgumentParser) -> None:
+def _offer_install() -> bool:
+    """True when an install wizard was shown (and this process should stop)."""
     try:
-        from .gui.app import run  # noqa: F401
+        from . import installer, install_wizard
 
-        run()
-    except ImportError:
-        parser.print_help()
+        if not installer.is_frozen() or installer.is_installed():
+            return False
+        if os.environ.get("ULTRON_SKIP_INSTALL") == "1":
+            return False
+    except Exception:
+        return False
+    try:
+        install_wizard.run_wizard()
+    except Exception as exc:  # never let the installer take the app down
+        print(f"Kreator instalacji nie wystartował: {exc}")
+        print("Uruchom ręcznie: ultron install C:\\Programy\\Ultron")
+        return False
+    return True
+
+
+def _launch_gui_or_help(parser: argparse.ArgumentParser) -> int:
+    try:
+        from .gui.app import run
+
+        return int(run() or 0)
+    except ImportError as exc:
+        # A windowed build has no console, so printing help looked exactly like
+        # a crash: a window appears, nothing happens, everything closes. Say what
+        # is wrong in a way that survives having no terminal, and offer the PWA.
+        message = (
+            "Ultron nie ma części graficznej (PyQt6) w tym buildzie.\n\n"
+            "Uruchom go w przeglądarce:  ultron serve\n"
+            "a potem otwórz adres, który wypisze.\n\n"
+            f"Szczegóły: {exc}"
+        )
+        if not _show_message("Ultron", message):
+            parser.print_help()
+        return 1
+
+
+def _show_message(title: str, text: str) -> bool:
+    """Show a dialog if any UI exists. Returns False when it had to give up."""
+    try:
+        import tkinter
+        from tkinter import messagebox
+
+        root = tkinter.Tk()
+        root.withdraw()
+        messagebox.showinfo(title, text)
+        root.destroy()
+        return True
+    except Exception:
+        try:
+            print(text)
+        except Exception:
+            pass
+        return False
 
 
 if __name__ == "__main__":
