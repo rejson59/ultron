@@ -124,7 +124,7 @@ jobs:
       - name: List the Android tasks Gradle can see
         working-directory: android
         run: |
-          /tmp/gradle-8.7/bin/gradle --no-daemon --console=plain :app:tasks --all 2>&1 | tee /tmp/tasks.log > /dev/null || true
+          /tmp/gradle-8.7/bin/gradle --no-daemon --console=plain :app:tasks --all > /tmp/tasks.log 2>&1 || echo "::warning::gradle :app:tasks exited non-zero (see errors below)"
           grep -E "^(assembleDebug|packageDebug|compileDebug)" /tmp/tasks.log | head -10 | while IFS= read -r l; do echo "::notice::task $l"; done
           if grep -q "^assembleDebug" /tmp/tasks.log; then
             echo "::notice::app module exposes assembleDebug"
