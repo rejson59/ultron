@@ -24,7 +24,9 @@ import asyncio
 import io
 import logging
 import os
+import re
 import tempfile
+import threading
 import wave
 from dataclasses import dataclass
 from pathlib import Path
@@ -159,6 +161,85 @@ class Transcriber:
                 pass
 
 
+class SpeakStream:
+    """Speak text in a background thread, sentence by sentence, and stop on cue.
+
+    Three things make this usable in conversation rather than merely correct:
+    the caller returns immediately, audio starts with the first sentence instead
+    of the last, and saying something new cancels what is still being said.
+    """
+
+    def __init__(self, language: str = "pl-PL", synth=None):
+        self.language = language
+        self._stopped = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self.spoken = 0
+        self.cancelled = False
+        # Injectable so tests never touch the network.
+        self._synth = synth or (lambda text: _edge_tts_stream(text, self.language))
+
+    # ── control ────────────────────────────────────────────────────────
+    def start(self, text: str, on_chunk=None) -> "SpeakStream":
+        previous = self._thread
+        if previous and previous.is_alive():
+            self.cancelled = True
+            self._stopped.set()
+            # Let the old thread notice before the new one begins, otherwise both
+            # talk at once. Bounded: a wedged backend must not block the reply.
+            previous.join(timeout=0.2)
+        # A fresh event per utterance. Reusing one object means start() clears the
+        # flag the previous thread is still checking, and the old reply resumes.
+        self._stopped = threading.Event()
+        self.cancelled = False
+        self._thread = threading.Thread(
+            target=self._run, args=(text, on_chunk, self._stopped), daemon=True, name="ultron-speak"
+        )
+        self._thread.start()
+        return self
+
+    def stop(self) -> bool:
+        """Ask the current utterance to stop. Returns True if one was running."""
+        running = bool(self._thread and self._thread.is_alive())
+        if running:
+            self.cancelled = True
+        self._stopped.set()
+        return running
+
+    def wait(self, timeout: Optional[float] = None) -> None:
+        if self._thread:
+            self._thread.join(timeout)
+
+    @property
+    def speaking(self) -> bool:
+        return bool(self._thread and self._thread.is_alive())
+
+    # ── internals ──────────────────────────────────────────────────────
+    @staticmethod
+    def sentences(text: str) -> List[str]:
+        """Split into speakable pieces so the first words leave immediately."""
+        pieces = re.split(r"(?<=[.!?…])\s+", (text or "").strip())
+        return [p.strip() for p in pieces if p.strip()]
+
+    def _run(self, text: str, on_chunk, stop: threading.Event) -> None:
+        # ``stop`` is bound to this utterance. Reading self._stopped would make a
+        # cancelled reply keep talking after start() replaced the event.
+        try:
+            for sentence in self.sentences(text):
+                if stop.is_set():
+                    return
+                try:
+                    for chunk in self._synth(sentence):
+                        if stop.is_set():
+                            return
+                        self.spoken += len(chunk)
+                        if on_chunk:
+                            on_chunk(chunk)
+                except Exception as exc:  # one bad sentence must not end the reply
+                    logger.debug("speak chunk failed: %s", exc)
+        finally:
+            stop.set()
+
+
 def detect_wake_word(
     audio: bytes,
     wake_word: str = "ultron",
@@ -193,6 +274,49 @@ def _edge_tts_save(text: str, out: Path, language: str) -> None:
         await communicate.save(str(out))
 
     asyncio.run(_run())
+
+
+def _edge_tts_stream(text: str, language: str):
+    """Yield MP3 bytes from edge-tts as they arrive.
+
+    The blocking ``save`` used elsewhere waits for the whole file, which for a
+    sentence means silence followed by a burst. Talking back needs the first
+    audio much sooner than that.
+    """
+    import asyncio
+
+    import edge_tts
+
+    voice = os.environ.get("ULTRON_TTS_VOICE") or _voice_for(language)
+
+    async def _run():
+        communicate = edge_tts.Communicate(text, voice)
+        async for chunk in communicate.stream():
+            if chunk.get("type") == "audio" and chunk.get("data"):
+                yield chunk["data"]
+
+    async def _pump(queue: "asyncio.Queue"):
+        try:
+            async for piece in _run():
+                queue.put_nowait(piece)
+        finally:
+            queue.put_nowait(None)
+
+    def generator():
+        loop = asyncio.new_event_loop()
+        queue: "asyncio.Queue" = asyncio.Queue()
+        try:
+            task = loop.create_task(_pump(queue))
+            while True:
+                item = loop.run_until_complete(queue.get())
+                if item is None:
+                    break
+                yield item
+            loop.run_until_complete(task)
+        finally:
+            loop.close()
+
+    return generator()
 
 
 def _voice_for(language: str) -> str:

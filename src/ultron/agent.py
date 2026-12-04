@@ -124,6 +124,12 @@ class Agent:
             note("heal", success=outcome.success, patch_id=outcome.patch_id)
             return AgentTurn(outcome.message + ("\n\n" + outcome.diff if outcome.diff and outcome.success else ""), events, elapsed_s=time.monotonic() - started)
 
+        # Fast path: a mechanical request is answered without a model, which is
+        # the difference between instant and "did it hear me?" on a phone.
+        quick = self._route_locally(message, note, started, events)
+        if quick is not None:
+            return quick
+
         match = self.registry.best_match(message, threshold=0.62)
         if match:
             skill, score = match
@@ -138,6 +144,33 @@ class Agent:
             # fall through to LLM turn with the failure as context
 
         return self._llm_turn(message, history or [], note, started, events)
+
+    def _route_locally(self, message: str, note: Event, started: float, events: List[Dict[str, Any]]) -> Optional[AgentTurn]:
+        """Answer from a rule when the request is unambiguous.
+
+        Every rule names a built-in skill; if the skill is missing or refuses
+        (a revoked permission, for instance) the turn falls through to the
+        normal path instead of returning an error the user did not ask for.
+        """
+        from .router import route as route_rule
+
+        hit = route_rule(message)
+        if hit is None:
+            return None
+        if hit.skill not in {s.manifest.name for s in self.registry.list()}:
+            return None
+        result = self.registry.execute(hit.skill, hit.args)
+        if not result.get("ok"):
+            note("route_fallthrough", skill=hit.skill, rule=hit.rule, error=str(result.get("error"))[:120])
+            return None
+        elapsed = time.monotonic() - started
+        note("route", skill=hit.skill, rule=hit.rule, ms=round(elapsed * 1000))
+        return AgentTurn(
+            f"[{hit.skill}] " + self._render_value(result.get("result")),
+            events,
+            tool_calls=1,
+            elapsed_s=elapsed,
+        )
 
     # ── intent ──────────────────────────────────────────────────────────
     def _classify(self, text: str) -> str:

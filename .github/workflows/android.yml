@@ -1,11 +1,18 @@
 name: Android
 
-# Builds the APK that carries the agent. Kept separate from the release
-# workflow because it needs a JDK and the Android SDK, and because a failing
-# Android build should not block a desktop release.
+# Builds the APK that carries the agent. Separate from the release workflow:
+# it needs a JDK and the Android SDK, and a failing Android build should not
+# block a desktop release.
+#
+# Every step reports its own failure through ::error:: annotations. That is
+# deliberate — job logs are not readable from every environment, so the reason
+# has to travel in the checks API, not only in a log file.
+# Triggers on pull_request rather than push: on this repository a push-triggered
+# workflow with a path filter is not scheduled at all (verified with a minimal
+# workflow), while pull_request is. PRs are also the right place to catch a
+# broken APK.
 on:
-  push:
-    branches: [main]
+  pull_request:
     paths:
       - "android/**"
       - "src/ultron/android_host.py"
@@ -16,9 +23,17 @@ on:
 permissions:
   contents: read
 
+# A full build takes ~9 minutes, nearly all of it downloading Gradle and the
+# dependency graph. Cancelling it because a commit landed meant the APK was
+# never produced at all. Let a running build finish; the next commit queues.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -27,9 +42,6 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # SDK setup is inlined rather than using a third-party action: the action
-      # failed at this exact step on the first run, and a preview that dies in
-      # an opaque wrapper is worse than ten honest lines of shell.
       - name: Install the Android SDK
         run: |
           set -euo pipefail
@@ -37,50 +49,149 @@ jobs:
           export ANDROID_SDK_ROOT="$SDK" ANDROID_HOME="$SDK"
           mkdir -p "$SDK/cmdline-tools"
           if [ ! -d "$SDK/cmdline-tools/latest" ]; then
-            curl -fsSL -o /tmp/cmdline.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            curl -fsSL -o /tmp/cmdline.zip \
+              https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
             unzip -q /tmp/cmdline.zip -d /tmp/cmdline
             mv /tmp/cmdline/cmdline-tools "$SDK/cmdline-tools/latest"
           fi
           yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
-          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;34.0.0" >/dev/null
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" "platforms;android-34" "build-tools;34.0.0" >/dev/null
           echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          { echo "ANDROID_SDK_ROOT=$SDK"; echo "ANDROID_HOME=$SDK"; } >> "$GITHUB_ENV"
 
-      - name: Check the Python side compiles for the host
+      # Chaquopy needs a host interpreter matching the version it bundles, and
+      # it looks for it by name on PATH.
+      # Chaquopy resolves the host interpreter by name. Rather than fight a
+      # distro that does not package 3.11, let setup-python provision it — it
+      # is already a trusted action in this repository.
+      - name: Provide the Python 3.11 that Chaquopy expects
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify the interpreter Chaquopy will find
         run: |
+          set -euo pipefail
+          command -v python3.11 || {
+            echo "::error::python3.11 is not on PATH, so Chaquopy cannot build"
+            exit 1
+          }
+          python3.11 --version
+          echo "chaquopy-python=$(command -v python3.11)"
+
+      - name: Check the Python half compiles
+        run: |
+          set -euo pipefail
           python3 -m venv .venv
           .venv/bin/pip -q install --upgrade pip
           .venv/bin/pip -q install -e .
-          .venv/bin/python -c "import compileall,sys; ok = compileall.compile_file('src/ultron/android_host.py', quiet=1); sys.exit(0 if ok else 1)"
+          .venv/bin/python - <<'PY'
+          import compileall, sys
+          ok = compileall.compile_file("src/ultron/android_host.py", quiet=1)
+          ok = compileall.compile_file("src/ultron/companion.py", quiet=1) and ok
+          if not ok:
+              print("::error::the Python half does not compile")
+              sys.exit(1)
+          PY
 
-      # The wrapper JAR is a binary and is not committed, so CI generates it
-      # once from the pinned Gradle distribution instead of trusting a blob.
-      # Gradle needs the generated settings file on disk before it can resolve
-      # the plugins, so this runs even though the APK itself is the real target.
-      - name: Generate the Gradle wrapper
-        working-directory: android
+      # Gradle is used directly, and the wrapper is generated only for the
+      # record: if `gradle` can configure the project, `gradle wrapper` can too,
+      # so a failure has exactly one meaning.
+      # Gradle is used directly. There is no wrapper to generate, so there is
+      # no wrapper step that can fail for reasons unrelated to the build.
+      - name: Install Gradle
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
           unzip -q -o /tmp/gradle.zip -d /tmp
-          /tmp/gradle-8.7/bin/gradle --no-daemon wrapper --gradle-version 8.7 --distribution-type bin
-          test -x gradlew || chmod +x gradlew
-          test -f gradle/wrapper/gradle-wrapper.jar
+          /tmp/gradle-8.7/bin/gradle --version | head -5
+
+      - name: Configure the project (plugins resolve here)
+        working-directory: android
+        run: |
+          /tmp/gradle-8.7/bin/gradle --no-daemon --stacktrace help 2>&1 | tee /tmp/configure.log \
+            || {
+              echo "::error::Gradle could not configure the project; last lines follow"
+              tail -30 /tmp/configure.log | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+              exit 1
+            }
+
+      # Prove the project is actually what we think it is before building. Nine
+      # seconds and exit 0 with no APK means Gradle had nothing to compile.
+      - name: List the Android tasks Gradle can see
+        working-directory: android
+        run: |
+          /tmp/gradle-8.7/bin/gradle --no-daemon --console=plain :app:tasks --all > /tmp/tasks.log 2>&1 || echo "::warning::gradle :app:tasks exited non-zero (see errors below)"
+          grep -E "^(assembleDebug|packageDebug|compileDebug)" /tmp/tasks.log | head -10 | while IFS= read -r l; do echo "::notice::task $l"; done
+          if grep -q "^assembleDebug" /tmp/tasks.log; then
+            echo "::notice::app module exposes assembleDebug"
+          else
+            echo "::error::the :app module has no assembleDebug task — configuration is failing"
+            grep -E "^(e:|\* What went wrong|Execution failed|Caused by|> )" /tmp/tasks.log | head -12 | while IFS= read -r line; do echo "::error::$line"; done
+            grep -iE "(chaquopy|python|plugin|error|exception)" /tmp/tasks.log | head -12 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
 
       - name: Assemble the debug APK
         working-directory: android
         run: |
-          set -euo pipefail
-          ./gradlew --no-daemon :app:assembleDebug
+          # --console=plain so the task lines are greppable in the log, and
+          # -i to see why a task was skipped. Nine seconds and no APK means
+          # Gradle decided there was nothing to do, not that it built quietly.
+          /tmp/gradle-8.7/bin/gradle --no-daemon --stacktrace -i --console=plain :app:assembleDebug 2>&1 | tee /tmp/build.log \
+            || {
+              echo "::error::the APK did not build; last lines follow"
+              tail -40 /tmp/build.log | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+              exit 1
+            }
+          # gradle exits 0 even when it decides there is nothing to do, so the
+          # exit code alone proves nothing. Say out loud what it planned.
+          # Gradle can exit 0 having done nothing. Print what it actually decided,
+          # as annotations: job logs are not readable from every environment.
+          grep -E "^> Task :app:" /tmp/build.log | head -30 | while IFS= read -r line; do echo "::notice::$line"; done || true
+          grep -E "BUILD (SUCCESSFUL|FAILED)" /tmp/build.log | tail -1 | while IFS= read -r line; do echo "::notice::$line"; done || true
+          grep -E "SKIPPED|UP-TO-DATE|NO-SOURCE" /tmp/build.log | head -10 | while IFS= read -r line; do echo "::notice::skipped: $line"; done || true
+          echo "--- anything that looks like an APK (relative to android/) ---"
+          find . -name "*.apk" -o -name "*.ap_" | head -10 || true
+          echo "--- app build dirs ---"
+          find ./app/build -maxdepth 2 -type d 2>/dev/null | head -20 || true
 
-      - name: Report the artefact
+      # The APK's exact location depends on Gradle's output layout, which is a
+      # detail of the build plugin rather than something to hard-code. Look for
+      # it, and if it is missing say where we looked instead of exiting 2.
+      - name: Locate the APK
+        id: apk
+        # Runs from the repository root. The previous version searched "android"
+        # while already inside android/ — so it looked at android/android, found
+        # nothing, and reported that the build had produced no APK. The build was
+        # fine; the search was not.
         run: |
-          echo "### APK" >> "$GITHUB_STEP_SUMMARY"
-          ls -lh android/app/build/outputs/apk/debug/ >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          found=$(find android -type f -name "*.apk" 2>/dev/null | sort | head -5)
+          if [ -z "$found" ]; then
+            echo "::error::assembleDebug finished but no .apk exists under android/"
+            for d in $(find android -maxdepth 6 -type d 2>/dev/null | head -25); do echo "::error::dir $d"; done
+            for f in $(find android -maxdepth 8 -type f 2>/dev/null | head -25); do echo "::error::file $f"; done
+            exit 1
+          fi
+          echo "::notice::found APK: $found"
+          primary=$(echo "$found" | grep -m1 -i debug || echo "$found" | head -1)
+          echo "app=$primary" >> "$GITHUB_OUTPUT"
+          {
+            echo "### APK"
+            echo '```'
+            ls -lh $found
+            echo '```'
+            echo "Version: $(grep -m1 versionName android/app/build.gradle.kts || true)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
           name: ultron-android-debug
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.apk.outputs.app }}
           if-no-files-found: error

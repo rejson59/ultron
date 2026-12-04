@@ -436,6 +436,32 @@ class LLMClient:
                 continue
         raise LLMError("No provider could stream a reply:\n  " + "\n  ".join(errors))
 
+    def vision(self, prompt: str, image_data_url: str, max_tokens: int = 900) -> str:
+        """Ask the first provider that can actually see.
+
+        Providers without image support raise NotImplementedError, which is not a
+        network error, so it is not retried — the next provider is simply tried.
+        Every caller wants this behaviour, and the absence of it made the see
+        endpoint fail with AttributeError instead of a useful sentence.
+        """
+        if not self._providers:
+            raise LLMError(
+                "No LLM provider configured. Add a key to .env (see .env.example) and restart."
+            )
+        errors: List[str] = []
+        for provider in self._providers:
+            try:
+                text = provider.vision(prompt, image_data_url, max_tokens)
+                logger.info("llm vision ok provider=%s model=%s", provider.name, getattr(provider, "model", "?"))
+                return text
+            except NotImplementedError:
+                errors.append(f"{provider.name}: no image support")
+                continue
+            except (httpx.HTTPError, LLMError) as exc:
+                errors.append(f"{provider.name}: {exc}")
+                continue
+        raise LLMError("No provider could look at the image:\n  " + "\n  ".join(errors))
+
     def chat_json(self, messages: List[Message], **kwargs: Any) -> Dict[str, Any]:
         result = self.chat(messages, json_mode=True, **kwargs)
         return extract_json(result.text)

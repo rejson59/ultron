@@ -110,6 +110,7 @@
   <button data-tab="heal">Self-heal</button>
   <button data-tab="status">Status</button>
   <button data-tab="memory">Pamięć</button>
+  <button data-tab="setup">Dostęp</button>
 </nav>
 
 <main>
@@ -143,6 +144,36 @@
     <div id="healOut"></div>
   </section>
 
+  <section id="setup">
+    <h3 style="font-size:12px;letter-spacing:2px;color:var(--muted);margin:0 0 8px">UPRAWNIENIA</h3>
+    <div id="permOut"></div>
+    <p class="hint" id="permHint" style="color:var(--muted);font-size:12px;margin:8px 0 0"></p>
+
+    <h3 style="font-size:12px;letter-spacing:2px;color:var(--muted);margin:20px 0 8px">POŁĄCZONE URZĄDZENIA</h3>
+    <div id="peerOut"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="pairOpen" style="margin-top:0">POKAŻ KOD</button>
+      <button class="ghost" id="pairList" style="margin-top:0">ODŚWIEŻ</button>
+    </div>
+    <div id="pairOut" style="margin-top:10px"></div>
+
+    <h3 style="font-size:12px;letter-spacing:2px;color:var(--muted);margin:20px 0 8px">WZROK</h3>
+    <p class="hint" style="color:var(--muted);font-size:12px;margin:0 0 8px">
+      Ultron widzi ekran tylko wtedy, gdy go o to poprosisz — albo gdy włączysz podgląd.
+    </p>
+    <div class="card" id="seeFrame" style="display:none;padding:6px">
+      <img id="seeImg" alt="podgląd ekranu" style="width:100%;border-radius:6px;display:block">
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input id="seeQ" placeholder="np. co za błąd jest na ekranie?" style="flex:1;margin-top:0">
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="primary" id="seeAsk" style="margin-top:0">POPATRZ</button>
+      <button class="ghost" id="seeLive" style="margin-top:0">PODGLĄD NA ŻYWO</button>
+    </div>
+    <p class="hint" id="seeHint" style="color:var(--muted);font-size:12px;margin:8px 0 0"></p>
+  </section>
+
   <section id="status">
     <div class="grid" id="stats"></div>
     <div id="skillsOut"></div>
@@ -162,6 +193,7 @@
 
 <footer>
   <button class="mic" id="micBtn" title="Dyktuj">🎙</button>
+  <button class="mic" id="sayBtn" title="Czytaj odpowiedzi na głos">🔈</button>
   <textarea id="input" rows="1" placeholder="Napisz do Ultrona…"></textarea>
   <button class="send" id="sendBtn" title="Wyślij">➤</button>
 </footer>
@@ -204,6 +236,101 @@
     return data;
   }
 
+  // ── vision ────────────────────────────────────────────────────────
+  // One socket message is enough: the server captures, asks the model and
+  // streams the answer back as `see_frame` + `delta` + `done`.
+  let seeing = false;
+
+  function showFrame(f) {
+    if (!f || !f.image) return;
+    $('seeImg').src = f.image;
+    $('seeFrame').style.display = 'block';
+  }
+
+  $('seeAsk')?.addEventListener('click', () => {
+    if (state.ws?.readyState !== 1) { toast('Brak połączenia z Ultronem.', 'err'); return; }
+    $('seeHint').textContent = 'Patrzę…';
+    state.ws.send(JSON.stringify({ type: 'see', question: $('seeQ').value.trim() }));
+  });
+
+  $('seeLive')?.addEventListener('click', () => {
+    if (state.ws?.readyState !== 1) { toast('Brak połączenia z Ultronem.', 'err'); return; }
+    seeing = !seeing;
+    $('seeLive').textContent = seeing ? 'ZATRZYMAJ PODGLĄD' : 'PODGLĄD NA ŻYWO';
+    state.ws.send(JSON.stringify({ type: 'stream', mode: seeing ? 'live' : 'stop', interval_s: 1.5 }));
+    $('seeHint').textContent = seeing
+      ? 'Wysyłam tylko klatki, które naprawdę się zmieniły.'
+      : 'Podgląd zatrzymany.';
+  });
+
+  // ── speech ────────────────────────────────────────────────────────
+  // Chunks arrive as newline-delimited JSON and are queued into one Audio
+  // element each. Playing them in order means the first sentence is heard
+  // while the second is still being synthesised — the whole point.
+  const speech = { on: false, queue: [], playing: false, stopping: false, audio: null };
+
+  function enqueueSpeech(base64) {
+    if (speech.stopping) return;
+    speech.queue.push('data:audio/mpeg;base64,' + base64);
+    if (!speech.playing) playNextChunk();
+  }
+
+  function playNextChunk() {
+    const src = speech.queue.shift();
+    if (!src || speech.stopping) { speech.playing = false; return; }
+    speech.playing = true;
+    const audio = new Audio(src);
+    speech.audio = audio;
+    audio.onended = playNextChunk;
+    audio.onerror = playNextChunk;  // skip a bad chunk rather than stall the reply
+    audio.play().catch(() => { speech.playing = false; });
+  }
+
+  function stopSpeech() {
+    speech.stopping = true;
+    speech.queue.length = 0;
+    if (speech.audio) { speech.audio.pause(); speech.audio = null; }
+    speech.playing = false;
+  }
+
+  $('sayBtn')?.addEventListener('click', () => {
+    speech.on = !speech.on;
+    $('sayBtn').style.opacity = speech.on ? '1' : '0.45';
+    if (!speech.on) stopSpeech();
+    toast(speech.on ? 'Będę czytać odpowiedzi na głos.' : 'Czytanie wyłączone.', 'sys');
+  });
+
+  async function say(text) {
+    if (!speech.on || !text) return;
+    stopSpeech();            // a new answer replaces the old one, never overlaps
+    speech.stopping = false;
+    try {
+      const res = await fetch('/api/speak/stream', {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, state.token ? { Authorization: 'Bearer ' + state.token } : {}),
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const item = JSON.parse(line);
+            if (item.audio_base64) enqueueSpeech(item.audio_base64);
+          } catch (_) { /* a partial line is normal at the chunk boundary */ }
+        }
+      }
+    } catch (err) { toast('Nie mogę mówić: ' + err.message, 'err'); }
+  }
+
   // ── tabs ──────────────────────────────────────────────────────────
   $('tabs').addEventListener('click', (event) => {
     const btn = event.target.closest('button[data-tab]');
@@ -212,6 +339,7 @@
     document.querySelectorAll('main section').forEach((s) => s.classList.toggle('active', s.id === btn.dataset.tab));
     if (btn.dataset.tab === 'status') loadStatus();
     if (btn.dataset.tab === 'memory') loadPatterns();
+    if (btn.dataset.tab === 'setup') { loadPermissions(); loadPeers(); }
   });
 
   // ── websocket streaming chat ──────────────────────────────────────
@@ -231,8 +359,18 @@
         state.bubble.textContent += data.text;
         state.bubble.scrollIntoView({ block: 'end' });
       }
-      if (data.type === 'done') { state.bubble = null; }
-      if (data.type === 'error') { toast(data.error, 'err'); state.bubble = null; }
+      if (data.type === 'done') { if (data.text) say(data.text); state.bubble = null; }
+      if (data.type === 'error') { toast(data.error, 'err'); state.bubble = null; $('seeHint').textContent = data.error; }
+
+      // vision: the frame arrives first so the user sees what is being looked at
+      if (data.type === 'see_frame') showFrame(data);
+      if (data.type === 'see_start') $('seeHint').textContent = 'Patrzę…';
+      if (data.type === 'frame') {
+        showFrame(data);
+        $('seeHint').textContent = `Klatka ${data.frames} · zmiana ${Math.round((data.changed || 0) * 100)}%`;
+      }
+      if (data.type === 'unavailable') { $('seeHint').textContent = data.error; seeing = false; $('seeLive').textContent = 'PODGLĄD NA ŻYWO'; }
+      if (data.type === 'stream_stopped') { $('seeHint').textContent = 'Podgląd zatrzymany.'; }
     };
   }
 
@@ -354,6 +492,60 @@
       $('patternsOut').innerHTML = (cards.concat(routines).join('')) || '<div class="msg sys">Za mało danych — wzorce pojawią się po kilku dniach użycia.</div>';
     } catch (err) { $('patternsOut').innerHTML = `<div class="msg err">${err.message}</div>`; }
   }
+
+  // ── permissions ───────────────────────────────────────────────────
+  async function loadPermissions() {
+    try {
+      const data = await api('/api/permissions');
+      const rows = (data.catalog || []).map((p) => {
+        const on = p.state === 'granted';
+        const ev = p.state === 'pending' ? '·' : (on ? '●' : '○');
+        return `<div class="card"><h3>${ev} ${p.title_pl}</h3><p>${p.why_pl}</p>
+          <span class="tag">${p.risk}</span>
+          <button class="ghost" style="margin-top:8px" data-perm="${p.id}" data-want="${on ? 'revoke' : 'grant'}">
+            ${on ? 'WYŁĄCZ' : 'WŁĄCZ'}
+          </button></div>`;
+      });
+      $('permOut').innerHTML = rows.join('') || '<div class="msg sys">Brak katalogu.</div>';
+      $('permHint').textContent = data.asked
+        ? 'Zgody zapisane — Ultron nie zapyta ponownie.'
+        : 'Konfiguracja jeszcze nie odbyła się. Możesz ją przejść tutaj.';
+      $('permOut').querySelectorAll('[data-perm]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await api('/api/permissions', {
+              method: 'POST',
+              body: JSON.stringify({ permission: btn.dataset.perm, action: btn.dataset.want }),
+            });
+            toast(btn.dataset.want === 'grant' ? 'Włączone.' : 'Wyłączone.', 'sys');
+            loadPermissions();
+          } catch (err) { toast(err.message, 'err'); }
+        });
+      });
+    } catch (err) { $('permOut').innerHTML = `<div class="msg err">${err.message}</div>`; }
+  }
+
+  // ── paired devices ────────────────────────────────────────────────
+  async function loadPeers() {
+    try {
+      const data = await api('/api/device');
+      const peers = (data.peers || []).map((p) =>
+        `<div class="card"><h3>${p.name}</h3><p>${p.kind}${p.address ? ' · ' + p.address : ''}</p>
+         <span class="tag">zaufane</span></div>`);
+      $('peerOut').innerHTML = peers.join('') || '<div class="msg sys">Żadne urządzenie nie jest jeszcze połączone.</div>';
+    } catch (err) { $('peerOut').innerHTML = `<div class="msg err">${err.message}</div>`; }
+  }
+
+  $('pairOpen')?.addEventListener('click', async () => {
+    try {
+      const data = await api('/api/pair/start', { method: 'POST' });
+      $('pairOut').innerHTML =
+        `<div class="card"><h3>Kod: ${data.code}</h3>
+         <p>Wpisz go na drugim urządzeniu: <code>ultron pair --connect ${data.code}</code></p>
+         <span class="tag">ważny ${data.expires_in} s</span></div>`;
+    } catch (err) { toast(err.message, 'err'); }
+  });
+  $('pairList')?.addEventListener('click', loadPeers);
 
   connect();
   api('/api/status').then(() => setConn(true, 'online')).catch(() => setConn(false, 'offline'));

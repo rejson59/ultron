@@ -428,6 +428,24 @@ def cmd_update(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_routes(args: argparse.Namespace) -> int:
+    """Show what is answered without a model — and prove it with a probe."""
+    from .router import describe_rules, route
+
+    print(BANNER)
+    print("Zapytania, które Ultron obsługuje lokalnie, bez wywołania modelu.\n")
+    for rule in describe_rules():
+        print(f"  {rule['skill']:<16} {rule['rule']}")
+    if args.try_:
+        print()
+        hit = route(args.try_)
+        if hit:
+            print(f"  „{args.try_}” -> {hit.skill} {hit.args}  (bez modelu)")
+        else:
+            print(f"  „{args.try_}” -> model (brak reguły)")
+    return 0
+
+
 def cmd_pair(args: argparse.Namespace) -> int:
     """Pair this device with another so each can hand work to the other."""
     from . import companion
@@ -593,6 +611,61 @@ def cmd_see(args: argparse.Namespace) -> int:
         print(f"błąd: {result.get('error')}")
         return 1
     print(result["answer"])
+    return 0
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    """Watch the screen and report changes as they happen.
+
+    Deliberately quiet: prints one line per genuine change, plus the model's
+    note when --describe is on. A still screen prints nothing at all, which is
+    the whole point — otherwise this is a very expensive way to say "nothing".
+    """
+    import time
+
+    from . import vision
+    from .config import Settings
+    from .llm import LLMClient
+    from .permissions import PermissionDenied
+
+    settings = Settings.load()
+    llm = LLMClient(settings) if args.describe else None
+    stream = vision.ScreenStream(interval_s=args.interval, describe=bool(args.describe), question=args.question, llm=llm)
+    deadline = time.time() + args.for_seconds if args.for_seconds else None
+    print(f"Obserwuję ekran co {stream.interval_s:g}s. Zmiany poniżej progu są pomijane.")
+    if deadline:
+        print(f"Zakończę po {args.for_seconds:g}s. Ctrl+C przerywa wcześniej.")
+    try:
+        while True:
+            if deadline and time.time() >= deadline:
+                break
+            event = stream.tick()
+            if event and event.get("type") == "frame":
+                stamp = time.strftime("%H:%M:%S")
+                print(f"[{stamp}] zmiana {event['changed'] * 100:.0f}%  ({event['changes']}/{event['frames']} klatek)")
+                if event.get("note"):
+                    print(f"          {event['note']}")
+                if args.save:
+                    from .paths import ultron_home
+
+                    target = ultron_home() / "captures" / f"watch-{int(time.time())}.jpg"
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    header, _, payload = event["image"].partition(",")
+                    import base64
+
+                    target.write_bytes(base64.b64decode(payload))
+                    print(f"          zapisane: {target}")
+            elif event and event.get("type") == "unavailable":
+                print(f"nie mogę patrzeć: {event['error']}")
+                return 1
+            time.sleep(stream.interval_s)
+    except KeyboardInterrupt:
+        print()
+    except PermissionDenied as exc:
+        print(str(exc))
+        return 1
+    stats = stream.stats()
+    print(f"Koniec: {stats['changes']} zmian na {stats['frames']} klatek, {stats['skipped']} pominiętych.")
     return 0
 
 
@@ -805,12 +878,24 @@ def build_parser() -> argparse.ArgumentParser:
     perms.add_argument("ids", nargs="*", help="permission ids, e.g. files.write")
     perms.set_defaults(func=cmd_permissions)
 
+    watch = sub.add_parser("watch", help="report screen changes as they happen (no model unless --describe)")
+    watch.add_argument("--interval", type=float, default=1.0, help="seconds between polls (default 1.0)")
+    watch.add_argument("--for", dest="for_seconds", type=float, default=30.0, help="stop after N seconds, 0 = forever")
+    watch.add_argument("--describe", action="store_true", help="also ask the model what changed (costs tokens)")
+    watch.add_argument("--question", default="Co istotnego się zmieniło?", help="what to ask when describing")
+    watch.add_argument("--save", action="store_true", help="write each reported frame to ~/.ultron/captures")
+    watch.set_defaults(func=cmd_watch)
+
     see = sub.add_parser("see", help="look at the screen and answer a question about it")
     see.add_argument("question", nargs="?", default="Co jest na ekranie?")
     see.set_defaults(func=cmd_see)
 
     init = sub.add_parser("init", help="first-run setup: permissions and a health check")
     init.set_defaults(func=cmd_init)
+
+    routes = sub.add_parser("routes", help="what is answered locally, without a model")
+    routes.add_argument("--try", dest="try_", default="", metavar="TEXT", help="show how one sentence would be routed")
+    routes.set_defaults(func=cmd_routes)
 
     pair = sub.add_parser("pair", help="pair this device with a phone or computer")
     pair.add_argument("--connect", nargs="?", const="", metavar="CODE", help="join using the code shown on the other device")
@@ -824,10 +909,59 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = sub.add_parser("doctor", help="check configuration and connectivity")
     doctor.set_defaults(func=cmd_doctor)
 
+    setup = sub.add_parser("setup", help="move this build into a folder and add a Start Menu entry")
+    setup.add_argument("target", nargs="?", default=None, help="folder to install into (default: ask)")
+    setup.add_argument("--no-shortcut", action="store_true", help="do not create a Start Menu / desktop entry")
+    setup.set_defaults(func=cmd_setup)
+
+    uninstall = sub.add_parser("uninstall", help="remove shortcuts and the installed files, keep your data")
+    uninstall.add_argument("--keep-files", action="store_true", help="only remove the shortcuts")
+    uninstall.set_defaults(func=cmd_uninstall)
+
     gui = sub.add_parser("gui", help="launch the desktop app")
     gui.set_defaults(func=lambda args: _launch_gui())
 
     return parser
+
+
+def cmd_setup(args: argparse.Namespace) -> int:
+    """Install this build, either to a named folder or through the wizard."""
+    from . import installer
+
+    if not installer.is_frozen():
+        print("Instalacja dotyczy pobranej aplikacji (.exe). Ze źródeł użyj: pip install -e .")
+        return 2
+    if args.target:
+        try:
+            result = installer.install(
+                Path(args.target).expanduser(),
+                create_shortcuts=not args.no_shortcut,
+                report=lambda line: print(f"  {line}"),
+            )
+        except Exception as exc:
+            print(f"Instalacja nie udała się: {exc}")
+            return 1
+        print(f"Gotowe: {result['path']}")
+        return 0
+    from .install_wizard import run_wizard
+
+    return run_wizard()
+
+
+def cmd_uninstall(args: argparse.Namespace) -> int:
+    from . import installer
+
+    result = installer.uninstall(remove_files=not args.keep_files)
+    print(f"Usunięto skrótów: {result['shortcuts']}")
+    if result["files"]:
+        print("Pliki aplikacji usunięte. Twoje dane w ~/.ultron zostały nietknięte.")
+    elif result.get("blocked_by_running_copy"):
+        print("Pliki zostały, bo Ultron działa właśnie z tego folderu — Windows nie pozwoli")
+        print("usunąć uruchomionego pliku. Zamknij program i wpisz:")
+        print("    ultron uninstall")
+    elif result.get("kept_data") and not args.keep_files:
+        print("Nie znalazłem folderu instalacji (może był już usunięty).")
+    return 0
 
 
 def _launch_gui() -> int:
@@ -880,23 +1014,80 @@ def _first_run_install_shortcut() -> None:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+
+    # A downloaded, double-clicked .exe is an installer first. Handle that before
+    # argparse so an unknown argument cannot turn the very first run into a
+    # usage error in a window that immediately closes.
+    if not argv and _offer_install():
+        return 0
+
     parser = build_parser()
     args = parser.parse_args(argv)
     _first_run_install_shortcut()
     _first_run_onboarding(args)
     if not getattr(args, "func", None):
-        _launch_gui_or_help(parser)
-        return 0
+        return _launch_gui_or_help(parser)
     return args.func(args)
 
 
-def _launch_gui_or_help(parser: argparse.ArgumentParser) -> None:
+def _offer_install() -> bool:
+    """True when an install wizard was shown (and this process should stop)."""
     try:
-        from .gui.app import run  # noqa: F401
+        from . import installer, install_wizard
 
-        run()
-    except ImportError:
-        parser.print_help()
+        if not installer.is_frozen() or installer.is_installed():
+            return False
+        if os.environ.get("ULTRON_SKIP_INSTALL") == "1":
+            return False
+    except Exception:
+        return False
+    try:
+        install_wizard.run_wizard()
+    except Exception as exc:  # never let the installer take the app down
+        print(f"Kreator instalacji nie wystartował: {exc}")
+        print("Uruchom ręcznie: ultron install C:\\Programy\\Ultron")
+        return False
+    return True
+
+
+def _launch_gui_or_help(parser: argparse.ArgumentParser) -> int:
+    try:
+        from .gui.app import run
+
+        return int(run() or 0)
+    except ImportError as exc:
+        # A windowed build has no console, so printing help looked exactly like
+        # a crash: a window appears, nothing happens, everything closes. Say what
+        # is wrong in a way that survives having no terminal, and offer the PWA.
+        message = (
+            "Ultron nie ma części graficznej (PyQt6) w tym buildzie.\n\n"
+            "Uruchom go w przeglądarce:  ultron serve\n"
+            "a potem otwórz adres, który wypisze.\n\n"
+            f"Szczegóły: {exc}"
+        )
+        if not _show_message("Ultron", message):
+            parser.print_help()
+        return 1
+
+
+def _show_message(title: str, text: str) -> bool:
+    """Show a dialog if any UI exists. Returns False when it had to give up."""
+    try:
+        import tkinter
+        from tkinter import messagebox
+
+        root = tkinter.Tk()
+        root.withdraw()
+        messagebox.showinfo(title, text)
+        root.destroy()
+        return True
+    except Exception:
+        try:
+            print(text)
+        except Exception:
+            pass
+        return False
 
 
 if __name__ == "__main__":

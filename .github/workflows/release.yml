@@ -45,21 +45,21 @@ jobs:
 
       - name: Smoke-test the binary (no model needed)
         shell: bash
-        # A windowed build (console=False) has no attached console and starts
-        # the GUI when invoked with no argument, so a naive smoke test can hang
-        # the job. Pass real arguments, and give every call a deadline so a
-        # regression fails the build instead of stalling it for six hours.
+        # A windowed build has no console and opens a window when given no
+        # argument, so the test uses commands that terminate. macOS ships no GNU
+        # `timeout`, which failed the whole job with exit 127 until this check.
         run: |
           set -euo pipefail
           NAME="${{ matrix.binary }}"
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            timeout 120 "./dist/$NAME" --version
-            timeout 120 "./dist/$NAME" doctor || true
-          else
-            chmod +x "dist/$NAME"
-            timeout 120 "./dist/$NAME" --version
-            timeout 120 "./dist/$NAME" doctor || true
-          fi
+          DEADLINE=""
+          if command -v timeout >/dev/null 2>&1; then DEADLINE="timeout 120"; fi
+          if [ "${{ runner.os }}" != "Windows" ]; then chmod +x "dist/$NAME"; fi
+
+          $DEADLINE "./dist/$NAME" --version
+          $DEADLINE "./dist/$NAME" doctor || echo "doctor reported problems (not fatal)"
+          # `setup --help` proves the installer is wired into the binary.
+          $DEADLINE "./dist/$NAME" setup --help > /dev/null
+          echo "SMOKE OK: $NAME started, identified itself and exposed 'setup'"
 
       - name: Package the phone PWA next to the binary
         shell: bash
@@ -73,13 +73,16 @@ jobs:
           mkdir -p release
           name="${{ matrix.artifact }}"
           if [ "${{ runner.os }}" = "Windows" ]; then
-            # Archive the *contents*, not the directory: moving dist to the
-            # name's parent and globbing `name/*` avoids Compress-Archive
-            # trying to include its own output.
+            # Windows ships a single self-installing .exe. The binary already is
+            # the installer — it copies itself to a folder the user picks, adds
+            # a Start Menu entry and relaunches from there.
+            cp "dist/ultron.exe" "release/Ultron-Setup.exe"
+            echo "ARCHIVE=release/Ultron-Setup.exe" >> "$GITHUB_ENV"
+            # A portable zip still exists for anyone who would rather not install.
             mkdir -p "release/$name"
             cp -r dist/. "release/$name/"
             ( cd release && powershell -Command "Compress-Archive -Path '$name/*' -DestinationPath '$name.zip'" )
-            echo "ARCHIVE=release/$name.zip" >> "$GITHUB_ENV"
+            echo "EXTRA=release/$name.zip" >> "$GITHUB_ENV"
           else
             tar -czf "release/$name.tar.gz" -C dist .
             echo "ARCHIVE=release/$name.tar.gz" >> "$GITHUB_ENV"
@@ -88,7 +91,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: ${{ env.ARCHIVE }}
+          path: |
+            ${{ env.ARCHIVE }}
+            ${{ env.EXTRA }}
           if-no-files-found: error
 
   publish:
@@ -106,7 +111,7 @@ jobs:
         # this file before touching a single installed file.
         run: |
           cd artifacts
-          find . -maxdepth 1 -type f \( -name '*.zip' -o -name '*.tar.gz' \) -printf '%f\n' | sort | xargs -r sha256sum > ../SHA256SUMS.txt
+          find . -maxdepth 1 -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.exe' \) -printf '%f\n' | sort | xargs -r sha256sum > ../SHA256SUMS.txt
           cat ../SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
@@ -118,9 +123,14 @@ jobs:
 
             | Platform | Download |
             |---|---|
-            | Windows x64 | `ultron-windows-x64.zip` — unzip, run `ultron.exe` |
+            | Windows x64 | `Ultron-Setup.exe` — download, double-click, pick a folder |
+            | Windows x64 (portable) | `ultron-windows-x64.zip` — unzip, run `ultron.exe` |
             | Linux x64   | `ultron-linux-x64.tar.gz` |
             | macOS ARM64 | `ultron-macos-arm64.tar.gz` |
+
+            On Windows the download **is** the installer: it copies the whole application
+            into the folder you choose, adds a Start Menu entry, and relaunches from there.
+            Your data stays in `%USERPROFILE%\.ultron` and survives reinstalling.
 
             **Phone:** run `ultron serve` and open the printed LAN URL, then "Add to Home Screen".
             The PWA ships in `web/` next to the binary.
@@ -129,4 +139,5 @@ jobs:
           files: |
             artifacts/**/*.zip
             artifacts/**/*.tar.gz
+            artifacts/**/*.exe
             SHA256SUMS.txt

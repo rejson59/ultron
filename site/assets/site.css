@@ -382,6 +382,18 @@ pre .k { color: var(--ok); }
 .rm.done .what { color: var(--muted); }
 .rm .when { font: 10.5px var(--mono); letter-spacing: 1.4px; color: var(--dim); text-transform: uppercase; }
 
+/* Explanation notes under the roadmap: the "why", not the "what". */
+.rm-notes {
+  margin-top: 46px; display: grid; gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+.rm-note {
+  border: 1px solid var(--line); border-radius: 14px; padding: 22px 22px 24px;
+  background: linear-gradient(180deg, rgba(200,162,74,.045), rgba(0,0,0,0));
+}
+.rm-note h3 { font-size: 15px; margin: 0 0 10px; color: var(--gold); font-weight: 600; }
+.rm-note p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.62; }
+
 /* ── footer ──────────────────────────────────────────────────────────── */
 footer {
   border-top: 1px solid var(--line); padding: 46px 0 60px;

@@ -394,22 +394,34 @@
     <div class="panes">
       <div class="pane" data-pane="windows" data-active="true">
         <div class="dl">
-          <a href="https://github.com/rejson59/ultron/releases/latest">
+          <a href="https://github.com/rejson59/ultron/releases/latest/download/Ultron-Setup.exe">
             <span class="os">🪟</span>
             <span>
-              <span class="name" data-en="Ultron for Windows (64-bit)" data-pl="Ultron na Windows (64-bit)">Ultron for Windows (64-bit)</span>
-              <span class="sub" data-en="Zip with ultron.exe — unzip anywhere, run it once, it adds itself to the Start menu." data-pl="Zip z ultron.exe — rozpakuj gdziekolwiek, uruchom raz, sam doda się do Menu Start.">Zip with ultron.exe — unzip anywhere, run it once, it adds itself to the Start menu.</span>
+              <span class="name" data-en="Ultron-Setup.exe for Windows (64-bit)" data-pl="Ultron-Setup.exe na Windows (64-bit)">Ultron-Setup.exe for Windows (64-bit)</span>
+              <span class="sub" data-en="One file. Double-click it, choose a folder, done — it copies itself there, adds a Start-menu entry and launches from the installed copy."
+                    data-pl="Jeden plik. Kliknij dwa razy, wybierz folder, gotowe — skopiuje się tam, doda wpis w Menu Start i uruchomi już z zainstalowanej kopii.">One file. Double-click it, choose a folder, done — it copies itself there, adds a Start-menu entry and launches from the installed copy.</span>
             </span>
-            <span class="meta">.zip</span>
+            <span class="meta">.exe</span>
           </a>
         </div>
-        <pre><span class="c"># After the first launch:</span>
-<span class="k">Start menu → Ultron</span>      <span class="c">(or right-click to pin to taskbar)</span>
-<span class="k">Settings → Updates</span>       <span class="c">(automatic, verified, no re-download)</span></pre>
+        <pre><span class="c"># What the installer does, in order:</span>
+<span class="k">1.</span> asks where Ultron should live   <span class="c">(default: %LOCALAPPDATA%\Ultron)</span>
+<span class="k">2.</span> copies the app there — staged, then swapped in
+<span class="k">3.</span> adds <span class="k">Start menu → Ultron</span> pointing at the installed copy
+<span class="k">4.</span> launches it and closes the installer
+
+<span class="c"># Prefer a terminal, or a portable copy?</span>
+<span class="k">Ultron-Setup.exe setup D:\Apps\Ultron</span>
+<span class="k">ultron uninstall</span>              <span class="c">(keeps your memory, keys and permissions)</span></pre>
         <div class="note">
-          <strong data-en="Why a folder and not an installer?" data-pl="Czemu folder, a nie instalator?">Why a folder and not an installer?</strong>
-          <span data-en=" An installer that writes to Program Files needs administrator rights to replace itself — which breaks self-update. A portable folder updates without any prompt, and the Start-menu entry is created for you."
-                data-pl=" Instalator zapisujący w Program Files wymaga uprawnień administratora, żeby podmienić własne pliki — a to psuje samoaktualizację. Przenośny folder aktualizuje się bez pytania, a wpis w Menu Start i tak powstaje automatycznie."> An installer that writes to Program Files needs administrator rights to replace itself — which breaks self-update. A portable folder updates without any prompt, and the Start-menu entry is created for you.</span>
+          <strong data-en="Why the download is the installer" data-pl="Czemu pobranie jest instalatorem">Why the download is the installer</strong>
+          <span data-en=" A separate setup program would be a second thing to build, sign and break. The application already contains everything it needs, so it installs itself — into a folder you choose, not Program Files, which is what keeps self-update working without an administrator prompt."
+                data-pl=" Osobny program instalacyjny byłby drugą rzeczą do zbudowania, podpisania i zepsucia. Aplikacja ma już w sobie wszystko, czego potrzebuje, więc instaluje się sama — do folderu, który wybierzesz, a nie do Program Files, dzięki czemu samoaktualizacja działa bez pytania o uprawnienia administratora."> A separate setup program would be a second thing to build, sign and break. The application already contains everything it needs, so it installs itself — into a folder you choose, not Program Files, which is what keeps self-update working without an administrator prompt.</span>
+        </div>
+        <div class="note">
+          <strong data-en="Nothing happened when I ran it?" data-pl="Nic się nie stało po uruchomieniu?">Nothing happened when I ran it?</strong>
+          <span data-en=" That was a real bug in 0.3 and it is fixed in 0.4: the window flashed and closed because the build started a GUI it did not contain, and wrote no log. Now every start writes ~/.ultron/ultron.log, and a crash shows a dialog with the last lines of that file."
+                data-pl=" To był prawdziwy błąd w 0.3 i jest naprawiony w 0.4: okno mignęło i zniknęło, bo build uruchamiał GUI, którego nie zawierał, i nie zapisywał logu. Teraz każde uruchomienie pisze ~/.ultron/ultron.log, a błąd pokazuje okno z ostatnimi liniami tego pliku."> That was a real bug in 0.3 and it is fixed in 0.4: the window flashed and closed because the build started a GUI it did not contain, and wrote no log. Now every start writes ~/.ultron/ultron.log, and a crash shows a dialog with the last lines of that file.</span>
         </div>
       </div>
 
@@ -500,9 +512,29 @@ ultron gui
       <div class="rm done"><span class="mark">●</span><span class="what" data-en="Forge, Crucible, Self-Heal, skill registry" data-pl="Kuźnia, Tygiel, Samoleczenie, rejestr umiejętności">Forge, Crucible, Self-Heal, skill registry</span><span class="when">0.1</span></div>
       <div class="rm done"><span class="mark">●</span><span class="what" data-en="MCP hub, phone PWA, documents, voice, patterns, routines" data-pl="Hub MCP, PWA na telefon, dokumenty, głos, wzorce, rutyny">MCP hub, phone PWA, documents, voice, patterns, routines</span><span class="when">0.2</span></div>
       <div class="rm done"><span class="mark">●</span><span class="what" data-en="Self-update, Start-menu entry, bilingual site, new mark" data-pl="Samoaktualizacja, wpis w Menu Start, dwujęzyczna strona, nowy znak">Self-update, Start-menu entry, bilingual site, new mark</span><span class="when">0.3</span></div>
-      <div class="rm next"><span class="mark">○</span><span class="what" data-en="Realtime vision: screen capture → the model can see the window you are in" data-pl="Wizja w czasie rzeczywistym: przechwytywanie ekranu → model widzi okno, w którym jesteś">Realtime vision: screen capture → the model can see the window you are in</span><span class="when" data-en="next" data-pl="dalej">next</span></div>
+      <div class="rm done"><span class="mark">●</span><span class="what" data-en="Windows installer .exe, honest logging, local router, live screen stream, streaming speech" data-pl="Instalator .exe na Windows, uczciwe logi, lokalny router, strumień ekranu, mowa na żywo">Windows installer .exe, honest logging, local router, live screen stream, streaming speech</span><span class="when">0.4</span></div>
       <div class="rm next"><span class="mark">○</span><span class="what" data-en="Multi-step plans: a DAG executor with step budgets and checkpoints" data-pl="Plany wieloetapowe: wykonawca DAG z budżetami kroków i punktami kontrolnymi">Multi-step plans: a DAG executor with step budgets and checkpoints</span><span class="when" data-en="next" data-pl="dalej">next</span></div>
       <div class="rm next"><span class="mark">○</span><span class="what" data-en="Signed skill bundles you can export and share" data-pl="Podpisane paczki umiejętności do eksportu i udostępniania">Signed skill bundles you can export and share</span><span class="when" data-en="next" data-pl="dalej">next</span></div>
+      <div class="rm next"><span class="mark">○</span><span class="what" data-en="Wake word and always-listening conversation mode" data-pl="Słowo wywołujące i tryb stałej rozmowy">Wake word and always-listening conversation mode</span><span class="when" data-en="next" data-pl="dalej">next</span></div>
+      <div class="rm next"><span class="mark">○</span><span class="what" data-en="Native phone bridge: accessibility actions, files, reminders, camera" data-pl="Most do telefonu: akcje dostępności, pliki, przypomnienia, kamera">Native phone bridge: accessibility actions, files, reminders, camera</span><span class="when" data-en="next" data-pl="dalej">next</span></div>
+    </div>
+
+    <div class="rm-notes">
+      <div class="rm-note reveal">
+        <h3 data-en="How the router saves a round-trip" data-pl="Jak router oszczędza rundę">How the router saves a round-trip</h3>
+        <p data-en="Twelve fixed rules answer mechanical questions locally — free memory, battery, IP, “open Spotify”, “what is on screen”. Matching takes about 2 ms instead of a 200–900 ms model call, and anything the rules are unsure about falls through untouched. Eight tests assert what the router refuses, because a wrong match performs an action nobody asked for."
+           data-pl="Dwanaście stałych reguł odpowiada lokalnie na mechaniczne pytania — wolny RAM, bateria, IP, „otwórz Spotify”, „co jest na ekranie”. Dopasowanie zajmuje około 2 ms zamiast 200–900 ms wywołania modelu, a wszystko, czego reguły nie są pewne, przechodzi dalej nietknięte. Osiem testów sprawdza, czego router odmawia, bo błędne dopasowanie wykonuje akcję, o którą nikt nie prosił.">Twelve fixed rules answer mechanical questions locally — free memory, battery, IP, “open Spotify”, “what is on screen”. Matching takes about 2 ms instead of a 200–900 ms model call, and anything the rules are unsure about falls through untouched. Eight tests assert what the router refuses, because a wrong match performs an action nobody asked for.</p>
+      </div>
+      <div class="rm-note reveal">
+        <h3 data-en="Why the screen stream is quiet" data-pl="Czemu strumień ekranu milczy">Why the screen stream is quiet</h3>
+        <p data-en="Sending every frame to a model is slow, expensive and describes a still image. Each tick hashes a 32×32 grey thumbnail and compares it with the last frame actually sent. Only real changes are encoded and — if you asked — explained. A static desktop produces nothing at all."
+           data-pl="Wysyłanie każdej klatki do modelu jest wolne, drogie i opisuje nieruchomy obraz. Każdy cykl liczy skrót 32×32 miniaturki i porównuje go z ostatnią naprawdę wysłaną klatką. Tylko realne zmiany są kodowane i — jeśli o to poprosiłeś — opisywane. Nieruchomy pulpit nie produkuje nic.">Sending every frame to a model is slow, expensive and describes a still image. Each tick hashes a 32×32 grey thumbnail and compares it with the last frame actually sent. Only real changes are encoded and — if you asked — explained. A static desktop produces nothing at all.</p>
+      </div>
+      <div class="rm-note reveal">
+        <h3 data-en="Why speech starts before it finishes" data-pl="Czemu mowa zaczyna się przed końcem">Why speech starts before it finishes</h3>
+        <p data-en="Rendering a whole paragraph to a file means seconds of silence, then a burst. Speech is synthesised sentence by sentence in the background and streamed, so the first sentence plays while the second is being made. Saying something new cuts the old answer off mid-word instead of queueing behind it."
+           data-pl="Renderowanie całego akapitu do pliku to sekundy ciszy, a potem seria. Mowa jest syntezowana zdanie po zdaniu w tle i strumieniowana, więc pierwsze zdanie gra, gdy powstaje drugie. Nowa wypowiedź przerywa starą odpowiedź w pół słowa, zamiast czekać za nią w kolejce.">Rendering a whole paragraph to a file means seconds of silence, then a burst. Speech is synthesised sentence by sentence in the background and streamed, so the first sentence plays while the second is being made. Saying something new cuts the old answer off mid-word instead of queueing behind it.</p>
+      </div>
     </div>
   </div>
 </section>

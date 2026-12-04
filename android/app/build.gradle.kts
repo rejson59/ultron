@@ -24,7 +24,9 @@ android {
             version = "3.11"
             buildPython("python3.11")
             pip {
-                // Minimal: the agent needs httpx; everything else is optional.
+                // Only what the agent cannot start without. Everything else is
+                // optional and detected at runtime, which keeps the APK and the
+                // build time honest.
                 install("httpx>=0.27")
                 install("pyyaml>=6")
             }

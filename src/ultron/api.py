@@ -33,6 +33,7 @@ from . import __version__, audit
 from .bootstrap import Ultron, build_ultron
 from .mcp.manager import MCPManager
 from .paths import ensure_state_dirs, ultron_home
+from .permissions import PermissionDenied
 
 logger = logging.getLogger("ultron.api")
 
@@ -119,6 +120,77 @@ class UltronService:
         except Exception as exc:
             send(json.dumps({"type": "error", "error": str(exc)[:300]}, ensure_ascii=False))
 
+    # ── vision over the socket ──────────────────────────────────────────
+    def see(self, question: str, send) -> None:
+        """Answer a question about the screen, streaming the sentence as it arrives.
+
+        The answer streams in chunks so the user sees text immediately instead of
+        waiting for a whole paragraph; the frame itself is sent first so the UI can
+        show what the model is looking at.
+        """
+        from . import vision
+
+        send(json.dumps({"type": "see_start"}, ensure_ascii=False))
+        try:
+            frame = vision.capture()
+        except vision.VisionUnavailable as exc:
+            return send(json.dumps({"type": "error", "error": str(exc)[:300]}, ensure_ascii=False))
+        except PermissionDenied as exc:
+            return send(json.dumps({"type": "error", "error": str(exc)[:300]}, ensure_ascii=False))
+        send(json.dumps({"type": "see_frame", "frame": frame.to_dict(), "image": frame.data_url}, ensure_ascii=False))
+        instruction = vision.VISION_PROMPT.get("pl", vision.VISION_PROMPT["en"])
+        prompt = f"{instruction}\n\nPYTANIE: {question or 'Co widać na ekranie?'}"
+        try:
+            answer = self.ultron.llm.vision(prompt, frame.data_url)
+        except Exception as exc:
+            return send(json.dumps({"type": "error", "error": f"{type(exc).__name__}: {str(exc)[:300]}"}, ensure_ascii=False))
+        # Providers return vision in one shot; chunking keeps the UI responsive
+        # and matches the text protocol the client already speaks.
+        for start in range(0, len(answer), 200):
+            send(json.dumps({"type": "delta", "text": answer[start:start + 200]}, ensure_ascii=False))
+        audit.record("api.see", question=question[:120], bytes=frame.bytes)
+        send(json.dumps({"type": "done", "text": answer}, ensure_ascii=False))
+
+    def start_stream(self, send, *, interval_s: float = 1.0, describe: bool = False, question: str = "", once: bool = False) -> None:
+        """Send a frame now, then keep watching in the background.
+
+        One stream at a time: a second request replaces the first, because two
+        pollers would double the cost and race on the same screen.
+        """
+        from . import vision
+
+        self.stop_stream()
+        stream = vision.ScreenStream(interval_s=interval_s, describe=describe, question=question, llm=self.ultron.llm)
+        event = stream.tick(force=True)
+        if event is not None:
+            send(json.dumps(event, ensure_ascii=False))
+        if once or (event is not None and event.get("type") == "unavailable"):
+            return
+        stop = threading.Event()
+        self._stream = (stream, stop, send)
+
+        def loop() -> None:
+            while not stop.wait(stream.interval_s):
+                try:
+                    item = stream.tick()
+                except Exception as exc:  # a dead thread must not take the server with it
+                    send(json.dumps({"type": "error", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}, ensure_ascii=False))
+                    break
+                if item is not None:
+                    send(json.dumps(item, ensure_ascii=False))
+            self._stream = None
+
+        threading.Thread(target=loop, daemon=True, name="ultron-vision-stream").start()
+
+    def stop_stream(self) -> None:
+        current = getattr(self, "_stream", None)
+        if current:
+            stream, stop, _ = current
+            stop.set()
+            self._stream = None
+            return stream.stats()
+        return None
+
     def close(self) -> None:
         try:
             self.mcp.stop_all()
@@ -190,6 +262,19 @@ class _Handler(BaseHTTPRequestHandler):
             return self._serve_static("index.html")
         if path in ("/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png"):
             return self._serve_static(path.lstrip("/"))
+        if path == "/api/permissions":
+            from . import permissions as perms
+
+            return self._json(perms.store().summary())
+        if path == "/api/device":
+            from . import companion
+
+            trust = companion.TrustStore()
+            return self._json({
+                "id": trust.device_id(),
+                "name": trust.device_name(),
+                "peers": [p.to_dict() for p in trust.peers()],
+            })
         if path == "/api/status":
             return self._json(self.service.status())
         if path == "/api/skills":
@@ -223,6 +308,38 @@ class _Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self._json({"error": str(exc)}, status=400)
         try:
+            if path == "/api/permissions":
+                from . import permissions as perms
+
+                permission = body.get("permission", "")
+                action = (body.get("action") or "grant").lower()
+                store = perms.store()
+                try:
+                    if action == "grant":
+                        store.grant(permission)
+                    elif action == "revoke":
+                        store.revoke(permission)
+                    else:
+                        return self._json({"error": "action must be grant or revoke"}, status=400)
+                except KeyError:
+                    return self._json({"error": f"unknown permission {permission!r}"}, status=400)
+                return self._json(store.summary())
+            if path == "/api/pair/start":
+                from . import companion
+
+                session = companion.CompanionServer(lambda task, ctx: {"error": "not running"}, port=0)
+                return self._json(session.start_pairing())
+            if path == "/api/see":
+                from . import vision
+                from .permissions import PermissionDenied
+
+                try:
+                    result = vision.describe(body.get("question", ""), self.service.ultron.llm)
+                except PermissionDenied as exc:
+                    return self._json({"error": str(exc)}, status=403)
+                except vision.VisionUnavailable as exc:
+                    return self._json({"error": f"capture failed: {exc}"}, status=503)
+                return self._json(result)
             if path == "/api/chat":
                 message = str(body.get("message", "")).strip()
                 if not message:
@@ -244,6 +361,41 @@ class _Handler(BaseHTTPRequestHandler):
                     verification=None if body.get("dry_run") else self.service.ultron.healer.verify_with_tests,
                 )
                 return self._json(outcome.to_dict())
+            if path == "/api/speak/stream":
+                # Newline-delimited JSON chunks of base64 MP3. The first sentence
+                # leaves as soon as it is synthesised instead of after the whole reply.
+                from .voice import SpeakStream
+
+                text = str(body.get("text", "")).strip()
+                if not text:
+                    return self._json({"error": "text is required"}, status=400)
+                stream = SpeakStream()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Accel-Buffering", "no")
+                self.end_headers()
+                stopped = threading.Event()
+
+                def on_chunk(chunk: bytes) -> None:
+                    if stopped.is_set():
+                        return
+                    try:
+                        line = json.dumps({"audio_base64": base64.b64encode(chunk).decode()}) + "\n"
+                        self.wfile.write(line.encode("utf-8"))
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError):
+                        stopped.set()
+                        stream.stop()
+
+                stream.start(text, on_chunk=on_chunk)
+                stream.wait(timeout=120)
+                try:
+                    self.wfile.write(b'{"done": true}\n')
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return None
             if path == "/api/speak":
                 from .voice import TextToSpeech
 
@@ -339,6 +491,24 @@ class _Handler(BaseHTTPRequestHandler):
                     continue
                 if message.get("type") == "chat" and message.get("message"):
                     self.service.stream(str(message["message"]), send_text)
+                    continue
+                if message.get("type") == "see":
+                    self.service.see(str(message.get("question", "")), send_text)
+                    continue
+                if message.get("type") == "stream":
+                    mode = str(message.get("mode", "once"))
+                    if mode == "stop":
+                        self.service.stop_stream()
+                        send_text(json.dumps({"type": "stream_stopped"}, ensure_ascii=False))
+                        continue
+                    self.service.start_stream(
+                        send_text,
+                        interval_s=float(message.get("interval_s", 1.0)),
+                        describe=bool(message.get("describe", False)),
+                        question=str(message.get("question", "")),
+                        once=(mode == "once"),
+                    )
+                    continue
         except (ConnectionError, OSError):
             return
 

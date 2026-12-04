@@ -1,0 +1,77 @@
+"""A double-clicked build must never fail silently.
+
+This is the regression test for the reported bug: the window appeared, then
+vanished, and there was no log to send. Both halves are checked here — that a
+normal start writes to the log, and that a crash is recorded rather than
+swallowed.
+"""
+
+from __future__ import annotations
+
+import runpy
+import sys
+from pathlib import Path
+
+import pytest
+
+ENTRYPOINT = Path(__file__).resolve().parents[1] / "packaging" / "entrypoint.py"
+
+
+@pytest.fixture()
+def frozen_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "argv", ["ultron.exe"], raising=False)
+    # entrypoint adds the package to the path only when installed; point it here.
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    monkeypatch.syspath_prepend(src)
+    return tmp_path
+
+
+def _log_file(home: Path) -> Path:
+    """The log lives under the resolved home, which appends 'ultron_home'."""
+    for candidate in sorted(home.rglob("ultron.log")):
+        return candidate
+    return home / "ultron.log"
+
+
+def _run(monkeypatch, argv, frozen_env):
+    """Run the entry point with a clean, unredirected stdout — as a fresh process."""
+    monkeypatch.setattr(sys, "argv", ["ultron.exe", *argv], raising=False)
+    # Not via monkeypatch: the entry point replaces and closes these itself, and
+    # pytest later needs a working stream to report with.
+    saved_out, saved_err = sys.stdout, sys.stderr
+    try:
+        sys.stdout = sys.__stdout__
+        sys.stderr = sys.__stderr__
+        return runpy.run_path(str(ENTRYPOINT), run_name="__main__")
+    finally:
+        sys.stdout, sys.stderr = saved_out, saved_err
+
+
+def test_a_normal_start_writes_its_output_to_the_log(frozen_env, monkeypatch):
+    with pytest.raises(SystemExit) as exit_info:
+        _run(monkeypatch, ["--version"], frozen_env)
+    assert exit_info.value.code == 0
+
+    log = _log_file(frozen_env)
+    assert log.is_file(), "a windowed build has no console — the log is the only evidence"
+    assert "0.4.0" in log.read_text(encoding="utf-8")
+
+
+def test_a_crash_is_written_down_instead_of_vanishing(frozen_env, monkeypatch):
+    """Simulate the real failure: the CLI raises before it can print anything."""
+    import ultron.cli as cli
+
+    def explode(*_args, **_kwargs):
+        raise RuntimeError("boom during startup")
+
+    monkeypatch.setattr(cli, "main", explode)
+
+    with pytest.raises(SystemExit) as exit_info:
+        _run(monkeypatch, [], frozen_env)
+    assert exit_info.value.code == 1
+
+    logged = _log_file(frozen_env).read_text(encoding="utf-8")
+    assert "unhandled exception" in logged
+    assert "boom during startup" in logged

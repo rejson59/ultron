@@ -31,6 +31,32 @@
 | **Patterns** | Notices repeated requests (`"check the bitcoin price" ×7`) and proposes forging them, with the evidence and the counts. |
 | **Routines** | Scheduled habits (`hourly`/`daily`/`weekly`) stored in SQLite, listed and fired through the CLI, agent or phone. |
 
+## Windows: one file, and it installs itself
+
+Download `Ultron-Setup.exe` from the [latest release](https://github.com/rejson59/ultron/releases/latest)
+and double-click it. That is the whole procedure — there is no separate
+installer to run afterwards.
+
+The executable *is* the installer. It asks for a folder (default
+`%LOCALAPPDATA%\Ultron`), copies the complete application there — staged in a
+sibling folder and swapped in, so an interrupted install leaves the previous
+one working — creates a Start-menu entry that points at the installed copy, and
+relaunches from it. Your data stays in `%USERPROFILE%\.ultron` and survives both
+reinstalling and uninstalling.
+
+```powershell
+Ultron-Setup.exe setup D:\Apps\Ultron   # skip the dialog, choose the folder upfront
+ultron uninstall                        # remove shortcuts and files, keep your data
+```
+
+Prefer no install at all? `ultron-windows-x64.zip` is the same build as a
+portable folder.
+
+**If nothing appears when you run it,** read `%USERPROFILE%\.ultron\ultron.log`.
+Every start writes there, and a crash shows the last lines in a dialog. In 0.3 a
+missing GUI made the window flash and disappear with no trace at all; that is
+fixed in 0.4 and covered by a test.
+
 ## Quick start
 
 Requirements: **Python 3.11+**, and for the RE arm **Node.js 22.23.4+ /
@@ -62,7 +88,57 @@ The forge is for the fourteenth.
 ```bash
 ultron init                # one consent screen, then a health check
 ultron see "co to za błąd?"  # look at the screen and answer
+ultron watch               # report screen changes as they happen
 ```
+
+### Watching the screen without watching the wallet
+
+A live view that ships every frame to a model is slow, expensive, and mostly
+narrates a still image. So `watch` runs in two tiers: every tick hashes a 32×32
+grey thumbnail and compares it with the last frame it actually sent — no
+network, milliseconds. Only frames that genuinely changed are encoded, shown,
+and (if you add `--describe`) explained.
+
+```bash
+ultron watch --for 60            # a minute of change reports, no tokens spent
+ultron watch --describe          # same, but say what changed
+ultron watch --save              # keep each reported frame in ~/.ultron/captures
+```
+
+The same stream is what the PWA's **Dostęp → Wzrok** panel drives over the
+WebSocket: `stream` starts or stops it, `see` answers a question with the frame
+first so you see what is being looked at.
+
+### Most questions never reach a model
+
+Twelve rules answer the mechanical ones locally — memory, battery, IP, "open
+Spotify", "what is on screen", "tidy Downloads", "add a note" — in about two
+milliseconds instead of a round-trip. Anything the rules are not sure about
+falls through to the model exactly as before, and eight tests exist to assert
+what the router *refuses*, because a wrong match performs an action nobody
+asked for.
+
+```bash
+ultron routes                          # what is answered locally
+ultron routes --try "ile jest wolnego ramu"
+```
+
+### It starts talking before it has finished thinking
+
+Rendering a whole paragraph to an audio file and then playing it means seconds
+of silence followed by a burst. Speech is synthesised sentence by sentence in a
+background thread and streamed to the client, which plays the chunks in order —
+so the first sentence is heard while the second is still being generated.
+Saying something new cuts off the old answer mid-word instead of queueing
+behind it.
+
+```bash
+curl -N -X POST localhost:8765/api/speak/stream \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"text": "Pierwsze zdanie. Drugie zdanie."}'   # newline-delimited JSON
+```
+
+In the PWA, the 🔈 button next to the microphone toggles it.
 
 ### The phone is not a remote control
 
@@ -90,6 +166,7 @@ ultron update              # check, download, verify SHA-256, swap, restart
 ultron update --no-restart # stage it and exit
 ultron install             # add to the app list (Start menu on Windows)
 ultron install --remove    # take the entry back out
+ultron setup [folder]      # frozen build: install into a folder (GUI wizard without an argument)
 ```
 
 The desktop app checks GitHub shortly after launch and shows an **Update**
@@ -247,7 +324,7 @@ libraries.
 `packaging/ultron.spec` produces a single-file binary with PyInstaller; the
 `web/` PWA is bundled inside it so `ultron serve` works from the frozen exe.
 Tagging `v*` runs `.github/workflows/release.yml`, which tests on
-Linux + Windows, builds `ultron-windows-x64.zip`, `ultron-linux-x64.tar.gz`
+Linux + Windows, builds `Ultron-Setup.exe`, `ultron-windows-x64.zip`, `ultron-linux-x64.tar.gz`
 and `ultron-macos-arm64.tar.gz`, and attaches them to the GitHub release.
 The project site in `site/` deploys to GitHub Pages through
 `.github/workflows/pages.yml`.

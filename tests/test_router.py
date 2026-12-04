@@ -1,0 +1,91 @@
+"""The fast path must be fast, but first it must be right.
+
+A wrong match is worse than a slow one: it performs an action the user did not
+ask for. So half of these tests assert what the router refuses.
+"""
+
+from __future__ import annotations
+
+
+from ultron.router import describe_rules, route
+
+
+def test_mechanical_requests_are_answered_without_a_model():
+    cases = {
+        "ile jest wolnego ramu": "system_control",
+        "Ile wolnej pamięci?": "system_control",
+        "jaki mam adres ip": "net_scan",
+        "co jest w mojej sieci": "net_scan",
+        "co jest na ekranie": "screen_look",
+        "pamiętasz jak nazywa się moja firma?": "notes_search",
+        "przełącz na okno Chrome": "window_control",
+        "jaki jest poziom baterii": "system_control",
+        "posprzątaj folder Pobrane": "file_organize",
+    }
+    for message, skill in cases.items():
+        hit = route(message)
+        assert hit is not None, message
+        assert hit.skill == skill, f"{message} -> {hit.skill}, expected {skill}"
+
+
+def test_polish_diacritics_do_not_change_the_result():
+    for spelling in ("posprzątaj folder", "posprzataj folder", "SPRZĄTAJ FOLDER"):
+        hit = route(spelling.lower())
+        assert hit is not None and hit.skill in ("file_organize", "file_search")
+
+
+def test_questions_that_need_a_model_are_left_alone():
+    for message in (
+        "napisz wiersz o jesieni",
+        "wytłumacz mi czym jest fotosynteza",
+        "porównaj te dwa podejścia do architektury",
+        "what do you think about this design",
+        "opowiedz mi historię Krakowa",
+    ):
+        assert route(message) is None, message
+
+
+def test_arguments_are_never_the_verb_itself():
+    """The classic routing bug: 'open spotify' -> target='open spotify'."""
+    hit = route("otwórz Spotify")
+    assert hit is not None
+    assert hit.args["target"] == "spotify"
+
+    hit = route("open Spotify on my pc")
+    assert hit is not None and hit.args["target"] == "spotify"
+
+
+def test_the_note_text_keeps_its_diacritics():
+    hit = route("zapisz notatkę: kupić kawę")
+    assert hit is not None
+    assert "kupić" in hit.args["text"], "extraction must not use the folded copy"
+
+
+def test_tidying_a_folder_is_a_dry_run_unless_asked():
+    preview = route("posprzątaj folder Pobrane")
+    assert preview.args["dry_run"] is True
+    real = route("posprzątaj folder Pobrane i zrób to naprawdę")
+    assert real.args["dry_run"] is False
+
+
+def test_every_rule_points_at_a_declared_permission():
+    from ultron.permissions import BY_ID
+
+    for rule in describe_rules():
+        for permission in rule["requires"]:
+            assert permission in BY_ID, f"{rule['skill']} wants unknown {permission}"
+
+
+def test_every_rule_names_a_skill_that_exists():
+    from pathlib import Path
+
+    builtin = Path(__file__).resolve().parent.parent / "src" / "ultron" / "skills" / "builtin"
+    available = {p.name for p in builtin.iterdir() if p.is_dir()}
+    for rule in describe_rules():
+        assert rule["skill"] in available, f"rule points at missing skill {rule['skill']}"
+
+
+def test_rules_are_not_so_greedy_they_swallow_advice():
+    # These all contain a trigger word but are questions ABOUT something.
+    assert route("how much memory does a transformer need") is None
+    assert route("dlaczego komputer jest taki wolny") is None
