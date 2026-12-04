@@ -24,6 +24,10 @@ jobs:
           - os: windows-latest
             python: "3.12"
     runs-on: ${{ matrix.os }}
+    # A hung job never concludes, so the check-run API reports
+    # "in_progress" forever and nothing can be merged or diagnosed. Three
+    # Windows runs sat on their Test step for over forty minutes.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -44,9 +48,43 @@ jobs:
         # -rf prints a one-line reason per failure, which is what we can read
         # back from the uploaded report when the raw log is unavailable.
         shell: bash
+        # -v so the last line of pytest.log names the test that was running if
+        # the job timeout kills us mid-test. -x is deliberately NOT set: one
+        # failure should not hide the rest.
         run: |
           set -o pipefail
-          pytest -rf 2>&1 | tee pytest.log
+          pytest -rf -v 2>&1 | tee pytest.log
+
+      - name: Which test was running
+        # Runs when the *job* times out, where no later step would otherwise
+        # execute. Without this, a hang leaves only the word "in_progress".
+        #
+        # The summary is the point: job logs need authentication and are
+        # truncated, while the step summary is readable from the API. When a
+        # test hangs, this is the only place its name survives.
+        if: cancelled() || failure()
+        shell: bash
+        run: |
+          {
+            echo "### Ostatnie testy przed zatrzymaniem"
+            echo '```'
+            grep -E "PASSED|FAILED|ERROR|SKIPPED" pytest.log | tail -12 || echo "(pytest nie zdążył nic wypisać)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY" || true
+          echo "::error title=pytest::Test nie zakończył się — nazwa jest w podsumowaniu kroku"
+
+      - name: Test summary
+        # Always, not only on failure: the tail is what identifies the hanging
+        # test on the *next* run, and success runs are cheap to describe.
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### pytest (ostatnie 12 wpisów)"
+            echo '```'
+            grep -E "PASSED|FAILED|ERROR|SKIPPED|passed|failed" pytest.log | tail -12 || echo "(brak)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Surface failures as annotations
         # Artifact downloads are not always reachable; the check-run annotation
