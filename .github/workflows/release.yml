@@ -59,19 +59,24 @@ jobs:
         shell: bash
         run: |
           cp -r src/ultron/web dist/web
-          cp README.md LICENSE dist/
+          cp README.md dist/
           # Each OS produces exactly one archive format; uploading a pattern
           # for the format it does not produce would silently drop the file.
           # The archive must stay INSIDE the workspace: upload-artifact rejects
           # any pattern containing '..'.
           mkdir -p release
-          cd dist
+          name="${{ matrix.artifact }}"
           if [ "${{ runner.os }}" = "Windows" ]; then
-            powershell -Command "Compress-Archive -Path * -DestinationPath ../release/${{ matrix.artifact }}.zip"
-            echo "ARCHIVE=release/${{ matrix.artifact }}.zip" >> "$GITHUB_ENV"
+            # Archive the *contents*, not the directory: moving dist to the
+            # name's parent and globbing `name/*` avoids Compress-Archive
+            # trying to include its own output.
+            mkdir -p "release/$name"
+            cp -r dist/. "release/$name/"
+            ( cd release && powershell -Command "Compress-Archive -Path '$name/*' -DestinationPath '$name.zip'" )
+            echo "ARCHIVE=release/$name.zip" >> "$GITHUB_ENV"
           else
-            tar -czf ../release/${{ matrix.artifact }}.tar.gz .
-            echo "ARCHIVE=release/${{ matrix.artifact }}.tar.gz" >> "$GITHUB_ENV"
+            tar -czf "release/$name.tar.gz" -C dist .
+            echo "ARCHIVE=release/$name.tar.gz" >> "$GITHUB_ENV"
           fi
 
       - uses: actions/upload-artifact@v4
@@ -88,6 +93,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+          merge-multiple: true
+
+      - name: Write SHA256SUMS.txt
+        # The in-app updater downloads an asset, hashes it and compares against
+        # this file before touching a single installed file.
+        run: |
+          cd artifacts
+          find . -maxdepth 1 -type f \( -name '*.zip' -o -name '*.tar.gz' \) -printf '%f\n' | sort | xargs -r sha256sum > ../SHA256SUMS.txt
+          cat ../SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
@@ -109,3 +123,4 @@ jobs:
           files: |
             artifacts/**/*.zip
             artifacts/**/*.tar.gz
+            SHA256SUMS.txt

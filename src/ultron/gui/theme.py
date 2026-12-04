@@ -118,6 +118,19 @@ QHeaderView::section {{
 
 QSplitter::handle {{ background: transparent; }}
 QStatusBar {{ background: {PANEL}; color: {MUTED}; font-size: 11px; }}
+
+#updateButton {{
+    background: rgba(251, 191, 36, 0.12);
+    color: #fbbf24;
+    border: 1px solid rgba(251, 191, 36, 0.45);
+    border-radius: 6px;
+    padding: 5px 12px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}}
+#updateButton:hover {{ background: rgba(251, 191, 36, 0.22); }}
+#updateButton:disabled {{ color: {MUTED}; border-color: {BORDER}; background: transparent; }}
 """
 
 

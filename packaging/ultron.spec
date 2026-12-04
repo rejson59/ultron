@@ -18,8 +18,10 @@ hidden = collect_submodules("ultron")
 
 datas = [
     (str(ROOT / "src" / "ultron" / "web"), "ultron/web"),
+    # The application icon is looked up relative to the package, so it has to
+    # travel with it — otherwise a frozen build shows a blank window icon.
+    (str(ROOT / "src" / "ultron" / "gui" / "assets" / "ultron.png"), "ultron/gui/assets"),
     (str(ROOT / "README.md"), "."),
-    (str(ROOT / "LICENSE"), "."),
 ]
 
 excludes = [
@@ -60,11 +62,11 @@ exe = EXE(
     upx=True,
     upx_exclude=[],
     runtime_tmpdir=None,
-    console=True,
-    disable_windowed_traceback=False,
+    console=False,          # a desktop app, not a console window
+    disable_windowed_traceback=True,   # errors go to our log, not a popup
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=None,
+    icon=str(ROOT / "src" / "ultron" / "gui" / "assets" / "ultron.png") if (ROOT / "src" / "ultron" / "gui" / "assets" / "ultron.png").exists() else None,
 )

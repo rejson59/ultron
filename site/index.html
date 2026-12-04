@@ -3,367 +3,456 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ultron — a personal agent that rewrites itself</title>
-<meta name="description" content="Ultron is an open-source desktop agent in Python + PyQt6. It forges new skills, heals its own tracebacks, sandboxes everything in a Crucible, and answers on your phone.">
+<title data-en="Ultron — a personal agent that rewrites itself" data-pl="Ultron — osobisty agent, który przepisuje sam siebie">Ultron — a personal agent that rewrites itself</title>
+<meta name="description" content="Self-modifying desktop agent: forges new skills, heals its own tracebacks, verifies everything in a sandbox, and answers on your phone.">
 <meta property="og:title" content="Ultron — a personal agent that rewrites itself">
-<meta property="og:description" content="Self-modifying desktop agent. Forge, Crucible, Self-Heal, MCP, phone PWA. MIT.">
+<meta property="og:description" content="Forge, Crucible, Self-Heal, MCP, phone PWA. Desktop intelligence that extends itself.">
 <meta property="og:image" content="assets/ultron-logo.png">
-<link rel="icon" href="assets/ultron-logo.png">
-<style>
-  :root {
-    --bg:#05070a; --bg2:#080b10; --panel:#0b1016; --border:#16202c;
-    --cyan:#22d3ee; --green:#34d399; --violet:#a78bfa; --amber:#fbbf24;
-    --text:#e8eef5; --muted:#7d8b9a; --mono: ui-monospace, "SF Mono", Menlo, monospace;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { scroll-behavior: smooth; }
-  body {
-    background: var(--bg); color: var(--text);
-    font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    -webkit-font-smoothing: antialiased; overflow-x: hidden;
-  }
-  .glow {
-    position: fixed; pointer-events: none; z-index: 0;
-    width: 900px; height: 900px; border-radius: 50%;
-    background: radial-gradient(circle, rgba(34,211,238,.10), transparent 62%);
-    top: -380px; left: 50%; transform: translateX(-50%);
-  }
-  .grid-bg {
-    position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .35;
-    background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
-    background-size: 64px 64px;
-    mask-image: radial-gradient(ellipse 70% 55% at 50% 0%, #000 40%, transparent 100%);
-  }
-  .wrap { position: relative; z-index: 1; max-width: 1080px; margin: 0 auto; padding: 0 24px; }
-
-  /* ── nav ── */
-  nav {
-    position: sticky; top: 0; z-index: 50;
-    backdrop-filter: blur(14px); background: rgba(5,7,10,.82);
-    border-bottom: 1px solid var(--border);
-  }
-  nav .wrap { display: flex; align-items: center; gap: 24px; height: 64px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: 3px; font-size: 15px; }
-  .brand img { width: 28px; height: 28px; border-radius: 7px; }
-  nav a { color: var(--muted); text-decoration: none; font-size: 14px; transition: color .18s; }
-  nav a:hover { color: var(--text); }
-  nav .links { display: flex; gap: 22px; margin-left: auto; }
-  nav .gh {
-    display: inline-flex; align-items: center; gap: 7px;
-    border: 1px solid var(--border); border-radius: 8px; padding: 7px 13px;
-    color: var(--text); font-size: 13px;
-  }
-  nav .gh:hover { border-color: var(--cyan); color: var(--cyan); }
-  @media (max-width: 760px) { nav .links { display: none; } }
-
-  /* ── hero ── */
-  header.hero { padding: 92px 0 72px; text-align: center; }
-  .pill {
-    display: inline-flex; align-items: center; gap: 8px;
-    border: 1px solid var(--border); background: var(--panel); border-radius: 999px;
-    padding: 6px 14px; font-size: 12px; color: var(--muted); letter-spacing: .6px;
-  }
-  .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
-  .hero img.logo {
-    width: 132px; height: 132px; border-radius: 28px; margin: 30px auto 26px; display: block;
-    box-shadow: 0 0 90px rgba(34,211,238,.28), 0 18px 50px rgba(0,0,0,.6);
-    border: 1px solid rgba(34,211,238,.22);
-  }
-  h1 {
-    font-size: clamp(38px, 7vw, 68px); line-height: 1.04; letter-spacing: -2px; font-weight: 800;
-    background: linear-gradient(180deg, #fff 32%, #9fb3c4);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-  }
-  h1 em { font-style: normal; color: transparent; background: linear-gradient(90deg, var(--cyan), var(--violet)); -webkit-background-clip: text; background-clip: text; }
-  .lede { max-width: 660px; margin: 22px auto 0; color: var(--muted); font-size: clamp(16px, 2.1vw, 19px); }
-  .cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 34px; }
-  .btn {
-    display: inline-flex; align-items: center; gap: 9px; text-decoration: none;
-    border-radius: 10px; padding: 13px 22px; font-weight: 650; font-size: 15px; transition: transform .16s, box-shadow .16s, background .16s;
-  }
-  .btn.primary { background: linear-gradient(180deg, #2ee0f5, #16b8d4); color: #04121a; box-shadow: 0 10px 34px rgba(34,211,238,.26); }
-  .btn.primary:hover { transform: translateY(-2px); box-shadow: 0 14px 44px rgba(34,211,238,.38); }
-  .btn.ghost { border: 1px solid var(--border); color: var(--text); background: var(--panel); }
-  .btn.ghost:hover { border-color: #2a3a4c; transform: translateY(-2px); }
-  .sub { margin-top: 16px; font-size: 12.5px; color: #5d6b79; font-family: var(--mono); }
-
-  /* ── terminal ── */
-  .terminal {
-    margin: 62px auto 0; max-width: 760px; text-align: left;
-    background: linear-gradient(180deg, #0a0f15, #070a0e);
-    border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
-    box-shadow: 0 30px 80px rgba(0,0,0,.55);
-  }
-  .term-bar { display: flex; align-items: center; gap: 7px; padding: 11px 14px; border-bottom: 1px solid var(--border); background: #080c11; }
-  .term-bar i { width: 10px; height: 10px; border-radius: 50%; display: block; }
-  .term-bar i:nth-child(1) { background: #ff5f57; } .term-bar i:nth-child(2) { background: #febc2e; } .term-bar i:nth-child(3) { background: #28c840; }
-  .term-bar span { margin-left: 8px; font: 12px var(--mono); color: #5d6b79; }
-  .term-body { padding: 18px 20px 22px; font: 13.5px/1.85 var(--mono); overflow-x: auto; }
-  .term-body div { white-space: pre; }
-  .p { color: var(--green); } .c { color: #cfe0ee; } .o { color: var(--muted); }
-  .k { color: var(--cyan); } .w { color: var(--amber); } .g { color: var(--violet); }
-
-  /* ── sections ── */
-  section { padding: 84px 0; position: relative; z-index: 1; }
-  .eyebrow { font: 700 11.5px var(--mono); letter-spacing: 2.6px; color: var(--cyan); text-transform: uppercase; }
-  h2 { font-size: clamp(27px, 4.4vw, 40px); letter-spacing: -1px; margin: 10px 0 14px; font-weight: 780; }
-  .section-lede { color: var(--muted); max-width: 620px; font-size: 16.5px; }
-
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 40px; }
-  .card {
-    background: linear-gradient(180deg, rgba(13,19,26,.9), rgba(8,12,17,.9));
-    border: 1px solid var(--border); border-radius: 14px; padding: 24px;
-    transition: border-color .2s, transform .2s;
-  }
-  .card:hover { border-color: #24384b; transform: translateY(-3px); }
-  .card .ico {
-    width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center;
-    font-size: 18px; margin-bottom: 15px;
-    background: rgba(34,211,238,.09); border: 1px solid rgba(34,211,238,.22);
-  }
-  .card h3 { font-size: 16.5px; margin-bottom: 8px; letter-spacing: -.2px; }
-  .card p { color: var(--muted); font-size: 14.2px; }
-  .card code { font-family: var(--mono); font-size: 12.5px; color: var(--cyan); }
-
-  /* ── flow ── */
-  .flow { display: grid; gap: 12px; margin-top: 40px; }
-  .step {
-    display: grid; grid-template-columns: 46px 1fr; gap: 18px; align-items: start;
-    background: var(--panel); border: 1px solid var(--border); border-radius: 13px; padding: 20px 22px;
-  }
-  .step b.num {
-    font: 700 13px var(--mono); color: var(--cyan); background: rgba(34,211,238,.08);
-    border: 1px solid rgba(34,211,238,.2); border-radius: 8px; height: 30px;
-    display: grid; place-items: center;
-  }
-  .step h3 { font-size: 15.5px; margin-bottom: 5px; }
-  .step p { color: var(--muted); font-size: 14.2px; }
-  .step code { font-family: var(--mono); font-size: 12.6px; color: var(--amber); }
-
-  /* ── table ── */
-  .compare { margin-top: 36px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
-  table { width: 100%; border-collapse: collapse; font-size: 14.2px; }
-  th, td { padding: 13px 18px; text-align: left; border-bottom: 1px solid var(--border); }
-  th { background: #080c11; color: var(--muted); font-weight: 600; font-size: 12px; letter-spacing: 1.3px; text-transform: uppercase; }
-  tr:last-child td { border-bottom: none; }
-  td:first-child { color: var(--text); font-weight: 560; }
-  td { color: var(--muted); }
-  .yes { color: var(--green); }
-
-  /* ── install ── */
-  .installs { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin-top: 36px; }
-  .install { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 22px; }
-  .install h3 { font-size: 15px; margin-bottom: 4px; display: flex; align-items: center; gap: 9px; }
-  .badge { font: 600 10px var(--mono); letter-spacing: 1px; padding: 3px 7px; border-radius: 5px; border: 1px solid var(--border); color: var(--muted); }
-  .badge.win { color: #7dd3fc; border-color: rgba(125,211,252,.3); background: rgba(125,211,252,.07); }
-  .badge.warn { color: var(--amber); border-color: rgba(251,191,36,.3); background: rgba(251,191,36,.07); }
-  .install p { color: var(--muted); font-size: 13.6px; margin: 8px 0 14px; }
-  pre {
-    background: #060a0e; border: 1px solid var(--border); border-radius: 9px;
-    padding: 13px 15px; font: 12.8px/1.7 var(--mono); color: #cfe0ee; overflow-x: auto;
-  }
-  pre .cmt { color: #4e6070; }
-  a.inline { color: var(--cyan); text-decoration: none; border-bottom: 1px solid rgba(34,211,238,.3); }
-  a.inline:hover { border-color: var(--cyan); }
-
-  footer { border-top: 1px solid var(--border); padding: 38px 0 52px; color: #5d6b79; font-size: 13.4px; }
-  footer .wrap { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; justify-content: space-between; }
-  footer a { color: var(--muted); text-decoration: none; }
-  footer a:hover { color: var(--cyan); }
-  .notice {
-    margin-top: 26px; border: 1px solid rgba(251,191,36,.22); background: rgba(251,191,36,.05);
-    border-radius: 10px; padding: 14px 17px; font-size: 13.4px; color: #cbb389;
-  }
-</style>
+<meta name="theme-color" content="#070605">
+<link rel="icon" href="assets/ultron-logo-96.png">
+<link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-<div class="glow"></div><div class="grid-bg"></div>
 
-<nav><div class="wrap">
-  <div class="brand"><img src="assets/ultron-logo.png" alt="">ULTRON</div>
-  <div class="links">
-    <a href="#features">Features</a>
-    <a href="#how">How it works</a>
-    <a href="#install">Install</a>
-    <a href="#compare">Compare</a>
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <img src="assets/ultron-logo-96.png" alt="">
+      <span>ULTRON</span>
+    </a>
+    <div class="links">
+      <a class="navlink" href="#capabilities" data-en="Capabilities" data-pl="Możliwości">Capabilities</a>
+      <a class="navlink" href="#how" data-en="How it works" data-pl="Jak działa">How it works</a>
+      <a class="navlink" href="#compare" data-en="Comparison" data-pl="Porównanie">Comparison</a>
+      <a class="navlink" href="#install" data-en="Download" data-pl="Pobierz">Download</a>
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button data-lang="pl" aria-pressed="false">PL</button>
+      <button data-lang="en" aria-pressed="true">EN</button>
+    </div>
+    <a class="btn-gh" href="https://github.com/rejson59/ultron">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      <span>GitHub</span>
+    </a>
   </div>
-  <a class="gh" href="https://github.com/rejson59/ultron">GitHub ↗</a>
-</div></nav>
+</nav>
 
-<header class="hero"><div class="wrap">
-  <span class="pill"><span class="dot"></span>v0.2 · MIT · Python + PyQt6</span>
-  <img class="logo" src="assets/ultron-logo.png" alt="Ultron">
-  <h1>An agent that <em>rewrites itself</em></h1>
-  <p class="lede">
-    Ultron runs on your desktop, writes new skills when you ask for something it cannot do,
-    repairs its own tracebacks, verifies every change in a sandbox — and answers from your phone.
-  </p>
-  <div class="cta">
-    <a class="btn primary" href="#install">Get started</a>
-    <a class="btn ghost" href="https://github.com/rejson59/ultron">Read the source ↗</a>
+<header class="hero" id="top">
+  <div class="hero-art" aria-hidden="true"></div>
+  <div class="hero-veil" aria-hidden="true"></div>
+  <div class="hero-inner wrap">
+    <span class="kicker">
+      <i></i>
+      <span data-en="v0.3 · Python · Windows · Linux · Android" data-pl="v0.3 · Python · Windows · Linux · Android">v0.3 · Python · Windows · Linux · Android</span>
+    </span>
+
+    <h1>
+      <span data-en="An agent that" data-pl="Agent, który">An agent that</span><br>
+      <span data-en="rewrites itself" data-pl="przepisuje sam siebie">rewrites itself</span>
+      <span class="thin"
+            data-en="Writes new skills when you need them. Repairs its own crashes. Proves every change in a sandbox. And still answers on your phone."
+            data-pl="Pisze nowe umiejętności, gdy ich potrzebujesz. Naprawia własne awarie. Każdą zmianę udowadnia w piaskownicy. I nadal odpowiada na Twoim telefonie.">Writes new skills when you need them. Repairs its own crashes. Proves every change in a sandbox. And still answers on your phone.</span>
+    </h1>
+
+    <div class="cta">
+      <a class="btn primary" href="#install">
+        <span data-en="Download for Windows" data-pl="Pobierz na Windows">Download for Windows</span>
+      </a>
+      <a class="btn ghost" href="#how">
+        <span data-en="See how it works" data-pl="Zobacz, jak działa">See how it works</span>
+      </a>
+    </div>
+
+    <p class="hero-meta">ultron.exe &nbsp;·&nbsp; <span data-en="self-updating" data-pl="aktualizuje się sam">self-updating</span> &nbsp;·&nbsp; <span data-en="no account required" data-pl="bez zakładania konta">no account required</span></p>
   </div>
-  <p class="sub">pip install ultron-agent · ultron chat · ultron serve</p>
+  <div class="scroll-hint" aria-hidden="true">scroll</div>
+</header>
 
-  <div class="terminal">
-    <div class="term-bar"><i></i><i></i><i></i><span>ultron — zsh</span></div>
-    <div class="term-body">
-<div><span class="p">$</span> <span class="c">ultron forge</span> <span class="o">"convert a CSV to JSON and summarise the columns"</span></div>
-<div class="o">  ⠋ analysing the request · reading the skill protocol</div>
-<div class="o">  ⠙ crucible: 3 sandbox runs, 0 network, 0 files written</div>
-<div><span class="k">  skill forged</span> <span class="o">csv_summary v1 · hot-loaded, no restart</span></div>
-<div class="o">  tests passed 3/3 · audited as forge.loaded</div>
+<!-- ── capabilities ───────────────────────────────────────────────── -->
+<section id="capabilities">
+  <div class="wrap">
+    <div class="sec-head split">
+      <div>
+        <p class="eyebrow" data-en="Capabilities" data-pl="Możliwości">Capabilities</p>
+        <h2 data-html="1"
+            data-en="Nine organs.<br><em>One process.</em>"
+            data-pl="Dziewięć organów.<br><em>Jeden proces.</em>">Nine organs.<br><em>One process.</em></h2>
+      </div>
+      <p class="sec-lede"
+         data-en="Everything shares the same object graph and the same audit log: a skill forged on your phone is on the desktop immediately, and every mutation is written down."
+         data-pl="Wszystko dzieli ten sam graf obiektów i ten sam dziennik audytu: umiejętność wykuta na telefonie jest od razu na desktopie, a każda zmiana jest zapisana.">Everything shares the same object graph and the same audit log: a skill forged on your phone is on the desktop immediately, and every mutation is written down.</p>
+    </div>
+
+    <div class="grid c3">
+      <article class="card reveal">
+        <div class="glyph">⚒</div>
+        <h3 data-en="Forge" data-pl="Kuźnia">Forge</h3>
+        <p data-en="Ask for behaviour you do not have. Ultron writes a skill against a strict manifest, tests it, and hot-loads it into the live registry — no restart, no plugin folder."
+           data-pl="Poproś o zachowanie, którego nie ma. Ultron pisze umiejętność według ścisłego manifestu, testuje ją i ładuje na gorąco do żywego rejestru — bez restartu, bez folderu pluginów.">Ask for behaviour you do not have. Ultron writes a skill against a strict manifest, tests it, and hot-loads it into the live registry — no restart, no plugin folder.</p>
+        <span class="tagline" data-en="synthesis → verify → load" data-pl="synteza → weryfikacja → ładowanie">synthesis → verify → load</span>
+      </article>
+
+      <article class="card reveal">
+        <div class="glyph">🛡</div>
+        <h3 data-en="Crucible" data-pl="Tygiel">Crucible</h3>
+        <p data-en="Generated code runs in a separate interpreter with import hooks, a wall-clock limit, resource caps and no network by default. If it cannot be proven safe, it does not load."
+           data-pl="Wygenerowany kod działa w osobnym interpreterze z hookami importu, limitem czasu, limitami zasobów i domyślnie bez sieci. Jeśli nie da się udowodnić bezpieczeństwa — nie ładuje się.">Generated code runs in a separate interpreter with import hooks, a wall-clock limit, resource caps and no network by default. If it cannot be proven safe, it does not load.</p>
+        <span class="tagline" data-en="static analysis + isolation" data-pl="analiza statyczna + izolacja">static analysis + isolation</span>
+      </article>
+
+      <article class="card reveal">
+        <div class="glyph">🩺</div>
+        <h3 data-en="Self-heal" data-pl="Samoleczenie">Self-heal</h3>
+        <p data-en="Paste a traceback. It locates the frame inside its own source tree, proposes a patch, runs the tests, and rolls back automatically if they fail."
+           data-pl="Wklej traceback. Znajduje ramkę we własnym kodzie, proponuje poprawkę, uruchamia testy i automatycznie się wycofuje, jeśli nie przejdą.">Paste a traceback. It locates the frame inside its own source tree, proposes a patch, runs the tests, and rolls back automatically if they fail.</p>
+        <span class="tagline" data-en="patch → verify → rollback" data-pl="poprawka → weryfikacja → wycofanie">patch → verify → rollback</span>
+      </article>
+
+      <article class="card reveal">
+        <div class="glyph">🔌</div>
+        <h3 data-en="MCP hub" data-pl="Hub MCP">MCP hub</h3>
+        <p data-en="Any Model Context Protocol server becomes a tool. Eight ready recipes, an enforced command allow-list, and tools namespaced as server__tool."
+           data-pl="Dowolny serwer Model Context Protocol staje się narzędziem. Osiem gotowych receptur, wymuszona allowlista komend i narzędzia w przestrzeni server__tool.">Any Model Context Protocol server becomes a tool. Eight ready recipes, an enforced command allow-list, and tools namespaced as server__tool.</p>
+        <span class="tagline" data-en="filesystem · git · fetch · sqlite" data-pl="filesystem · git · fetch · sqlite">filesystem · git · fetch · sqlite</span>
+      </article>
+
+      <article class="card reveal">
+        <div class="glyph">🧠</div>
+        <h3 data-en="Memory that retrieves" data-pl="Pamięć, która trafia">Memory that retrieves</h3>
+        <p data-en="Hybrid BM25 + embedding index with Polish stemming, character trigrams and query expansion. It finds “Helios” when you ask about “hela”."
+           data-pl="Hybrydowy indeks BM25 + embeddingi z polskim stemmerem, trigramami znakowymi i rozszerzaniem zapytań. Znajduje „Helios”, gdy pytasz o „helę”.">Hybrid BM25 + embedding index with Polish stemming, character trigrams and query expansion. It finds “Helios” when you ask about “hela”.</p>
+        <span class="tagline" data-en="measured: 5/5 recall@3" data-pl="zmierzone: 5/5 recall@3">measured: 5/5 recall@3</span>
+      </article>
+
+      <article class="card reveal">
+        <div class="glyph">📱</div>
+        <h3 data-en="Phone control" data-pl="Sterowanie z telefonu">Phone control</h3>
+        <p data-en="A local API and an installable PWA: token streaming over WebSocket, dictation, forge, heal, system status. Token-authenticated off localhost."
+           data-pl="Lokalne API i instalowalna PWA: streaming tokenów po WebSocket, dyktowanie, kuźnia, leczenie, status systemu. Token wymagany poza localhost.">A local API and an installable PWA: token streaming over WebSocket, dictation, forge, heal, system status. Token-authenticated off localhost.</p>
+        <span class="tagline" data-en="same agent, same memory" data-pl="ten sam agent, ta sama pamięć">same agent, same memory</span>
+      </article>
+
+      <article class="card reveal">
+        <div class="glyph">📄</div>
+        <h3 data-en="Real documents" data-pl="Prawdziwe dokumenty">Real documents</h3>
+        <p data-en="Generates .docx, .xlsx, .pptx and .pdf with correct Polish diacritics — an embedded Unicode font, never transliteration."
+           data-pl="Tworzy .docx, .xlsx, .pptx i .pdf z poprawnymi polskimi znakami — osadzony font Unicode, nigdy transliteracja.">Generates .docx, .xlsx, .pptx and .pdf with correct Polish diacritics — an embedded Unicode font, never transliteration.</p>
+        <span class="tagline" data-en="docx · xlsx · pptx · pdf" data-pl="docx · xlsx · pptx · pdf">docx · xlsx · pptx · pdf</span>
+      </article>
+
+      <article class="card reveal">
+        <div class="glyph">🎙</div>
+        <h3 data-en="Native voice" data-pl="Natywny głos">Native voice</h3>
+        <p data-en="Three TTS backends with automatic fallback, local transcription through faster-whisper, and an energy gate so silence never reaches the model."
+           data-pl="Trzy backendy TTS z automatycznym fallbackiem, lokalna transkrypcja przez faster-whisper i bramka energii, dzięki której cisza nie trafia do modelu.">Three TTS backends with automatic fallback, local transcription through faster-whisper, and an energy gate so silence never reaches the model.</p>
+        <span class="tagline" data-en="edge → pyttsx3 → gTTS" data-pl="edge → pyttsx3 → gTTS">edge → pyttsx3 → gTTS</span>
+      </article>
+
+      <article class="card reveal">
+        <div class="glyph">🔁</div>
+        <h3 data-en="Patterns &amp; routines" data-pl="Wzorce i rutyny">Patterns &amp; routines</h3>
+        <p data-en="It notices what you keep asking — “check the bitcoin price” seven times — and proposes forging it, with the evidence and the counts."
+           data-pl="Zauważa, o co wciąż prosisz — „sprawdź cenę bitcoina” siedem razy — i proponuje wykucie tego, wraz z dowodami i liczbami.">It notices what you keep asking — “check the bitcoin price” seven times — and proposes forging it, with the evidence and the counts.</p>
+        <span class="tagline" data-en="evidence, not guesses" data-pl="dowody, nie domysły">evidence, not guesses</span>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ── how ─────────────────────────────────────────────────────────── -->
+<section id="how">
+  <div class="wrap">
+    <p class="eyebrow" data-en="The loop" data-pl="Pętla">The loop</p>
+    <h2 data-html="1"
+        data-en="Autonomy with <em>a seatbelt</em>"
+        data-pl="Autonomia <em>z pasami</em>">Autonomy with <em>a seatbelt</em></h2>
+    <p class="sec-lede"
+       data-en="Full autonomy is an option, not an assumption. Every self-modification passes the same four gates, and none of them can be skipped by the model."
+       data-pl="Pełna autonomia jest opcją, nie założeniem. Każda samomodyfikacja przechodzi te same cztery bramki i model nie może żadnej z nich pominąć.">Full autonomy is an option, not an assumption. Every self-modification passes the same four gates, and none of them can be skipped by the model.</p>
+
+    <div class="pipe">
+      <div class="pipe-step reveal">
+        <b class="n">01</b>
+        <div>
+          <h3 data-en="Intent routing" data-pl="Routing intencji">Intent routing</h3>
+          <p data-en="Each turn is classified — chat, forge, heal, skill call — so expensive paths only run when they are needed. A plain question answers in about 10 ms of overhead."
+             data-pl="Każda tura jest klasyfikowana — czat, kuźnia, leczenie, wywołanie umiejętności — więc drogie ścieżki uruchamiają się tylko wtedy, gdy trzeba. Zwykłe pytanie ma około 10 ms narzutu.">Each turn is classified — chat, forge, heal, skill call — so expensive paths only run when they are needed. A plain question answers in about 10 ms of overhead.</p>
+        </div>
+      </div>
+      <div class="pipe-step reveal">
+        <b class="n">02</b>
+        <div>
+          <h3 data-en="Generation against a manifest" data-pl="Generowanie według manifestu">Generation against a manifest</h3>
+          <p data-en="The model must return a manifest and code together: name, triggers, JSON-Schema parameters, and the permissions it is asking for. Vague output is rejected, not patched up."
+             data-pl="Model musi zwrócić manifest i kod razem: nazwę, wyzwalacze, parametry w JSON Schema i uprawnienia, o które prosi. Niejasny wynik jest odrzucany, nie łatany.">The model must return a manifest and code together: name, triggers, JSON-Schema parameters, and the permissions it is asking for. Vague output is rejected, not patched up.</p>
+        </div>
+      </div>
+      <div class="pipe-step reveal">
+        <b class="n">03</b>
+        <div>
+          <h3 data-en="Crucible verification" data-pl="Weryfikacja w Tygielu">Crucible verification</h3>
+          <p data-en="Generation is not a promise. The code runs in isolation against its declared tests; only a green run reaches the registry."
+             data-pl="Wygenerowanie to nie obietnica. Kod działa w izolacji na zadeklarowanych testach; tylko zielony przebieg trafia do rejestru.">Generation is not a promise. The code runs in isolation against its declared tests; only a green run reaches the registry.</p>
+        </div>
+      </div>
+      <div class="pipe-step reveal">
+        <b class="n">04</b>
+        <div>
+          <h3 data-en="Audit and rollback" data-pl="Audyt i wycofanie">Audit and rollback</h3>
+          <p data-en="Every load, patch and rollback appends to audit.jsonl. Patches keep a byte-exact backup, so “undo” is a command, not a hope."
+             data-pl="Każde ładowanie, poprawka i wycofanie trafia do audit.jsonl. Poprawki zachowują kopię co do bajtu, więc „cofnij” to komenda, a nie nadzieja.">Every load, patch and rollback appends to audit.jsonl. Patches keep a byte-exact backup, so “undo” is a command, not a hope.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="term">
+      <div class="term-bar"><i></i><i></i><i></i><span>ultron — zsh</span></div>
+      <div class="term-body">
+<div><span class="ps1">$</span> <span class="cmd">ultron forge</span> <span class="arg">"convert a CSV to JSON and summarise the columns"</span></div>
+<div class="out">  analysing the request · reading the skill protocol</div>
+<div class="out">  crucible: 3 sandbox runs, 0 network, 0 files written</div>
+<div><span class="good">  skill forged</span> <span class="out">csv_summary v1 · hot-loaded, no restart</span></div>
+<div class="out">  tests passed 3/3 · audited as forge.loaded</div>
 <div>&nbsp;</div>
-<div><span class="p">$</span> <span class="c">ultron heal</span> <span class="o">traceback.txt</span></div>
-<div class="o">  diagnosed: KeyError in json_export.py:42</div>
-<div class="o">  patch applied → verification (pytest) → <span class="yes">green</span></div>
-<div class="o">  backup 80ed8bb · rollback available as b090995</div>
+<div><span class="ps1">$</span> <span class="cmd">ultron heal</span> <span class="arg">traceback.txt</span></div>
+<div class="out">  diagnosed: KeyError in json_export.py:42</div>
+<div class="out">  patch applied → verification → <span class="good">green</span></div>
+<div class="out">  backup 80ed8bb · rollback available as b090995</div>
 <div>&nbsp;</div>
-<div><span class="p">$</span> <span class="c">ultron serve</span></div>
-<div><span class="g">  phone:</span> <span class="o">http://192.168.1.24:8765  ·  token in .ultron/api_token</span></div>
-<div class="o">  ws streaming · PWA installable · same agent, same memory</div>
+<div><span class="ps1">$</span> <span class="cmd">ultron update</span></div>
+<div class="out">  current: 0.2.0 · latest: 0.3.0</div>
+<div class="good">  downloaded, SHA-256 verified, restarting into 0.3.0</div>
+      </div>
     </div>
   </div>
-</div></header>
+</section>
 
-<section id="features"><div class="wrap">
-  <p class="eyebrow">What it actually does</p>
-  <h2>Six capabilities, one process</h2>
-  <p class="section-lede">Everything shares the same object graph: a skill forged on the phone is on the desktop immediately, and every mutation is written to an append-only audit log.</p>
-  <div class="cards">
-    <div class="card">
-      <div class="ico">⚒</div>
-      <h3>Forge</h3>
-      <p>Ask for behaviour you don't have. Ultron writes a skill against a strict manifest, tests it, and hot-loads it into the live registry — no restart, no plugin folder.</p>
-    </div>
-    <div class="card">
-      <div class="ico">🛡</div>
-      <h3>Crucible</h3>
-      <p>Generated code runs in a separate interpreter with import hooks, a wall-clock limit and no network by default. If it cannot be proven safe, it does not load.</p>
-    </div>
-    <div class="card">
-      <div class="ico">🩺</div>
-      <h3>Self-heal</h3>
-      <p>Paste a traceback. It locates the frame <em>inside its own source tree</em>, proposes a whole-file patch, runs the tests, and rolls back if they fail.</p>
-    </div>
-    <div class="card">
-      <div class="ico">🔌</div>
-      <h3>MCP servers</h3>
-      <p>Any Model Context Protocol server becomes <code>server__tool</code> in the agent's toolset. Eight ready recipes; the command allow-list is enforced.</p>
-    </div>
-    <div class="card">
-      <div class="ico">🧠</div>
-      <h3>Memory that retrieves</h3>
-      <p>Hybrid BM25 + embedding index with Polish stemming, character trigrams and query expansion. It finds "Helios" when you ask about "hela".</p>
-    </div>
-    <div class="card">
-      <div class="ico">📱</div>
-      <h3>Phone control</h3>
-      <p>A local API and an installable PWA: chat with token streaming over WebSocket, dictate, forge, heal, inspect status. Token-authenticated off localhost.</p>
-    </div>
-    <div class="card">
-      <div class="ico">📄</div>
-      <h3>Real documents</h3>
-      <p>Generates .docx, .xlsx, .pptx and .pdf with correct Polish diacritics — an embedded Unicode font, not transliteration.</p>
-    </div>
-    <div class="card">
-      <div class="ico">🎙</div>
-      <h3>Native voice</h3>
-      <p>TTS through edge-tts → pyttsx3 → gTTS, transcription through faster-whisper, with an energy gate so silence never reaches the model.</p>
-    </div>
-    <div class="card">
-      <div class="ico">🔁</div>
-      <h3>Patterns &amp; routines</h3>
-      <p>It notices what you keep asking (<code>"check bitcoin price" ×7</code>) and proposes a skill — with the evidence, not a guess.</p>
+<!-- ── compare ─────────────────────────────────────────────────────── -->
+<section id="compare">
+  <div class="wrap">
+    <p class="eyebrow" data-en="Where it sits" data-pl="Gdzie to stoi">Where it sits</p>
+    <h2 data-html="1"
+        data-en="Compared honestly, <em>including what we lack</em>"
+        data-pl="Uczciwie, <em>także z tym, czego nam brakuje</em>">Compared honestly, <em>including what we lack</em></h2>
+    <p class="sec-lede"
+       data-en="Both projects are young. This table lists capabilities, not marketing: the last two rows are things the reference implementation has and Ultron does not yet."
+       data-pl="Oba projekty są młode. Ta tabela pokazuje możliwości, nie marketing: dwa ostatnie wiersze to rzeczy, które ma projekt referencyjny, a których Ultron jeszcze nie ma.">Both projects are young. This table lists capabilities, not marketing: the last two rows are things the reference implementation has and Ultron does not yet.</p>
+
+    <div class="table-wrap reveal">
+      <table>
+        <thead>
+          <tr>
+            <th data-en="Capability" data-pl="Możliwość">Capability</th>
+            <th data-en="Typical desktop assistant" data-pl="Typowy asystent desktopowy">Typical desktop assistant</th>
+            <th class="us">Ultron</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td data-en="Adds new skills" data-pl="Dodaje nowe umiejętności">Adds new skills</td>
+            <td><span class="dot-no">—</span> <span data-en="you write them" data-pl="piszesz je sam">you write them</span></td>
+            <td class="us" data-en="asks, verifies, hot-loads" data-pl="pyta, weryfikuje, ładuje na gorąco">asks, verifies, hot-loads</td>
+          </tr>
+          <tr>
+            <td data-en="Fixes its own bugs" data-pl="Naprawia własne błędy">Fixes its own bugs</td>
+            <td><span class="dot-no">—</span></td>
+            <td class="us" data-en="patch + tests + rollback" data-pl="poprawka + testy + wycofanie">patch + tests + rollback</td>
+          </tr>
+          <tr>
+            <td data-en="Code execution" data-pl="Uruchamianie kodu">Code execution</td>
+            <td data-en="unsandboxed exec" data-pl="wykonanie bez piaskownicy">unsandboxed exec</td>
+            <td class="us" data-en="isolated runner, network denied" data-pl="izolowany runner, sieć zabroniona">isolated runner, network denied</td>
+          </tr>
+          <tr>
+            <td data-en="Tool ecosystem" data-pl="Ekosystem narzędzi">Tool ecosystem</td>
+            <td data-en="built-in only" data-pl="tylko wbudowane">built-in only</td>
+            <td class="us" data-en="any MCP server, allow-listed" data-pl="dowolny serwer MCP, allowlista">any MCP server, allow-listed</td>
+          </tr>
+          <tr>
+            <td data-en="Audit trail" data-pl="Dziennik audytu">Audit trail</td>
+            <td data-en="console scrollback" data-pl="historia konsoli">console scrollback</td>
+            <td class="us" data-en="append-only JSONL" data-pl="tylko dopisywany JSONL">append-only JSONL</td>
+          </tr>
+          <tr>
+            <td data-en="Phone access" data-pl="Dostęp z telefonu">Phone access</td>
+            <td><span class="dot-no">—</span></td>
+            <td class="us" data-en="PWA + streaming, token auth" data-pl="PWA + streaming, token">PWA + streaming, token auth</td>
+          </tr>
+          <tr>
+            <td data-en="Self-update" data-pl="Samoaktualizacja">Self-update</td>
+            <td data-en="manual download" data-pl="ręczne pobieranie">manual download</td>
+            <td class="us" data-en="in-app, SHA-256 verified" data-pl="w aplikacji, weryfikacja SHA-256">in-app, SHA-256 verified</td>
+          </tr>
+          <tr>
+            <td data-en="Native audio in/out" data-pl="Natywne audio we/wy">Native audio in/out</td>
+            <td><span class="dot-no">—</span></td>
+            <td class="us" data-en="file-based TTS + STT" data-pl="TTS i STT przez pliki">file-based TTS + STT</td>
+          </tr>
+          <tr>
+            <td data-en="Real-time vision" data-pl="Wizja w czasie rzeczywistym">Real-time vision</td>
+            <td><span class="dot-no">—</span></td>
+            <td><span class="warn" data-en="not yet — 0.4" data-pl="jeszcze nie — 0.4">not yet — 0.4</span></td>
+          </tr>
+          <tr>
+            <td data-en="Native Android app" data-pl="Natywna aplikacja Android">Native Android app</td>
+            <td><span class="dot-no">—</span></td>
+            <td><span class="warn" data-en="PWA instead (PyQt6 cannot be packaged)" data-pl="zamiast tego PWA (PyQt6 nie da się spakować)">PWA instead (PyQt6 cannot be packaged)</span></td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
-</div></section>
+</section>
 
-<section id="how"><div class="wrap">
-  <p class="eyebrow">The loop</p>
-  <h2>Autonomy with a seatbelt</h2>
-  <p class="section-lede">Full autonomy is an option, not an assumption. Every self-modification passes the same four gates.</p>
-  <div class="flow">
-    <div class="step"><b class="num">01</b><div><h3>Intent routing</h3><p>Each turn is classified — chat, forge, heal, skill call — so the expensive paths only run when they are actually needed. <code>elapsed 0.01 s</code> for a plain question.</p></div></div>
-    <div class="step"><b class="num">02</b><div><h3>Generation against a manifest</h3><p>The model must return a manifest and code together: name, triggers, JSON-Schema parameters, and the permissions it wants. Vague output is rejected, not patched up.</p></div></div>
-    <div class="step"><b class="num">03</b><div><h3>Crucible verification</h3><p>Generation is not a promise. The code runs in isolation with the declared tests; only a green run reaches the registry.</p></div></div>
-    <div class="step"><b class="num">04</b><div><h3>Audit + rollback</h3><p>Every load, patch and rollback appends to <code>audit.jsonl</code>. Patches keep a byte-exact backup, so "undo" is a command, not a hope.</p></div></div>
-  </div>
-</div></section>
+<!-- ── install ─────────────────────────────────────────────────────── -->
+<section id="install">
+  <div class="wrap">
+    <p class="eyebrow" data-en="Download" data-pl="Pobierz">Download</p>
+    <h2 data-html="1"
+        data-en="Install once. <em>It updates itself.</em>"
+        data-pl="Zainstaluj raz. <em>Samo się aktualizuje.</em>">Install once. <em>It updates itself.</em></h2>
+    <p class="sec-lede"
+       data-en="The packaged build checks GitHub on start. When a newer release exists, one click downloads it, checks the SHA-256, swaps the files and restarts — you never download a zip twice."
+       data-pl="Spakowana wersja sprawdza GitHub przy starcie. Gdy jest nowsze wydanie, jedno kliknięcie pobiera je, sprawdza SHA-256, podmienia pliki i restartuje — nigdy nie pobierasz zipa dwa razy.">The packaged build checks GitHub on start. When a newer release exists, one click downloads it, checks the SHA-256, swaps the files and restarts — you never download a zip twice.</p>
 
-<section id="compare"><div class="wrap">
-  <p class="eyebrow">Where it sits</p>
-  <h2>Not another chat wrapper</h2>
-  <div class="compare">
-    <table>
-      <thead><tr><th>Capability</th><th>Typical desktop assistant</th><th>Ultron</th></tr></thead>
-      <tbody>
-        <tr><td>Adds new skills</td><td>You write them</td><td class="yes">Asks, verifies, hot-loads</td></tr>
-        <tr><td>Fixes its own bugs</td><td>—</td><td class="yes">Patch + tests + rollback</td></tr>
-        <tr><td>Code execution</td><td>Unsandboxed exec</td><td class="yes">Isolated runner, denied network</td></tr>
-        <tr><td>Tool ecosystem</td><td>Built-in only</td><td class="yes">Any MCP server, allow-listed</td></tr>
-        <tr><td>Audit trail</td><td>Console scrollback</td><td class="yes">Append-only JSONL</td></tr>
-        <tr><td>Phone access</td><td>—</td><td class="yes">PWA + WS streaming, token auth</td></tr>
-        <tr><td>Memory</td><td>Recent messages</td><td class="yes">SQLite + hybrid retrieval, PL-aware</td></tr>
-      </tbody>
-    </table>
-  </div>
-</div></section>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="windows" aria-selected="true">Windows</button>
+      <button class="tab" role="tab" data-tab="linux" aria-selected="false">Linux</button>
+      <button class="tab" role="tab" data-tab="macos" aria-selected="false">macOS</button>
+      <button class="tab" role="tab" data-tab="phone" aria-selected="false">Android / PWA</button>
+      <button class="tab" role="tab" data-tab="source" aria-selected="false" data-en="From source" data-pl="Ze źródeł">From source</button>
+    </div>
 
-<section id="install"><div class="wrap">
-  <p class="eyebrow">Install</p>
-  <h2>Four ways in</h2>
-  <p class="section-lede">Python 3.11+ everywhere. The Windows build is a single self-contained folder; the phone uses the same app over your local network.</p>
-  <div class="installs">
-    <div class="install">
-      <h3>From source <span class="badge">any OS</span></h3>
-      <p>The most direct route, and the one the test suite runs against.</p>
-      <pre>git clone https://github.com/rejson59/ultron
+    <div class="panes">
+      <div class="pane" data-pane="windows" data-active="true">
+        <div class="dl">
+          <a href="https://github.com/rejson59/ultron/releases/latest">
+            <span class="os">🪟</span>
+            <span>
+              <span class="name" data-en="Ultron for Windows (64-bit)" data-pl="Ultron na Windows (64-bit)">Ultron for Windows (64-bit)</span>
+              <span class="sub" data-en="Zip with ultron.exe — unzip anywhere, run it once, it adds itself to the Start menu." data-pl="Zip z ultron.exe — rozpakuj gdziekolwiek, uruchom raz, sam doda się do Menu Start.">Zip with ultron.exe — unzip anywhere, run it once, it adds itself to the Start menu.</span>
+            </span>
+            <span class="meta">.zip</span>
+          </a>
+        </div>
+        <pre><span class="c"># After the first launch:</span>
+<span class="k">Start menu → Ultron</span>      <span class="c">(or right-click to pin to taskbar)</span>
+<span class="k">Settings → Updates</span>       <span class="c">(automatic, verified, no re-download)</span></pre>
+        <div class="note">
+          <strong data-en="Why a folder and not an installer?" data-pl="Czemu folder, a nie instalator?">Why a folder and not an installer?</strong>
+          <span data-en=" An installer that writes to Program Files needs administrator rights to replace itself — which breaks self-update. A portable folder updates without any prompt, and the Start-menu entry is created for you."
+                data-pl=" Instalator zapisujący w Program Files wymaga uprawnień administratora, żeby podmienić własne pliki — a to psuje samoaktualizację. Przenośny folder aktualizuje się bez pytania, a wpis w Menu Start i tak powstaje automatycznie."> An installer that writes to Program Files needs administrator rights to replace itself — which breaks self-update. A portable folder updates without any prompt, and the Start-menu entry is created for you.</span>
+        </div>
+      </div>
+
+      <div class="pane" data-pane="linux">
+        <div class="dl">
+          <a href="https://github.com/rejson59/ultron/releases/latest">
+            <span class="os">🐧</span>
+            <span>
+              <span class="name" data-en="Ultron for Linux (x86-64)" data-pl="Ultron na Linux (x86-64)">Ultron for Linux (x86-64)</span>
+              <span class="sub" data-en="Tarball with the binary and the phone UI. Adds a .desktop entry so it appears in your app launcher." data-pl="Tarball z binarką i interfejsem telefonu. Dodaje wpis .desktop, więc pojawia się w launcherze aplikacji.">Tarball with the binary and the phone UI. Adds a .desktop entry so it appears in your app launcher.</span>
+            </span>
+            <span class="meta">.tar.gz</span>
+          </a>
+        </div>
+        <pre>tar -xzf ultron-linux-x64.tar.gz -C ~/ultron
+~/ultron/ultron install   <span class="c"># .desktop entry + icon</span>
+~/ultron/ultron gui</pre>
+      </div>
+
+      <div class="pane" data-pane="macos">
+        <div class="dl">
+          <a href="https://github.com/rejson59/ultron/releases/latest">
+            <span class="os"></span>
+            <span>
+              <span class="name" data-en="Ultron for macOS (Apple silicon)" data-pl="Ultron na macOS (Apple silicon)">Ultron for macOS (Apple silicon)</span>
+              <span class="sub" data-en="Unsigned build — right-click → Open the first time." data-pl="Build bez podpisu — przy pierwszym uruchomieniu kliknij prawym → Otwórz.">Unsigned build — right-click → Open the first time.</span>
+            </span>
+            <span class="meta">.tar.gz</span>
+          </a>
+        </div>
+        <pre>tar -xzf ultron-macos-arm64.tar.gz -C ~/ultron
+~/ultron/ultron install
+open -a Ultron</pre>
+      </div>
+
+      <div class="pane" data-pane="phone">
+        <div class="note" style="margin-top:0">
+          <strong data-en="There is no .apk, deliberately." data-pl="Nie ma .apk i jest to celowe.">There is no .apk, deliberately.</strong>
+          <span data-en=" Ultron's desktop shell is PyQt6, which cannot be packaged for Android. Shipping a wrapper that cannot run would be worse than shipping nothing. The phone experience is an installable PWA served by your own desktop — the same agent, the same memory, real token streaming."
+                data-pl=" Powłoka desktopowa Ultrona to PyQt6, którego nie da się spakować na Androida. Wysyłanie opakowania, które nie działa, byłoby gorsze niż brak. Doświadczenie na telefonie to instalowalna PWA serwowana z Twojego komputera — ten sam agent, ta sama pamięć, prawdziwy streaming tokenów."> Ultron's desktop shell is PyQt6, which cannot be packaged for Android. Shipping a wrapper that cannot run would be worse than shipping nothing. The phone experience is an installable PWA served by your own desktop — the same agent, the same memory, real token streaming.</span>
+        </div>
+        <pre><span class="c"># On the computer:</span>
+<span class="k">ultron serve</span>
+<span class="c">→ phone: http://192.168.x.x:8765</span>
+<span class="c">→ token: .ultron/api_token   (required off localhost)</span>
+
+<span class="c"># On the phone: open the URL → “Add to Home Screen”.
+# Termux works too, if you want the CLI natively:</span>
+pkg install python git clang &amp;&amp; pip install ultron</pre>
+      </div>
+
+      <div class="pane" data-pane="source">
+        <pre><span class="c"># Python 3.11+ — the route the test suite runs against</span>
+git clone https://github.com/rejson59/ultron
 cd ultron
 python -m venv .venv
-<span class="cmt"># Windows: .venv\Scripts\activate</span>
-source .venv/bin/activate
+source .venv/bin/activate       <span class="c"># Windows: .venv\Scripts\activate</span>
 pip install -e ".[all]"
-ultron doctor</pre>
-    </div>
-    <div class="install">
-      <h3>Windows bundle <span class="badge win">.exe</span></h3>
-      <p>Built by CI on every tag. Unzip and run <code>ultron.exe</code> — no Python needed.</p>
-      <pre><span class="cmt"># latest release</span>
-github.com/rejson59/ultron/releases/latest
-→ ultron-windows-x64.zip
+cp .env.example .env            <span class="c"># add at least one provider key</span>
+ultron doctor
+ultron gui
 
-ultron.exe doctor
-ultron.exe chat</pre>
-    </div>
-    <div class="install">
-      <h3>Phone <span class="badge warn">PWA</span></h3>
-      <p>Start the server, open the URL from the console on your phone, choose "Add to Home Screen".</p>
-      <pre>ultron serve
-<span class="cmt">→ phone: http://192.168.x.x:8765</span>
-<span class="cmt">→ token: .ultron/api_token</span></pre>
-    </div>
-    <div class="install">
-      <h3>Termux <span class="badge">Android</span></h3>
-      <p>Python runs natively in Termux; the web UI is the interface. No .apk is published — see the note below.</p>
-      <pre>pkg install python git clang
-pip install -e ".[core]"
-ultron serve --host 127.0.0.1</pre>
+<span class="c"># Optional extras, if you want a smaller install:</span>
+<span class="c">#   core   office   voice   system   gui   dev</span></pre>
+      </div>
     </div>
   </div>
-  <div class="notice">
-    <strong>On .apk:</strong> Ultron's UI is a PyQt6 desktop shell, which cannot be packaged into an Android APK.
-    The phone experience is the installable PWA served by <code>ultron serve</code> — same agent, same memory, real
-    streaming. A native Android client would be a separate project, not a repackaging of this one.
-  </div>
-</div></section>
+</section>
 
-<footer><div class="wrap">
-  <div>Ultron · MIT · built by <a href="https://github.com/rejson59">@rejson59</a></div>
-  <div style="display:flex;gap:20px">
-    <a href="https://github.com/rejson59/ultron">Source</a>
-    <a href="https://github.com/rejson59/ultron/releases">Releases</a>
-    <a href="https://github.com/rejson59/ultron/blob/main/docs/ARCHITECTURE.md">Architecture</a>
+<!-- ── roadmap ─────────────────────────────────────────────────────── -->
+<section id="roadmap">
+  <div class="wrap">
+    <div class="sec-head split">
+      <div>
+        <p class="eyebrow" data-en="Status" data-pl="Status">Status</p>
+        <h2 data-html="1"
+            data-en="What exists, <em>what is next</em>"
+            data-pl="Co jest, <em>co dalej</em>">What exists, <em>what is next</em></h2>
+      </div>
+      <p class="sec-lede"
+         data-en="156 automated tests, green on Linux and Windows and on Python 3.11 and 3.12. Every release is built by CI from the tag, not on someone's laptop."
+         data-pl="156 automatycznych testów, zielonych na Linuksie i Windowsie oraz na Pythonie 3.11 i 3.12. Każde wydanie buduje CI z taga, nie czyjś laptop.">156 automated tests, green on Linux and Windows and on Python 3.11 and 3.12. Every release is built by CI from the tag, not on someone's laptop.</p>
+    </div>
+
+    <div class="roadmap reveal">
+      <div class="rm done"><span class="mark">●</span><span class="what" data-en="Forge, Crucible, Self-Heal, skill registry" data-pl="Kuźnia, Tygiel, Samoleczenie, rejestr umiejętności">Forge, Crucible, Self-Heal, skill registry</span><span class="when">0.1</span></div>
+      <div class="rm done"><span class="mark">●</span><span class="what" data-en="MCP hub, phone PWA, documents, voice, patterns, routines" data-pl="Hub MCP, PWA na telefon, dokumenty, głos, wzorce, rutyny">MCP hub, phone PWA, documents, voice, patterns, routines</span><span class="when">0.2</span></div>
+      <div class="rm done"><span class="mark">●</span><span class="what" data-en="Self-update, Start-menu entry, bilingual site, new mark" data-pl="Samoaktualizacja, wpis w Menu Start, dwujęzyczna strona, nowy znak">Self-update, Start-menu entry, bilingual site, new mark</span><span class="when">0.3</span></div>
+      <div class="rm next"><span class="mark">○</span><span class="what" data-en="Realtime vision: screen capture → the model can see the window you are in" data-pl="Wizja w czasie rzeczywistym: przechwytywanie ekranu → model widzi okno, w którym jesteś">Realtime vision: screen capture → the model can see the window you are in</span><span class="when" data-en="next" data-pl="dalej">next</span></div>
+      <div class="rm next"><span class="mark">○</span><span class="what" data-en="Multi-step plans: a DAG executor with step budgets and checkpoints" data-pl="Plany wieloetapowe: wykonawca DAG z budżetami kroków i punktami kontrolnymi">Multi-step plans: a DAG executor with step budgets and checkpoints</span><span class="when" data-en="next" data-pl="dalej">next</span></div>
+      <div class="rm next"><span class="mark">○</span><span class="what" data-en="Signed skill bundles you can export and share" data-pl="Podpisane paczki umiejętności do eksportu i udostępniania">Signed skill bundles you can export and share</span><span class="when" data-en="next" data-pl="dalej">next</span></div>
+    </div>
   </div>
-</div></footer>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="brand">
+      <img src="assets/ultron-logo-96.png" alt="" style="width:24px;height:24px;border-radius:50%">
+      <span>ULTRON</span>
+    </div>
+    <div class="foot-links">
+      <a href="https://github.com/rejson59/ultron" data-en="Source" data-pl="Kod źródłowy">Source</a>
+      <a href="https://github.com/rejson59/ultron/releases" data-en="Releases" data-pl="Wydania">Releases</a>
+      <a href="https://github.com/rejson59/ultron/blob/main/docs/ARCHITECTURE.md" data-en="Architecture" data-pl="Architektura">Architecture</a>
+      <a href="https://github.com/rejson59/ultron/issues" data-en="Report a problem" data-pl="Zgłoś problem">Report a problem</a>
+    </div>
+    <div>© <span id="year">2026</span> rejson59</div>
+  </div>
+</footer>
+
+<script src="assets/site.js"></script>
 </body>
 </html>
