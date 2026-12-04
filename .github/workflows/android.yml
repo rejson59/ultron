@@ -95,15 +95,14 @@ jobs:
       # Gradle is used directly, and the wrapper is generated only for the
       # record: if `gradle` can configure the project, `gradle wrapper` can too,
       # so a failure has exactly one meaning.
-      - name: Generate the Gradle wrapper
-        working-directory: android
+      # Gradle is used directly. There is no wrapper to generate, so there is
+      # no wrapper step that can fail for reasons unrelated to the build.
+      - name: Install Gradle
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
           unzip -q -o /tmp/gradle.zip -d /tmp
-          /tmp/gradle-8.7/bin/gradle --no-daemon wrapper --gradle-version 8.7 --distribution-type bin \
-            || { echo "::error::gradle wrapper failed"; exit 1; }
-          chmod +x gradlew
+          /tmp/gradle-8.7/bin/gradle --version | head -5
 
       - name: Configure the project (plugins resolve here)
         working-directory: android

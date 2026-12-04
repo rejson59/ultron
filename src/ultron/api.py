@@ -190,6 +190,19 @@ class _Handler(BaseHTTPRequestHandler):
             return self._serve_static("index.html")
         if path in ("/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png"):
             return self._serve_static(path.lstrip("/"))
+        if path == "/api/permissions":
+            from . import permissions as perms
+
+            return self._json(perms.store().summary())
+        if path == "/api/device":
+            from . import companion
+
+            trust = companion.TrustStore()
+            return self._json({
+                "id": trust.device_id(),
+                "name": trust.device_name(),
+                "peers": [p.to_dict() for p in trust.peers()],
+            })
         if path == "/api/status":
             return self._json(self.service.status())
         if path == "/api/skills":
@@ -223,6 +236,38 @@ class _Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self._json({"error": str(exc)}, status=400)
         try:
+            if path == "/api/permissions":
+                from . import permissions as perms
+
+                permission = body.get("permission", "")
+                action = (body.get("action") or "grant").lower()
+                store = perms.store()
+                try:
+                    if action == "grant":
+                        store.grant(permission)
+                    elif action == "revoke":
+                        store.revoke(permission)
+                    else:
+                        return self._json({"error": "action must be grant or revoke"}, status=400)
+                except KeyError:
+                    return self._json({"error": f"unknown permission {permission!r}"}, status=400)
+                return self._json(store.summary())
+            if path == "/api/pair/start":
+                from . import companion
+
+                session = companion.CompanionServer(lambda task, ctx: {"error": "not running"}, port=0)
+                return self._json(session.start_pairing())
+            if path == "/api/see":
+                from . import vision
+                from .permissions import PermissionDenied
+
+                try:
+                    result = vision.describe(body.get("question", ""), self.service.ultron.llm)
+                except PermissionDenied as exc:
+                    return self._json({"error": str(exc)}, status=403)
+                except vision.VisionUnavailable as exc:
+                    return self._json({"error": f"capture failed: {exc}"}, status=503)
+                return self._json(result)
             if path == "/api/chat":
                 message = str(body.get("message", "")).strip()
                 if not message:

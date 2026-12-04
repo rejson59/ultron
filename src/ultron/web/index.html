@@ -110,6 +110,7 @@
   <button data-tab="heal">Self-heal</button>
   <button data-tab="status">Status</button>
   <button data-tab="memory">Pamięć</button>
+  <button data-tab="setup">Dostęp</button>
 </nav>
 
 <main>
@@ -141,6 +142,20 @@
       <button class="primary" id="healBtn" style="margin-top:0">NAPRAW</button>
     </div>
     <div id="healOut"></div>
+  </section>
+
+  <section id="setup">
+    <h3 style="font-size:12px;letter-spacing:2px;color:var(--muted);margin:0 0 8px">UPRAWNIENIA</h3>
+    <div id="permOut"></div>
+    <p class="hint" id="permHint" style="color:var(--muted);font-size:12px;margin:8px 0 0"></p>
+
+    <h3 style="font-size:12px;letter-spacing:2px;color:var(--muted);margin:20px 0 8px">POŁĄCZONE URZĄDZENIA</h3>
+    <div id="peerOut"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="pairOpen" style="margin-top:0">POKAŻ KOD</button>
+      <button class="ghost" id="pairList" style="margin-top:0">ODŚWIEŻ</button>
+    </div>
+    <div id="pairOut" style="margin-top:10px"></div>
   </section>
 
   <section id="status">
@@ -212,6 +227,7 @@
     document.querySelectorAll('main section').forEach((s) => s.classList.toggle('active', s.id === btn.dataset.tab));
     if (btn.dataset.tab === 'status') loadStatus();
     if (btn.dataset.tab === 'memory') loadPatterns();
+    if (btn.dataset.tab === 'setup') { loadPermissions(); loadPeers(); }
   });
 
   // ── websocket streaming chat ──────────────────────────────────────
@@ -354,6 +370,60 @@
       $('patternsOut').innerHTML = (cards.concat(routines).join('')) || '<div class="msg sys">Za mało danych — wzorce pojawią się po kilku dniach użycia.</div>';
     } catch (err) { $('patternsOut').innerHTML = `<div class="msg err">${err.message}</div>`; }
   }
+
+  // ── permissions ───────────────────────────────────────────────────
+  async function loadPermissions() {
+    try {
+      const data = await api('/api/permissions');
+      const rows = (data.catalog || []).map((p) => {
+        const on = p.state === 'granted';
+        const ev = p.state === 'pending' ? '·' : (on ? '●' : '○');
+        return `<div class="card"><h3>${ev} ${p.title_pl}</h3><p>${p.why_pl}</p>
+          <span class="tag">${p.risk}</span>
+          <button class="ghost" style="margin-top:8px" data-perm="${p.id}" data-want="${on ? 'revoke' : 'grant'}">
+            ${on ? 'WYŁĄCZ' : 'WŁĄCZ'}
+          </button></div>`;
+      });
+      $('permOut').innerHTML = rows.join('') || '<div class="msg sys">Brak katalogu.</div>';
+      $('permHint').textContent = data.asked
+        ? 'Zgody zapisane — Ultron nie zapyta ponownie.'
+        : 'Konfiguracja jeszcze nie odbyła się. Możesz ją przejść tutaj.';
+      $('permOut').querySelectorAll('[data-perm]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            await api('/api/permissions', {
+              method: 'POST',
+              body: JSON.stringify({ permission: btn.dataset.perm, action: btn.dataset.want }),
+            });
+            toast(btn.dataset.want === 'grant' ? 'Włączone.' : 'Wyłączone.', 'sys');
+            loadPermissions();
+          } catch (err) { toast(err.message, 'err'); }
+        });
+      });
+    } catch (err) { $('permOut').innerHTML = `<div class="msg err">${err.message}</div>`; }
+  }
+
+  // ── paired devices ────────────────────────────────────────────────
+  async function loadPeers() {
+    try {
+      const data = await api('/api/device');
+      const peers = (data.peers || []).map((p) =>
+        `<div class="card"><h3>${p.name}</h3><p>${p.kind}${p.address ? ' · ' + p.address : ''}</p>
+         <span class="tag">zaufane</span></div>`);
+      $('peerOut').innerHTML = peers.join('') || '<div class="msg sys">Żadne urządzenie nie jest jeszcze połączone.</div>';
+    } catch (err) { $('peerOut').innerHTML = `<div class="msg err">${err.message}</div>`; }
+  }
+
+  $('pairOpen')?.addEventListener('click', async () => {
+    try {
+      const data = await api('/api/pair/start', { method: 'POST' });
+      $('pairOut').innerHTML =
+        `<div class="card"><h3>Kod: ${data.code}</h3>
+         <p>Wpisz go na drugim urządzeniu: <code>ultron pair --connect ${data.code}</code></p>
+         <span class="tag">ważny ${data.expires_in} s</span></div>`;
+    } catch (err) { toast(err.message, 'err'); }
+  });
+  $('pairList')?.addEventListener('click', loadPeers);
 
   connect();
   api('/api/status').then(() => setConn(true, 'online')).catch(() => setConn(false, 'offline'));
