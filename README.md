@@ -182,7 +182,7 @@ Full details and the reasoning: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ```bash
 pip install -e ".[dev]"
-pytest                      # 146 tests, ~7 s
+pytest                      # 156 tests, ~7 s
 ruff check src tests tools --select F,E9
 ```
 
