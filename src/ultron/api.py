@@ -271,6 +271,18 @@ class _Handler(BaseHTTPRequestHandler):
             from . import local_brain
 
             return self._json(local_brain.status())
+        if path == "/api/attention":
+            # What the watcher would say right now, without saying it. Reading
+            # this must not consume a cooldown, or checking would silence it.
+            from . import system, watcher as watcher_module
+
+            state = watcher_module.state_from_snapshot(system.snapshot())
+            preview = watcher_module.Watcher()
+            preview.rules = preview.rules  # fresh counters, fresh clock
+            observations = []
+            for _ in range(3):  # enough confirmations for any default rule
+                observations.extend(preview.observe(state))
+            return self._json({"state": state, "would_say": [o.to_dict() for o in observations]})
         if path == "/api/permissions":
             from . import permissions as perms
 

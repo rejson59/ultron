@@ -614,6 +614,55 @@ def cmd_see(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_attention(args: argparse.Namespace) -> int:
+    """What Ultron would say unprompted — and proof it knows when to stay quiet."""
+    from . import system, watcher as watcher_module
+
+    state = watcher_module.state_from_snapshot(system.snapshot())
+    watcher = watcher_module.Watcher()
+
+    if args.watch:
+        import time as _time
+
+        print("Obserwuję. Powiem tylko wtedy, gdy coś utrzyma się przez kilka odczytów.")
+        print("Ctrl+C przerywa.\n")
+        try:
+            while True:
+                for observation in watcher.observe(state):
+                    print(f"  ⚠ {observation.message}")
+                    if observation.action:
+                        print(f"    → {observation.action}")
+                _time.sleep(args.interval)
+                state = watcher_module.state_from_snapshot(system.snapshot())
+        except KeyboardInterrupt:
+            print("\nKoniec.")
+        return 0
+
+    observations = []
+    for _ in range(3):
+        observations.extend(watcher.observe(state))
+
+    print("Stan:")
+    for key, value in state.items():
+        if isinstance(value, float):
+            print(f"  {key:22} {value:6.1f}")
+        elif value is not None:
+            print(f"  {key:22} {value}")
+
+    print("\nReguły:")
+    for rule in watcher.status()["rules"]:
+        armed = "gotowa" if rule["confirmations"] <= 1 else f"po {rule['confirmations']} odczytach"
+        print(f"  · {rule['name']:16} {armed:18} cooldown {int(rule['cooldown_s'])}s  {rule['description']}")
+
+    if observations:
+        print("\nPowiedziałbym:")
+        for observation in observations:
+            print(f"  ⚠ {observation.message}")
+    else:
+        print("\nNic do powiedzenia — i to jest poprawne zachowanie.")
+    return 0
+
+
 def cmd_brain(args: argparse.Namespace) -> int:
     """What local model would answer, and what to do if none can."""
     from . import local_brain
@@ -918,6 +967,11 @@ def build_parser() -> argparse.ArgumentParser:
     perms.add_argument("action", nargs="?", default="list", choices=["list", "onboard", "grant", "revoke"])
     perms.add_argument("ids", nargs="*", help="permission ids, e.g. files.write")
     perms.set_defaults(func=cmd_permissions)
+
+    attention = sub.add_parser("attention", help="what Ultron would say unprompted, and why it stays quiet")
+    attention.add_argument("--watch", action="store_true", help="keep watching instead of a single report")
+    attention.add_argument("--interval", type=float, default=30.0, help="seconds between readings when watching")
+    attention.set_defaults(func=cmd_attention)
 
     brain = sub.add_parser("brain", help="which local model will answer, and how to get one")
     brain.add_argument("--json", action="store_true", help="machine-readable report")
