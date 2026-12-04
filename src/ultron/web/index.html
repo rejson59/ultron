@@ -156,6 +156,22 @@
       <button class="ghost" id="pairList" style="margin-top:0">ODŚWIEŻ</button>
     </div>
     <div id="pairOut" style="margin-top:10px"></div>
+
+    <h3 style="font-size:12px;letter-spacing:2px;color:var(--muted);margin:20px 0 8px">WZROK</h3>
+    <p class="hint" style="color:var(--muted);font-size:12px;margin:0 0 8px">
+      Ultron widzi ekran tylko wtedy, gdy go o to poprosisz — albo gdy włączysz podgląd.
+    </p>
+    <div class="card" id="seeFrame" style="display:none;padding:6px">
+      <img id="seeImg" alt="podgląd ekranu" style="width:100%;border-radius:6px;display:block">
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input id="seeQ" placeholder="np. co za błąd jest na ekranie?" style="flex:1;margin-top:0">
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="primary" id="seeAsk" style="margin-top:0">POPATRZ</button>
+      <button class="ghost" id="seeLive" style="margin-top:0">PODGLĄD NA ŻYWO</button>
+    </div>
+    <p class="hint" id="seeHint" style="color:var(--muted);font-size:12px;margin:8px 0 0"></p>
   </section>
 
   <section id="status">
@@ -219,6 +235,33 @@
     return data;
   }
 
+  // ── vision ────────────────────────────────────────────────────────
+  // One socket message is enough: the server captures, asks the model and
+  // streams the answer back as `see_frame` + `delta` + `done`.
+  let seeing = false;
+
+  function showFrame(f) {
+    if (!f || !f.image) return;
+    $('seeImg').src = f.image;
+    $('seeFrame').style.display = 'block';
+  }
+
+  $('seeAsk')?.addEventListener('click', () => {
+    if (state.ws?.readyState !== 1) { toast('Brak połączenia z Ultronem.', 'err'); return; }
+    $('seeHint').textContent = 'Patrzę…';
+    state.ws.send(JSON.stringify({ type: 'see', question: $('seeQ').value.trim() }));
+  });
+
+  $('seeLive')?.addEventListener('click', () => {
+    if (state.ws?.readyState !== 1) { toast('Brak połączenia z Ultronem.', 'err'); return; }
+    seeing = !seeing;
+    $('seeLive').textContent = seeing ? 'ZATRZYMAJ PODGLĄD' : 'PODGLĄD NA ŻYWO';
+    state.ws.send(JSON.stringify({ type: 'stream', mode: seeing ? 'live' : 'stop', interval_s: 1.5 }));
+    $('seeHint').textContent = seeing
+      ? 'Wysyłam tylko klatki, które naprawdę się zmieniły.'
+      : 'Podgląd zatrzymany.';
+  });
+
   // ── tabs ──────────────────────────────────────────────────────────
   $('tabs').addEventListener('click', (event) => {
     const btn = event.target.closest('button[data-tab]');
@@ -248,7 +291,17 @@
         state.bubble.scrollIntoView({ block: 'end' });
       }
       if (data.type === 'done') { state.bubble = null; }
-      if (data.type === 'error') { toast(data.error, 'err'); state.bubble = null; }
+      if (data.type === 'error') { toast(data.error, 'err'); state.bubble = null; $('seeHint').textContent = data.error; }
+
+      // vision: the frame arrives first so the user sees what is being looked at
+      if (data.type === 'see_frame') showFrame(data);
+      if (data.type === 'see_start') $('seeHint').textContent = 'Patrzę…';
+      if (data.type === 'frame') {
+        showFrame(data);
+        $('seeHint').textContent = `Klatka ${data.frames} · zmiana ${Math.round((data.changed || 0) * 100)}%`;
+      }
+      if (data.type === 'unavailable') { $('seeHint').textContent = data.error; seeing = false; $('seeLive').textContent = 'PODGLĄD NA ŻYWO'; }
+      if (data.type === 'stream_stopped') { $('seeHint').textContent = 'Podgląd zatrzymany.'; }
     };
   }
 

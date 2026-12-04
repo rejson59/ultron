@@ -23,10 +23,10 @@ import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from . import audit
-from .permissions import require
+from .permissions import PermissionDenied, require
 
 MAX_WIDTH = 1280
 JPEG_QUALITY = 72
@@ -260,6 +260,119 @@ def describe(question: str, llm: Any, *, language: str = "pl") -> Dict[str, Any]
         return {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:300]}", "frame": frame.to_dict()}
     audit.record("vision.described", question=question[:120], bytes=frame.bytes)
     return {"ok": True, "answer": answer, "frame": frame.to_dict()}
+
+
+# ── live stream ──────────────────────────────────────────────────────────
+#
+# Polling the screen and shipping every frame to a model would be slow,
+# expensive and mostly useless: a static desktop produces identical frames.
+# So the stream runs in two tiers.
+#
+#   Tier 1 (every tick, no model, no network): hash a downscaled thumbnail.
+#   A frame is "new" only when that hash changes and the change is large
+#   enough to matter. This is milliseconds and costs nothing.
+#
+#   Tier 2 (only for new frames): the full frame may be described by the
+#   model, or just handed to the client as a GIF like every screenshot tool.
+#
+# The result is a stream that reports what actually changed instead of
+# narrating a still image forever.
+
+THUMB_SIZE = 32  # 32x32 grey thumbnail: cheap to hash, still sensitive to real change
+CHANGE_THRESHOLD = 0.02  # fraction of pixels that must differ before it counts
+
+
+def _signature(image: Any, previous: Any = None) -> Tuple[str, float]:
+    """Return (hash, changed fraction) for a downscaled grey thumbnail."""
+    from PIL import Image
+
+    import hashlib
+
+    thumb = image.convert("L").resize((THUMB_SIZE, THUMB_SIZE), Image.Resampling.LANCZOS)
+    raw = thumb.tobytes()
+    digest = hashlib.blake2b(raw, digest_size=8).hexdigest()
+    if previous is None:
+        return digest, 1.0
+    prev_raw = previous.convert("L").resize((THUMB_SIZE, THUMB_SIZE), Image.Resampling.LANCZOS).tobytes()
+    # Count pixels whose brightness moved by more than 12/255 — that ignores
+    # antialiasing and cursor blink while catching windows, menus and errors.
+    changed = sum(1 for a, b in zip(raw, prev_raw) if abs(a - b) > 12)
+    return digest, changed / float(len(raw))
+
+
+class ScreenStream:
+    """Poll the screen, emit only genuinely new frames.
+
+    ``tick()`` is called by the WebSocket loop or a background thread. It never
+    raises for a missing backend: a headless machine reports ``available:
+    False`` once, and the caller decides what to tell the user.
+    """
+
+    def __init__(self, interval_s: float = 1.0, describe: bool = False, question: str = "", llm: Any = None):
+        self.interval_s = max(0.25, float(interval_s))
+        self.describe = bool(describe) and llm is not None
+        self.question = question
+        self.llm = llm
+        self.frames = 0
+        self.changes = 0
+        self.started = time.time()
+        self.last_signature: Optional[str] = None
+        self.skipped = 0
+        self._emitted_image: Any = None
+        self._last_emit = 0.0
+
+    def tick(self, force: bool = False) -> Optional[Dict[str, Any]]:
+        """One poll. Returns an event dict when there is something to send."""
+        now = time.time()
+        if not force and now - self._last_emit < self.interval_s:
+            return None
+        self._last_emit = now
+        try:
+            require("screen.capture")
+            image = grab_screen()
+        except (VisionUnavailable, PermissionDenied) as exc:
+            return {"type": "unavailable", "error": str(exc)[:200]}
+        self.frames += 1
+        signature, changed = _signature(image, self._emitted_image)
+        is_new = force or self.last_signature is None or signature != self.last_signature or changed >= CHANGE_THRESHOLD
+        if not is_new:
+            self.skipped += 1
+            return None
+        # Compare the *next* frame against the last one we actually sent, not
+        # against the last one we looked at. Otherwise a screen that flickers
+        # below the threshold never accumulates into a reported change.
+        self._emitted_image = image
+        self.last_signature = signature
+        self.changes += 1
+        frame = encode(image)
+        audit.record("vision.stream_frame", width=frame.width, height=frame.height, bytes=frame.bytes)
+        event: Dict[str, Any] = {
+            "type": "frame",
+            "frame": frame.to_dict(),
+            "image": frame.data_url,
+            "changed": round(changed, 3),
+            "frames": self.frames,
+            "changes": self.changes,
+            "uptime_s": round(now - self.started, 1),
+        }
+        if self.describe:
+            try:
+                instruction = VISION_PROMPT.get("pl")
+                answer = self.llm.vision(f"{instruction}\n\nPYTANIE: {self.question or 'Co istotnego się zmieniło?'}", frame.data_url)
+                event["note"] = answer
+            except Exception as exc:
+                event["note_error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+        return event
+
+    def stats(self) -> Dict[str, Any]:
+        return {
+            "frames": self.frames,
+            "changes": self.changes,
+            "skipped": self.skipped,
+            "interval_s": self.interval_s,
+            "uptime_s": round(time.time() - self.started, 1),
+            "describing": self.describe,
+        }
 
 
 def available() -> Dict[str, Any]:

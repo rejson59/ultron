@@ -128,16 +128,31 @@ jobs:
               exit 1
             }
 
-      - name: Report the artefact
+      # The APK's exact location depends on Gradle's output layout, which is a
+      # detail of the build plugin rather than something to hard-code. Look for
+      # it, and if it is missing say where we looked instead of exiting 2.
+      - name: Locate the APK
+        id: apk
         run: |
-          ls -lh android/app/build/outputs/apk/debug/
+          set -euo pipefail
+          found=$(find android -type f -name "*.apk" | sort | head -5)
+          if [ -z "$found" ]; then
+            echo "::error::assembleDebug reported success but no .apk exists under android/"
+            find android -maxdepth 5 -type d -name "outputs" -o -maxdepth 5 -type d -name "apk" | head -20
+            exit 1
+          fi
+          primary=$(echo "$found" | grep -m1 -i debug || echo "$found" | head -1)
+          echo "app=$primary" >> "$GITHUB_OUTPUT"
           {
             echo "### APK"
-            ls -lh android/app/build/outputs/apk/debug/
+            echo '```'
+            ls -lh $found
+            echo '```'
+            echo "Version: $(grep -m1 versionName android/app/build.gradle.kts || true)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
           name: ultron-android-debug
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.apk.outputs.app }}
           if-no-files-found: error

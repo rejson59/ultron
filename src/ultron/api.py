@@ -33,6 +33,7 @@ from . import __version__, audit
 from .bootstrap import Ultron, build_ultron
 from .mcp.manager import MCPManager
 from .paths import ensure_state_dirs, ultron_home
+from .permissions import PermissionDenied
 
 logger = logging.getLogger("ultron.api")
 
@@ -118,6 +119,77 @@ class UltronService:
             send(json.dumps({"type": "done", "text": text}, ensure_ascii=False))
         except Exception as exc:
             send(json.dumps({"type": "error", "error": str(exc)[:300]}, ensure_ascii=False))
+
+    # ── vision over the socket ──────────────────────────────────────────
+    def see(self, question: str, send) -> None:
+        """Answer a question about the screen, streaming the sentence as it arrives.
+
+        The answer streams in chunks so the user sees text immediately instead of
+        waiting for a whole paragraph; the frame itself is sent first so the UI can
+        show what the model is looking at.
+        """
+        from . import vision
+
+        send(json.dumps({"type": "see_start"}, ensure_ascii=False))
+        try:
+            frame = vision.capture()
+        except vision.VisionUnavailable as exc:
+            return send(json.dumps({"type": "error", "error": str(exc)[:300]}, ensure_ascii=False))
+        except PermissionDenied as exc:
+            return send(json.dumps({"type": "error", "error": str(exc)[:300]}, ensure_ascii=False))
+        send(json.dumps({"type": "see_frame", "frame": frame.to_dict(), "image": frame.data_url}, ensure_ascii=False))
+        instruction = vision.VISION_PROMPT.get("pl", vision.VISION_PROMPT["en"])
+        prompt = f"{instruction}\n\nPYTANIE: {question or 'Co widać na ekranie?'}"
+        try:
+            answer = self.ultron.llm.vision(prompt, frame.data_url)
+        except Exception as exc:
+            return send(json.dumps({"type": "error", "error": f"{type(exc).__name__}: {str(exc)[:300]}"}, ensure_ascii=False))
+        # Providers return vision in one shot; chunking keeps the UI responsive
+        # and matches the text protocol the client already speaks.
+        for start in range(0, len(answer), 200):
+            send(json.dumps({"type": "delta", "text": answer[start:start + 200]}, ensure_ascii=False))
+        audit.record("api.see", question=question[:120], bytes=frame.bytes)
+        send(json.dumps({"type": "done", "text": answer}, ensure_ascii=False))
+
+    def start_stream(self, send, *, interval_s: float = 1.0, describe: bool = False, question: str = "", once: bool = False) -> None:
+        """Send a frame now, then keep watching in the background.
+
+        One stream at a time: a second request replaces the first, because two
+        pollers would double the cost and race on the same screen.
+        """
+        from . import vision
+
+        self.stop_stream()
+        stream = vision.ScreenStream(interval_s=interval_s, describe=describe, question=question, llm=self.ultron.llm)
+        event = stream.tick(force=True)
+        if event is not None:
+            send(json.dumps(event, ensure_ascii=False))
+        if once or (event is not None and event.get("type") == "unavailable"):
+            return
+        stop = threading.Event()
+        self._stream = (stream, stop, send)
+
+        def loop() -> None:
+            while not stop.wait(stream.interval_s):
+                try:
+                    item = stream.tick()
+                except Exception as exc:  # a dead thread must not take the server with it
+                    send(json.dumps({"type": "error", "error": f"{type(exc).__name__}: {str(exc)[:200]}"}, ensure_ascii=False))
+                    break
+                if item is not None:
+                    send(json.dumps(item, ensure_ascii=False))
+            self._stream = None
+
+        threading.Thread(target=loop, daemon=True, name="ultron-vision-stream").start()
+
+    def stop_stream(self) -> None:
+        current = getattr(self, "_stream", None)
+        if current:
+            stream, stop, _ = current
+            stop.set()
+            self._stream = None
+            return stream.stats()
+        return None
 
     def close(self) -> None:
         try:
@@ -384,6 +456,24 @@ class _Handler(BaseHTTPRequestHandler):
                     continue
                 if message.get("type") == "chat" and message.get("message"):
                     self.service.stream(str(message["message"]), send_text)
+                    continue
+                if message.get("type") == "see":
+                    self.service.see(str(message.get("question", "")), send_text)
+                    continue
+                if message.get("type") == "stream":
+                    mode = str(message.get("mode", "once"))
+                    if mode == "stop":
+                        self.service.stop_stream()
+                        send_text(json.dumps({"type": "stream_stopped"}, ensure_ascii=False))
+                        continue
+                    self.service.start_stream(
+                        send_text,
+                        interval_s=float(message.get("interval_s", 1.0)),
+                        describe=bool(message.get("describe", False)),
+                        question=str(message.get("question", "")),
+                        once=(mode == "once"),
+                    )
+                    continue
         except (ConnectionError, OSError):
             return
 
