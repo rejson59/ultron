@@ -1,0 +1,45 @@
+name: Deploy site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+# Required for the GitHub-hosted Pages deployment (build_type: workflow).
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate the site is self-contained
+        run: |
+          test -f site/index.html
+          test -f site/assets/ultron-logo.png
+          # No external requests: the page must work offline and behind proxies.
+          if grep -nE "https?://(fonts|cdn|unpkg|jsdelivr)" site/index.html; then
+            echo "::error::site/index.html loads an external asset"
+            exit 1
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

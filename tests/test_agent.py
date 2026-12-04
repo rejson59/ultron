@@ -1,0 +1,117 @@
+"""Agent routing, tool protocol, and end-to-end offline behaviour."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from ultron.agent import Agent
+from ultron.config import Settings
+from ultron.memory import Memory
+from ultron.selfheal.healer import Healer
+from ultron.selfheal.patcher import PatchEngine
+from ultron.skills.forge import Forge
+from ultron.skills.manifest import SkillManifest
+from ultron.skills.registry import SkillRegistry
+
+
+class BaseLLM:
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.seen = []
+
+    def chat(self, messages, **kwargs):
+        self.seen.append(messages)
+        from ultron.llm import LLMResult
+
+        return LLMResult(text=self.replies.pop(0), provider="fake", model="fake", latency_ms=1)
+
+    def chat_json(self, messages, **kwargs):
+        self.seen.append(messages)
+        return json.loads(self.replies.pop(0))
+
+
+@pytest.fixture
+def agent(tmp_path, monkeypatch):
+    skills_dir = tmp_path / "skills"
+    skills_dir.mkdir()
+    registry = SkillRegistry([skills_dir])
+    memory = Memory()
+    llm = BaseLLM([])
+    settings = Settings(openai_api_key="fake")
+    forge = Forge(llm, memory=memory, registry=registry, skills_dir=skills_dir)
+    healer = Healer(llm, engine=PatchEngine(root=tmp_path / "repo", history_path=tmp_path / "h.json", backups_dir=tmp_path / "b"), memory=memory)
+    agent = Agent(settings, llm, registry, memory, forge, healer)
+    agent._skills_dir = skills_dir
+    return agent
+
+
+def test_plain_chat(agent):
+    agent.llm.replies = ["Hello, I am Ultron."]
+    turn = agent.chat("hi")
+    assert turn.text == "Hello, I am Ultron."
+    assert turn.tool_calls == 0
+
+
+def test_forge_intent_routes_without_llm_router(agent):
+    agent.llm.replies = [json.dumps({
+        "manifest": {"name": "ping_host", "description": "ping a host", "parameters": {"type": "OBJECT", "properties": {}}},
+        "code": "def execute(**kwargs):\n    return {'pong': True}\n",
+        "test_cases": [{"input": {}}],
+    })]
+    turn = agent.chat("write yourself a skill to ping a host")
+    assert turn.events and turn.events[0]["kind"] == "intent"
+    assert any(e["kind"] in ("forge", "tool_call", "tool") for e in turn.events)
+    assert "ping_host" in turn.text or "Forged" in turn.text
+
+
+def test_tool_protocol_round_trip(agent):
+    agent.llm.replies = [
+        json.dumps({"tool": "ultron_list_skills", "args": {}}),
+        "You have no skills yet.",
+    ]
+    turn = agent.chat("which skills do you have?")
+    assert turn.tool_calls == 1
+    assert turn.text == "You have no skills yet."
+    # the second call must include the tool result
+    second_prompt = agent.llm.seen[1][-1]["content"]
+    assert "TOOL RESULT" in second_prompt or any("TOOL RESULT" in str(m.get("content")) for m in second_prompt)
+
+
+def test_remember_tool_writes_memory(agent):
+    agent.llm.replies = [
+        json.dumps({"tool": "ultron_remember", "args": {"content": "user likes Polish", "kind": "preference"}}),
+        "Noted.",
+    ]
+    agent.chat("remember that I like Polish")
+    assert any("Polish" in m["content"] for m in agent.memory.recall("language preference"))
+
+
+def test_skill_routing_executes_directly(agent):
+    directory = agent._skills_dir / "weather_probe"
+    directory.mkdir()
+    SkillManifest(name="weather_probe", description="check weather conditions", triggers=["check weather"]).save(directory / "manifest.json")
+    (directory / "skill.py").write_text("def execute(**kwargs):\n    return {'temp': 21}\n", encoding="utf-8")
+    agent.registry.discover()
+    turn = agent.chat("please check weather now")
+    assert "21" in turn.text
+    assert turn.tool_calls == 1
+
+
+def test_llm_failure_is_reported_not_raised(agent):
+    class BrokenLLM:
+        def chat(self, *a, **k):
+            from ultron.llm import LLMError
+
+            raise LLMError("provider down")
+
+    agent.llm = BrokenLLM()
+    turn = agent.chat("hello?")
+    assert "could not reach a model" in turn.text.lower()
+
+
+def test_action_parser_handles_prose_json():
+    assert Agent._parse_action('thinking... {"tool": "x", "args": {"a": 1}}') == {"tool": "x", "args": {"a": 1}}
+    assert Agent._parse_action("just text") is None
+    assert Agent._parse_action('{"not": "an action"}') is None

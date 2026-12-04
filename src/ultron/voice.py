@@ -1,0 +1,292 @@
+"""Voice: speech synthesis, transcription and wake-word detection.
+
+Backends are tried in order and each is optional — Ultron never refuses to
+start because a voice package is missing:
+
+Text to speech
+    1. ``edge_tts``      — neural voices, needs network, free
+    2. ``pyttsx3``       — offline, needs eSpeak (Linux) / SAPI (Windows) / NSSpeech (macOS)
+    3. ``gtts``          — Google Translate voice, needs network
+    If none work, ``speak()`` returns a clear error instead of silence.
+
+Speech to text
+    ``faster_whisper`` (CTranslate2) with a lazily downloaded model.
+    Model choice is explicit (``tiny`` … ``large-v3``, default ``base``).
+
+Wake word
+    Energy-based frame gating + Whisper on candidate windows — no cloud
+    keyword service, no always-on streaming to a third party.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import logging
+import os
+import tempfile
+import wave
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterable, List, Optional, Tuple
+
+logger = logging.getLogger("ultron.voice")
+
+
+@dataclass
+class VoiceInfo:
+    backend: str
+    detail: str
+
+
+class TextToSpeech:
+    """Say text out loud, preferring the best available neural voice."""
+
+    def __init__(self, language: str = "pl-PL", prefer: Optional[str] = None):
+        self.language = language
+        self.prefer = prefer
+        self.last_backend = ""
+
+    # ── backend probing ────────────────────────────────────────────────
+    @staticmethod
+    def available_backends() -> List[str]:
+        found = []
+        for module, name in (("edge_tts", "edge_tts"), ("pyttsx3", "pyttsx3"), ("gtts", "gtts")):
+            try:
+                __import__(module)
+                found.append(name)
+            except Exception:
+                continue
+        if os.name == "nt":
+            found.append("sapi")  # PowerShell speech, no dependency
+        if os.name == "posix" and _which("say"):
+            found.append("say")
+        return found
+
+    def synthesize(self, text: str, out_path: Optional[Path] = None) -> Tuple[bool, str]:
+        """Render speech to an audio file. Returns (ok, path_or_error)."""
+        text = (text or "").strip()
+        if not text:
+            return False, "nothing to say"
+        out = Path(out_path) if out_path else Path(tempfile.mktemp(suffix=".mp3"))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        backends = [self.prefer] if self.prefer else self.available_backends()
+        errors: List[str] = []
+        if not backends:
+            # No engine at all (slim install). Say so explicitly: an empty error
+            # message is a debugging trap.
+            errors.append("no TTS backend installed (pip install 'ultron[voice]')")
+        for backend in backends:
+            if not backend:
+                continue
+            try:
+                if backend == "edge_tts":
+                    _edge_tts_save(text, out, self.language)
+                elif backend == "pyttsx3":
+                    _pyttsx3_save(text, out)
+                elif backend == "gtts":
+                    _gtts_save(text, out, self.language)
+                elif backend == "sapi":
+                    _sapi_save(text, out)
+                elif backend == "say":
+                    _say_save(text, out)
+                else:
+                    continue
+                if out.exists() and out.stat().st_size > 0:
+                    self.last_backend = backend
+                    return True, str(out)
+                errors.append(f"{backend}: produced no audio")
+            except Exception as exc:
+                errors.append(f"{backend}: {type(exc).__name__}: {str(exc)[:120]}")
+                logger.debug("tts backend %s failed: %s", backend, exc)
+        return False, "no speech backend succeeded: " + "; ".join(errors)
+
+    def speak(self, text: str) -> Tuple[bool, str]:
+        """Synthesize and play. Playback is best-effort."""
+        ok, path_or_error = self.synthesize(text)
+        if not ok:
+            return False, path_or_error
+        try:
+            _play(Path(path_or_error))
+        except Exception as exc:
+            return True, f"audio at {path_or_error} (playback failed: {exc})"
+        return True, path_or_error
+
+
+class Transcriber:
+    """Speech-to-text via faster-whisper, model loaded lazily."""
+
+    def __init__(self, model_size: str = "base", device: str = "cpu", compute_type: str = "int8"):
+        self.model_size = model_size
+        self.device = device
+        self.compute_type = compute_type
+        self._model = None
+
+    def available(self) -> bool:
+        try:
+            import faster_whisper  # noqa: F401
+
+            return True
+        except Exception:
+            return False
+
+    def _load(self):
+        if self._model is None:
+            from faster_whisper import WhisperModel
+
+            self._model = WhisperModel(self.model_size, device=self.device, compute_type=self.compute_type)
+        return self._model
+
+    def transcribe_file(self, path: Path, language: Optional[str] = None) -> Tuple[bool, str]:
+        if not self.available():
+            return False, "faster-whisper is not installed (pip install 'ultron[voice]')"
+        try:
+            segments, info = self._load().transcribe(str(path), language=language, vad_filter=True)
+            text = " ".join(seg.text.strip() for seg in segments).strip()
+            return True, text
+        except Exception as exc:
+            return False, f"transcription failed: {type(exc).__name__}: {exc}"
+
+    def transcribe_bytes(self, data: bytes, suffix: str = ".wav", language: Optional[str] = None) -> Tuple[bool, str]:
+        tmp = Path(tempfile.mktemp(suffix=suffix))
+        tmp.write_bytes(data)
+        try:
+            return self.transcribe_file(tmp, language)
+        finally:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def detect_wake_word(
+    audio: bytes,
+    wake_word: str = "ultron",
+    model_size: str = "base",
+    energy_threshold: int = 500,
+) -> Tuple[bool, str, float]:
+    """Heuristic gate: is the wake word in this short clip?
+
+    Returns (heard, transcript, rms_energy). The energy gate runs first so
+    silence never touches the model — that keeps a listening loop cheap and
+    auditable: we can state exactly how much audio was transcribed.
+    """
+    energy = _rms(audio)
+    if energy < energy_threshold:
+        return False, "", energy
+    transcriber = Transcriber(model_size=model_size)
+    ok, text = transcriber.transcribe_bytes(audio)
+    if not ok:
+        return False, text, energy
+    heard = wake_word.lower() in (text or "").lower()
+    return heard, text, energy
+
+
+# ── backends ────────────────────────────────────────────────────────────
+def _edge_tts_save(text: str, out: Path, language: str) -> None:
+    import edge_tts
+
+    voice = os.environ.get("ULTRON_TTS_VOICE") or _voice_for(language)
+
+    async def _run():
+        communicate = edge_tts.Communicate(text, voice)
+        await communicate.save(str(out))
+
+    asyncio.run(_run())
+
+
+def _voice_for(language: str) -> str:
+    mapping = {
+        "pl": "pl-PL-MarekNeural",
+        "en": "en-US-AndrewNeural",
+        "de": "de-DE-KillianNeural",
+        "es": "es-ES-AlvaroNeural",
+        "fr": "fr-FR-HenriNeural",
+        "it": "it-IT-DiegoNeural",
+    }
+    return mapping.get(language.split("-")[0].lower(), "en-US-AndrewNeural")
+
+
+def _pyttsx3_save(text: str, out: Path) -> None:
+    import pyttsx3
+
+    engine = pyttsx3.init()
+    engine.save_to_file(text, str(out))
+    engine.runAndWait()
+
+
+def _gtts_save(text: str, out: Path, language: str) -> None:
+    from gtts import gTTS
+
+    tts = gTTS(text=text, lang=language.split("-")[0].lower())
+    tts.save(str(out))
+
+
+def _sapi_save(text: str, out: Path) -> None:
+    import subprocess
+
+    escaped = text.replace("'", "''")
+    script = (
+        "Add-Type -AssemblyName System.Speech; "
+        "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+        f"$s.SetOutputToWaveFile('{out}'); $s.Speak('{escaped}'); $s.Dispose()"
+    )
+    subprocess.run(["powershell", "-NoProfile", "-Command", script], check=True, timeout=60, capture_output=True)
+
+
+def _say_save(text: str, out: Path) -> None:
+    import subprocess
+
+    aiff = out.with_suffix(".aiff")
+    subprocess.run(["say", "-o", str(aiff), text], check=True, timeout=60)
+    out.write_bytes(aiff.read_bytes())
+
+
+def _play(path: Path) -> None:
+    import subprocess
+    import sys
+
+    if sys.platform.startswith("win"):
+        os.startfile(str(path))  # type: ignore[attr-defined]
+        return
+    for player, args in (("afplay", [str(path)]), ("mpv", ["--no-video", str(path)]), ("ffplay", ["-nodisp", "-autoexit", str(path)]), ("aplay", [str(path)])):
+        if _which(player):
+            subprocess.run([player, *args], check=False, timeout=300)
+            return
+    raise RuntimeError("no audio player found (afplay/mpv/ffplay/aplay)")
+
+
+def _which(name: str) -> Optional[str]:
+    from shutil import which
+
+    return which(name)
+
+
+def _rms(pcm_bytes: bytes) -> float:
+    """Root-mean-square of 16-bit little-endian PCM."""
+    if not pcm_bytes:
+        return 0.0
+    import array
+    import math
+
+    samples = array.array("h")
+    usable = len(pcm_bytes) - (len(pcm_bytes) % 2)
+    samples.frombytes(pcm_bytes[:usable])
+    if not samples:
+        return 0.0
+    return math.sqrt(sum(s * s for s in samples) / len(samples))
+
+
+def wav_from_pcm(pcm: bytes, sample_rate: int = 16000, channels: int = 1) -> bytes:
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wf:
+        wf.setnchannels(channels)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm)
+    return buffer.getvalue()
+
+
+def iter_voices() -> Iterable[str]:
+    for backend in TextToSpeech.available_backends():
+        yield backend

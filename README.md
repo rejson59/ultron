@@ -1,1 +1,243 @@
 # Ultron
+
+> A self-evolving personal AI with a desktop shell, that can write itself new
+> skills, heal its own code with proof, and reverse-engineer software you own
+> — evidence first.
+
+```
+  ██╗   ██╗██╗  ████████╗██████╗  ██████╗ ███╗   ██╗
+  ██║   ██║██║  ╚══██╔══╝██╔══██╗██╔═══██╗████╗  ██║
+  ██║   ██║██║     ██║   ██████╔╝██║   ██║██╔██╗ ██║
+  ██║   ██║██║     ██║   ██╔══██╗██║   ██║██║╚██╗██║
+  ╚██████╔╝███████ ██║   ██║  ██║╚██████╔╝██║ ╚████║
+   ╚═════╝ ╚══════╝╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═══╝
+```
+
+## What this is
+
+| Organ | What it does |
+|---|---|
+| **Forge** | Describe a capability. Ultron writes the skill, sandbox-verifies it in the **Crucible**, installs it and hot-loads it — usable without restart. |
+| **Crucible** | Static analysis + resource-limited sandbox. Rejects `subprocess`, sockets, `eval`, dunder escapes, absolute paths, credential access. |
+| **Healer** | Give it a traceback. It finds the failing frame in *its own* code, writes a whole-file fix, verifies it (tests), and rolls back automatically if verification fails. |
+| **Registry** | Hot-loading skill registry with a loader that bypasses bytecode caches — verified code is what runs. |
+| **Memory** | Facts, **learned rules** injected into every prompt, **lessons** from failures, habit signals. |
+| **REA arm** | MCP client for [`rea-agents`](https://github.com/morluto/rea) plus the investigation playbook: frame → map → trace → evidence → reconstruct → verify. |
+| **Desktop** | PyQt6 dark console: chat, forge, self-heal and reverse tabs, live activity trace, malfunction banner, audit everything. |
+| **MCP hub** | Attach *any* Model Context Protocol server (filesystem, git, fetch, sqlite, playwright, rea, spotify, time — or your own). Tools appear as `server__tool`; the command allow-list is enforced. |
+| **Phone** | `ultron serve` exposes a token-authenticated HTTP + WebSocket API and an installable PWA: streaming chat, dictation, forge, heal, status. |
+| **Documents** | Real `.docx`, `.xlsx`, `.pptx`, `.pdf` output with correct Polish diacritics (embedded Unicode font, never transliteration). |
+| **Voice** | TTS through edge-tts → pyttsx3 → gTTS; local transcription with faster-whisper and an energy gate for wake words. |
+| **Patterns** | Notices repeated requests (`"check the bitcoin price" ×7`) and proposes forging them, with the evidence and the counts. |
+| **Routines** | Scheduled habits (`hourly`/`daily`/`weekly`) stored in SQLite, listed and fired through the CLI, agent or phone. |
+
+## Quick start
+
+Requirements: **Python 3.11+**, and for the RE arm **Node.js 22.23.4+ /
+24.22.1+ / 26.12.1+** (REA's own requirement).
+
+```bash
+git clone <this repo> ultron && cd ultron
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -e ".[all]"     # everything; or ".[core]" for a headless server
+
+cp .env.example .env        # add at least one provider key
+ultron doctor               # verify config, providers, node, skills
+python scripts/run_gui.py   # desktop app
+```
+
+Optional extras, if you want a smaller install: `gui` (PyQt6), `office`
+(document writers), `voice` (TTS + faster-whisper), `system` (psutil), `core`
+(server only), `all`.
+
+### Run it on your phone
+
+```bash
+ultron serve                # binds 0.0.0.0:8765
+```
+
+It prints a LAN URL and the token (also stored in `.ultron/api_token`). Open the
+URL on a phone on the same Wi-Fi and choose **Add to Home Screen** — you get a
+standalone app that streams replies token-by-token, dictates via the mic,
+forges skills and shows system status. Loopback clients are trusted; anything
+else must send `Authorization: Bearer <token>`.
+
+No install needed for the CLI:
+
+```bash
+cp .env.example .env
+python scripts/run_cli.py doctor
+python scripts/run_cli.py chat
+```
+
+## Providers
+
+Ultron speaks to any of these, tried in `ULTRON_PROVIDER_ORDER` with
+automatic fallback:
+
+- **OpenAI-compatible** — OpenAI, OpenRouter, Groq, vLLM, LM Studio, Ollama
+- **Google Gemini** (native API)
+- **Anthropic** (native Messages API)
+
+```ini
+ULTRON_OPENAI_API_KEY=sk-...
+ULTRON_OPENAI_MODEL=gpt-4.1
+
+# or
+ULTRON_OPENROUTER_API_KEY=sk-or-...
+ULTRON_OPENROUTER_MODEL=anthropic/claude-sonnet-4.5
+
+# or local, no key
+ULTRON_OLLAMA_ENABLED=1
+ULTRON_OLLAMA_MODEL=qwen2.5-coder:14b
+```
+
+## Using it
+
+### Teach it a skill
+
+```
+you ▸ write yourself a skill that converts a CSV file into JSON and summarises the columns
+ultron ▸ Forged and hot-loaded skill 'csv_to_json'. It is callable now — no restart needed.
+```
+
+Under the hood: synthesis → manifest validation → AST safety → sandbox
+execution with resource limits → repair loop with the real error → install →
+register → audit.
+
+### Let it heal itself
+
+```
+you ▸ Traceback (most recent call last):
+        File "src/ultron/skills/registry.py", line 123, in execute
+          ...
+      KeyError: 'result'
+```
+
+The Healer isolates the innermost first-party frame, extracts scope, asks for
+a whole-file fix, validates it, applies it atomically, runs the test suite,
+and rolls back on failure. Every patch is in `ultron patches` with its diff.
+
+### Reverse-engineer something you own
+
+```bash
+python scripts/run_cli.py rea /path/to/your/app --question "how does search work?"
+```
+
+If `rea-agents` is available, Ultron connects over MCP and lists the real
+tools. If not (old Node, offline), it still produces the evidence-first
+investigation plan — the method is the product, the server is the tool.
+
+## CLI
+
+```
+ultron chat [message...]          interactive session
+ultron doctor                     check config, providers, Node, skills
+ultron forge "<goal>"             write + verify + hot-load a skill
+ultron heal <file|traceback>      diagnose and patch (--dry-run, --no-verify)
+ultron skills [list|show|remove]  inspect the skill vault
+ultron crucible <file>            verify a skill file before trusting it
+ultron rea <target>               REA investigation (--tool, --arguments)
+ultron patches [--rollback ID]    patch history and rollback
+ultron audit [--limit N]          append-only audit trail
+
+ultron serve [--port 8765]        HTTP + WebSocket API and the phone PWA
+ultron mcp list|recipes|tools     manage MCP servers
+ultron mcp add --recipe filesystem
+ultron mcp add --name mine --command npx -- -y some-mcp-server
+ultron mcp enable|disable NAME
+
+ultron system snapshot            CPU / memory / disks / battery
+ultron system processes --sort memory
+ultron system network             interfaces + connectivity
+ultron system kill PID [--force]  guarded: refuses PID<=1 and itself
+ultron system open PATH
+
+ultron speak "text" [--play]      TTS with backend fallback
+ultron patterns                   skill suggestions from your own habits
+ultron routine add --name newsy --prompt "podsumuj wiadomości" --schedule daily
+ultron routine list|remove|disable
+
+ultron gui                        desktop app
+```
+
+## Safety model
+
+Ultron edits itself. The design assumes that is dangerous:
+
+- **Everything is audited** — `.ultron/audit.jsonl`, append-only.
+- **State lives outside git** — `.ultron/` is git-ignored by default.
+- **Protected files** — the patcher cannot modify itself, the healer, the
+  Crucible, tests, or build config.
+- **Verification or rollback** — a patch that breaks the test suite is
+  reverted automatically.
+- **Autonomy levels** — `full`, `tiered`, `confirm` (`ULTRON_AUTONOMY`).
+- **No silent dependency installs** — missing packages are reported to the
+  model, not pip-installed behind your back.
+- **Sandbox limits** — CPU, memory, file size, processes, wall clock.
+
+Full details and the reasoning: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Tests
+
+```bash
+pip install -e ".[dev]"
+pytest                      # 146 tests, ~7 s
+ruff check src tests tools --select F,E9
+```
+
+Covers: crucible rejection of 7 dangerous patterns, skill hot-reload, forge
+repair loop, patch rollback, verification-driven rollback, MCP framing against
+a real fake stdio server, agent tool protocol, memory/lessons, Polish
+inflection recall, document generation in four formats, pattern detection,
+API authentication (token, query param, loopback exemption) and every TTS
+fallback path. GUI tests skip automatically on machines without Qt platform
+libraries.
+
+### Builds and releases
+
+`packaging/ultron.spec` produces a single-file binary with PyInstaller; the
+`web/` PWA is bundled inside it so `ultron serve` works from the frozen exe.
+Tagging `v*` runs `.github/workflows/release.yml`, which tests on
+Linux + Windows, builds `ultron-windows-x64.zip`, `ultron-linux-x64.tar.gz`
+and `ultron-macos-arm64.tar.gz`, and attaches them to the GitHub release.
+The project site in `site/` deploys to GitHub Pages through
+`.github/workflows/pages.yml`.
+
+## Provenance and licences
+
+Ultron is an independent, clean-room implementation. It was *informed by*
+studying two public repositories:
+
+- [`morluto/rea`](https://github.com/morluto/rea) (**MIT**) — the
+  reverse-engineering MCP server and its investigation methodology. Ultron
+  integrates it as an optional MCP server (`npx -y rea-agents@latest`) and
+  distils its evidence-first method into `src/ultron/re/playbook.py`.
+  Attribution is kept here and in the module docstring.
+- [`titechprabhasolutions/Brahma-Ai-Evo`](https://github.com/titechprabhasolutions/Brahma-Ai-Evo)
+  (**source-available, non-distribution licence**) — studied for its
+  architecture only (skill forge, crucible, registry, self-heal). **No code
+  was copied, adapted or redistributed.** Ultron's implementation differs
+  substantially: whole-file atomic patching instead of string diffing, a real
+  resource-limited sandbox instead of a bare subprocess, cache-defeating
+  module loading, declared permissions, automatic rollback and audit.
+
+Ultron itself is MIT — see [`LICENSE`](LICENSE).
+
+## Roadmap
+
+- [x] Voice (STT/TTS) on top of the same agent
+- [x] Phone control: local API + installable PWA
+- [x] MCP hub with recipes and an allow-list
+- [x] Documents, system introspection, patterns and routines
+- [ ] Multi-skill plans with a DAG executor and step budgets
+- [ ] Learned rules extracted from corrections automatically (opt-in)
+- [ ] Skill marketplace export/import with signature verification
+- [ ] Read-only telemetry mirror (Vercel + Supabase) fed by the audit log
+
+### Why there is no `.apk`
+
+Ultron's desktop shell is PyQt6, which cannot be packaged as an Android APK.
+The phone experience is the installable PWA served by `ultron serve` — the same
+agent, the same memory, real token streaming. Termux can also run the CLI
+natively. Shipping a placeholder APK would be worse than shipping none.

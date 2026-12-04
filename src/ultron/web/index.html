@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07090d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>ULTRON</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<style>
+  :root {
+    --bg:#07090d; --panel:#0d1117; --panel2:#121923; --border:#1e2a38;
+    --cyan:#22d3ee; --green:#34d399; --amber:#fbbf24; --red:#f43f5e;
+    --text:#e6edf3; --muted:#8b98a5;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column;
+    padding-top: var(--safe-top);
+  }
+  header {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; background: rgba(7,9,13,.92); backdrop-filter: blur(12px); z-index: 10;
+  }
+  header img { width: 28px; height: 28px; border-radius: 7px; }
+  header h1 { font-size: 14px; letter-spacing: 3px; margin: 0; color: var(--cyan); font-weight: 700; }
+  .status { margin-left: auto; font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+  .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+  nav { display: flex; gap: 6px; padding: 10px 12px; overflow-x: auto; border-bottom: 1px solid var(--border); }
+  nav button {
+    background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+    border-radius: 999px; padding: 7px 14px; font-size: 12px; white-space: nowrap;
+  }
+  nav button.active { color: var(--bg); background: var(--cyan); border-color: var(--cyan); font-weight: 700; }
+
+  main { flex: 1; overflow-y: auto; padding: 14px 14px calc(90px + var(--safe-bottom)); }
+  section { display: none; }
+  section.active { display: block; }
+
+  .msg { max-width: 88%; margin: 10px 0; padding: 10px 13px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user { margin-left: auto; background: var(--panel2); border: 1px solid var(--cyan); }
+  .msg.bot { background: var(--panel); border: 1px solid var(--border); }
+  .msg.sys { font-size: 12px; color: var(--muted); border-left: 2px solid var(--border); border-radius: 0; padding-left: 10px; }
+  .msg.err { font-size: 13px; color: var(--red); }
+  .typing { color: var(--cyan); font-size: 12px; letter-spacing: 2px; }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin: 10px 0; }
+  .card h3 { margin: 0 0 4px; font-size: 14px; }
+  .card p { margin: 2px 0; font-size: 12px; color: var(--muted); }
+  .card .tag { display: inline-block; font-size: 10px; color: var(--cyan); letter-spacing: 1px; margin-top: 4px; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  .stat b { display: block; font-size: 24px; color: var(--cyan); }
+  .stat span { font-size: 10px; color: var(--muted); letter-spacing: 1.5px; }
+
+  textarea, input, select {
+    width: 100%; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 12px; padding: 12px; font-size: 15px; font-family: inherit;
+  }
+  textarea:focus, input:focus, select:focus { outline: none; border-color: var(--cyan); }
+  button.primary {
+    width: 100%; margin-top: 8px; background: var(--cyan); color: var(--bg);
+    border: none; border-radius: 12px; padding: 13px; font-size: 14px; font-weight: 700; letter-spacing: 1px;
+  }
+  button.primary:disabled { opacity: .5; }
+  button.ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 11px; font-size: 13px; }
+
+  footer {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    display: flex; gap: 8px; padding: 10px 12px calc(10px + var(--safe-bottom));
+    background: rgba(7,9,13,.94); backdrop-filter: blur(12px); border-top: 1px solid var(--border);
+    z-index: 10;
+  }
+  footer textarea { flex: 1; resize: none; height: 44px; padding: 11px 14px; border-radius: 22px; }
+  footer button {
+    width: 46px; height: 46px; border-radius: 50%; border: none;
+    background: var(--panel2); color: var(--text); font-size: 18px; flex: 0 0 auto;
+  }
+  footer button.send { background: var(--cyan); color: var(--bg); }
+  footer button.mic.rec { background: var(--red); color: #fff; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .55; } }
+
+  pre.diff { font-family: ui-monospace, Menlo, monospace; font-size: 11px; overflow-x: auto; background: var(--panel2); padding: 10px; border-radius: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="/icon-192.png" alt="">
+  <h1>ULTRON</h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="conn">offline</span></div>
+</header>
+
+<nav id="tabs">
+  <button class="active" data-tab="chat">Czat</button>
+  <button data-tab="forge">Forge</button>
+  <button data-tab="heal">Self-heal</button>
+  <button data-tab="status">Status</button>
+  <button data-tab="memory">Pamięć</button>
+</nav>
+
+<main>
+  <section id="chat" class="active">
+    <div id="log">
+      <div class="msg sys">Połączony z Ultronem na Twoim komputerze. Możesz pisać albo mówić.</div>
+    </div>
+  </section>
+
+  <section id="forge">
+    <div class="card">
+      <h3>Napisz sobie nową umiejętność</h3>
+      <p>Ultron wygeneruje kod, sprawdzi go w piaskownicy (Crucible) i załaduje bez restartu.</p>
+    </div>
+    <input id="forgeGoal" placeholder="np. konwertuj CSV do JSON i podsumuj kolumny">
+    <input id="forgeName" placeholder="nazwa (opcjonalnie)" style="margin-top:8px">
+    <button class="primary" id="forgeBtn">FORGE</button>
+    <div id="forgeOut"></div>
+  </section>
+
+  <section id="heal">
+    <div class="card">
+      <h3>Wklej traceback</h3>
+      <p>Ultron znajdzie ramkę w swoim kodzie, zaproponuje patch i zweryfikuje go testami. Zły patch zostanie wycofany.</p>
+    </div>
+    <textarea id="tb" rows="8" placeholder="Traceback (most recent call last):&#10;  File &quot;...&quot;, line 12 ..."></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="ghost" id="healDry">POKAŻ PATCH</button>
+      <button class="primary" id="healBtn" style="margin-top:0">NAPRAW</button>
+    </div>
+    <div id="healOut"></div>
+  </section>
+
+  <section id="status">
+    <div class="grid" id="stats"></div>
+    <div id="skillsOut"></div>
+    <div id="mcpOut"></div>
+  </section>
+
+  <section id="memory">
+    <textarea id="memText" rows="3" placeholder="Zapamiętaj fakt lub regułę…"></textarea>
+    <div class="row" style="margin-top:8px">
+      <select id="memKind"><option value="fact">fakt</option><option value="rule">reguła</option><option value="preference">preferencja</option></select>
+      <button class="primary" id="memBtn" style="margin-top:0">ZAPAMIĘTAJ</button>
+    </div>
+    <h3 style="font-size:12px;letter-spacing:2px;color:var(--muted);margin:18px 0 6px">WZORCE</h3>
+    <div id="patternsOut"></div>
+  </section>
+</main>
+
+<footer>
+  <button class="mic" id="micBtn" title="Dyktuj">🎙</button>
+  <textarea id="input" rows="1" placeholder="Napisz do Ultrona…"></textarea>
+  <button class="send" id="sendBtn" title="Wyślij">➤</button>
+</footer>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const state = { token: localStorage.getItem('ultron_token') || '', ws: null, history: [], recording: false };
+
+  function toast(text, cls = 'sys') {
+    const el = document.createElement('div');
+    el.className = 'msg ' + cls;
+    el.textContent = text;
+    $('log').appendChild(el);
+    el.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    return el;
+  }
+
+  function setConn(ok, label) {
+    $('dot').classList.toggle('on', ok);
+    $('conn').textContent = label;
+  }
+
+  async function api(path, options = {}) {
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+    if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
+    const res = await fetch(path, Object.assign({}, options, { headers }));
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (res.status === 401) {
+      const entered = prompt('Token Ultrona (znajdziesz go w konsoli lub w .ultron/api_token):', state.token);
+      if (entered) {
+        state.token = entered.trim();
+        localStorage.setItem('ultron_token', state.token);
+        return api(path, options);
+      }
+      throw new Error('Brak autoryzacji');
+    }
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    return data;
+  }
+
+  // ── tabs ──────────────────────────────────────────────────────────
+  $('tabs').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-tab]');
+    if (!btn) return;
+    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('main section').forEach((s) => s.classList.toggle('active', s.id === btn.dataset.tab));
+    if (btn.dataset.tab === 'status') loadStatus();
+    if (btn.dataset.tab === 'memory') loadPatterns();
+  });
+
+  // ── websocket streaming chat ──────────────────────────────────────
+  function connect() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${proto}://${location.host}/ws`);
+    state.ws = ws;
+    ws.onopen = () => setConn(true, 'online');
+    ws.onclose = () => { setConn(false, 'offline'); setTimeout(connect, 3000); };
+    ws.onerror = () => setConn(false, 'błąd');
+    ws.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+      if (data.type === 'start') { state.bubble = toast('', 'bot'); state.bubble.classList.add('typing'); state.bubble.textContent = '…'; }
+      if (data.type === 'delta') {
+        if (!state.bubble) state.bubble = toast('', 'bot');
+        state.bubble.classList.remove('typing');
+        state.bubble.textContent += data.text;
+        state.bubble.scrollIntoView({ block: 'end' });
+      }
+      if (data.type === 'done') { state.bubble = null; }
+      if (data.type === 'error') { toast(data.error, 'err'); state.bubble = null; }
+    };
+  }
+
+  function send() {
+    const text = $('input').value.trim();
+    if (!text) return;
+    $('input').value = '';
+    toast(text, 'user');
+    if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+      state.ws.send(JSON.stringify({ type: 'chat', message: text }));
+    } else {
+      api('/api/chat', { method: 'POST', body: JSON.stringify({ message: text }) })
+        .then((res) => toast(res.text, 'bot'))
+        .catch((err) => toast(err.message, 'err'));
+    }
+  }
+
+  $('sendBtn').addEventListener('click', send);
+  $('input').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(); }
+  });
+
+  // ── voice input → /api/chat ───────────────────────────────────────
+  let mediaRecorder, chunks = [];
+  $('micBtn').addEventListener('click', async () => {
+    if (state.recording) { mediaRecorder.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaRecorder = new MediaRecorder(stream);
+      chunks = [];
+      mediaRecorder.ondataavailable = (event) => chunks.push(event.data);
+      mediaRecorder.onstop = async () => {
+        state.recording = false;
+        $('micBtn').classList.remove('rec');
+        stream.getTracks().forEach((track) => track.stop());
+        const blob = new Blob(chunks, { type: 'audio/webm' });
+        const buffer = await blob.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        let binary = '';
+        bytes.forEach((b) => { binary += String.fromCharCode(b); });
+        toast('transkrypcja…', 'sys');
+        try {
+          const res = await api('/api/transcribe', { method: 'POST', body: JSON.stringify({ audio_base64: btoa(binary), format: 'webm' }) });
+          if (res.text) { $('input').value = res.text; send(); }
+          else toast('Nie rozpoznałem mowy.', 'err');
+        } catch (err) { toast(err.message, 'err'); }
+      };
+      mediaRecorder.start();
+      state.recording = true;
+      $('micBtn').classList.add('rec');
+    } catch (err) { toast('Brak dostępu do mikrofonu: ' + err.message, 'err'); }
+  });
+
+  // ── forge ─────────────────────────────────────────────────────────
+  $('forgeBtn').addEventListener('click', async () => {
+    const goal = $('forgeGoal').value.trim();
+    if (!goal) return;
+    const out = $('forgeOut');
+    out.innerHTML = '<div class="msg sys">Forging… analiza AST → piaskownica → hot-load</div>';
+    $('forgeBtn').disabled = true;
+    try {
+      const res = await api('/api/forge', { method: 'POST', body: JSON.stringify({ goal, name: $('forgeName').value.trim() }) });
+      const lines = [`<div class="card"><h3>${res.success ? '✅ ' + res.name : '❌ forge nieudany'}</h3><p>${res.message}</p><span class="tag">${res.attempts} prób · ${res.elapsed_s}s</span></div>`];
+      (res.test_results || []).forEach((t) => lines.push(`<div class="msg ${t.passed ? 'sys' : 'err'}">${t.passed ? 'PASS' : 'FAIL'} ${JSON.stringify(t.input)} → ${(t.output || t.error || '').slice(0, 160)}</div>`));
+      out.innerHTML = lines.join('');
+    } catch (err) { out.innerHTML = `<div class="msg err">${err.message}</div>`; }
+    $('forgeBtn').disabled = false;
+  });
+
+  // ── heal ──────────────────────────────────────────────────────────
+  async function heal(dryRun) {
+    const traceback = $('tb').value.trim();
+    if (!traceback) return;
+    $('healOut').innerHTML = '<div class="msg sys">diagnoza…</div>';
+    try {
+      const res = await api('/api/heal', { method: 'POST', body: JSON.stringify({ traceback, dry_run: dryRun }) });
+      $('healOut').innerHTML = `<div class="card"><h3>${res.success ? (res.rolled_back ? '↩ wycofano' : '✅ naprawione') : '❌ brak patcha'}</h3>
+        <p>${res.message}</p><span class="tag">${res.patch_id || ''}</span></div>
+        ${res.diff ? `<pre class="diff">${res.diff.replace(/</g, '&lt;')}</pre>` : ''}
+        ${res.verification ? `<pre class="diff">${res.verification.slice(-1200).replace(/</g, '&lt;')}</pre>` : ''}`;
+    } catch (err) { $('healOut').innerHTML = `<div class="msg err">${err.message}</div>`; }
+  }
+  $('healBtn').addEventListener('click', () => heal(false));
+  $('healDry').addEventListener('click', () => heal(true));
+
+  // ── status ────────────────────────────────────────────────────────
+  async function loadStatus() {
+    try {
+      const s = await api('/api/status');
+      const tiles = [
+        ['skills', s.skills.length], ['patches', s.patches],
+        ['memories', s.memory.memories + s.memory.rules + s.memory.lessons],
+        ['uptime', Math.round(s.uptime_s / 60) + 'm'],
+      ];
+      $('stats').innerHTML = tiles.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k.toUpperCase()}</span></div>`).join('');
+      $('skillsOut').innerHTML = s.skills.length
+        ? s.skills.map((sk) => `<div class="card"><h3>${sk.name}</h3><p>${sk.description}</p><span class="tag">v${sk.version}</span></div>`).join('')
+        : '<div class="msg sys">Brak skilli — użyj zakładki Forge.</div>';
+      $('mcpOut').innerHTML = (s.mcp || []).map((m) => `<div class="card"><h3>${m.name}</h3><p>${m.command}</p><p>${m.running ? 'uruchomiony' : (m.enabled ? 'wyłączony' : 'wyłączony (off)')}</p></div>`).join('') || '<div class="msg sys">Brak serwerów MCP.</div>';
+    } catch (err) { toast(err.message, 'err'); }
+  }
+
+  // ── memory / patterns ─────────────────────────────────────────────
+  $('memBtn').addEventListener('click', async () => {
+    const content = $('memText').value.trim();
+    if (!content) return;
+    try {
+      await api('/api/remember', { method: 'POST', body: JSON.stringify({ content, kind: $('memKind').value }) });
+      $('memText').value = '';
+      toast('Zapamiętane.', 'sys');
+    } catch (err) { toast(err.message, 'err'); }
+  });
+
+  async function loadPatterns() {
+    try {
+      const p = await api('/api/patterns');
+      const cards = (p.candidates || []).map((c) => `<div class="card"><h3>${c.signature}</h3><p>powtarza się ${c.count}× w ${c.days} dni</p><span class="tag">propozycja skilla</span></div>`);
+      const routines = (p.routines || []).map((r) => `<div class="card"><h3>${r.name}</h3><p>${r.prompt}</p><span class="tag">${r.schedule}</span></div>`);
+      $('patternsOut').innerHTML = (cards.concat(routines).join('')) || '<div class="msg sys">Za mało danych — wzorce pojawią się po kilku dniach użycia.</div>';
+    } catch (err) { $('patternsOut').innerHTML = `<div class="msg err">${err.message}</div>`; }
+  }
+
+  connect();
+  api('/api/status').then(() => setConn(true, 'online')).catch(() => setConn(false, 'offline'));
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
