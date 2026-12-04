@@ -41,6 +41,17 @@ jobs:
           set -o pipefail
           pytest -rf 2>&1 | tee pytest.log
 
+      - name: Surface failures as annotations
+        # Artifact downloads are not always reachable; the check-run annotation
+        # API is. Emitting ::error:: lines makes the failing test names readable
+        # from the API even when the raw log cannot be fetched.
+        if: failure()
+        shell: bash
+        run: |
+          grep -E "^(FAILED|ERROR)" pytest.log | head -20 | while read -r line; do
+            echo "::error title=pytest::${line//%/%%}"
+          done || true
+
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
