@@ -123,9 +123,11 @@ regexowym planerze.
    jest **wyprowadzana z przepływu danych** — model, który zapomni
    `depends_on`, nie dostanie kroków równolegle. Plan jest odrzucany w całości,
    zanim cokolwiek się wykona.
-2. **`src/ultron/reflect.py`** — po akcji narzędzia sprawdź stan
-   (`system.snapshot`, `network_info`, `list_processes`) i dopisz wynik do
-   kontekstu. Bez tego „udało się" znaczy „nie rzuciło wyjątku".
+2. ✅ **`src/ultron/verify.py`** — zrobione. Narzędzie deklaruje warunek
+   (`{"verify": {"path": ...}}`), agent sprawdza świat i dokleja werdykt do
+   wyniku, który widzi model. Różnica względem Brahmy: sprawdzenie, którego
+   **nie da się wykonać, mówi to wprost** („nie sprawdzono"), zamiast zaokrąglać
+   do sukcesu. Bez tego „udało się" znaczy „nie rzuciło wyjątku".
 3. **`sensorium`** — rozszerzyć `watcher.py` o fokus okna i idle, ale jako
    **źródło sygnału dla zegara**, nie jako 1200-liniowy daemon.
 
