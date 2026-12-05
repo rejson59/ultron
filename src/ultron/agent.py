@@ -758,6 +758,20 @@ class Agent:
     def _llm_turn(self, message: str, history: List[Dict[str, str]], note: Event, started: float, events: List[Dict[str, Any]]) -> AgentTurn:
         context = self.memory.build_context(message)
         system = SYSTEM_PROMPT + ("\n\n" + context if context else "")
+        # A request that is shaped like several steps gets told so. This is the
+        # one place where the agent nudges the model towards ultron_plan; it is
+        # a hint in the prompt, not an override, so a simple request is
+        # unaffected and a model that disagrees can still answer directly.
+        try:
+            from . import complexity
+
+            plan_hint = complexity.hint(message, lang=complexity.guess_language(message))
+        except Exception:
+            logger.debug("complexity check failed; continuing without a hint", exc_info=True)
+            plan_hint = ""
+        if plan_hint:
+            system += "\n\n" + plan_hint
+            note("plan_suggested", hint=plan_hint)
         messages: List[Dict[str, Any]] = [{"role": "system", "content": system}]
         messages += [{"role": h["role"], "content": h["content"]} for h in history[-12:] if h.get("role") in ("user", "assistant")]
         messages.append({"role": "user", "content": message})

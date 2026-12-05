@@ -288,3 +288,33 @@ def test_a_stored_grant_lets_the_action_through(agent, tmp_path, monkeypatch):
     store.record(Request(tool="ultron_heal", args={"traceback": "x"}), Decision.GRANTED)
 
     assert agent._ask_consent("ultron_heal", {"traceback": "x"}, reason="test").value == "granted"
+
+
+# ── the plan hint ────────────────────────────────────────────────────────
+def test_a_multi_step_request_tells_the_model_about_ultron_plan(agent):
+    """The nudge reaches the prompt, and it names the tool.
+
+    The planner has existed for several releases and was only ever used when a
+    model happened to remember it was there. This is the wiring: a request
+    shaped like several steps now says so in the system prompt.
+    """
+    agent.llm.replies = ["ok"]
+    agent.chat("rozpakuj archiwum, zmien nazwy plikow i przenies je do Dokumentow")
+    system = agent.llm.seen[0][0]["content"]
+    assert "ultron_plan" in system
+
+
+def test_a_simple_request_pays_nothing_for_the_check(agent):
+    """A one-line command must not carry plan advice it cannot use."""
+    agent.llm.replies = ["ok"]
+    agent.chat("otworz Spotify")
+    system = agent.llm.seen[0][0]["content"]
+    assert "ultron_plan" not in system
+
+
+def test_the_plan_suggestion_is_an_event_not_a_silent_decision(agent):
+    """Whatever the agent decides, the suggestion is visible in the trace."""
+    agent.llm.replies = ["ok"]
+    turn = agent.chat("usun kazdy plik starszy niz miesiac z Pobranych")
+    kinds = [e.get("kind") for e in turn.events]
+    assert "plan_suggested" in kinds
