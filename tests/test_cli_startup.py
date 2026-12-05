@@ -234,3 +234,54 @@ def test_a_frozen_build_with_no_stdin_survives_the_whole_onboarding_path(monkeyp
     assert cli._interactive() is False
     # And the call site that crashed must not raise now.
     cli._first_run_onboarding(SimpleNamespace(command="chat"))
+
+
+# ── the CLI face of hardware ─────────────────────────────────────────────
+def test_volume_reports_the_reason_when_there_is_no_mixer(capsys, monkeypatch):
+    """A machine with no mixer must say so, and fail, not print False.
+
+    The container this runs in has no pactl and no amixer, which is exactly the
+    situation a headless user hits. The command has to explain itself.
+    """
+    from ultron import hardware
+
+    monkeypatch.setattr(hardware, "get_volume", lambda: {"ok": False, "error": "no mixer found"})
+    code = cli.cmd_hardware(SimpleNamespace(hardware_action="volume", percent=None))
+    assert code == 1
+    assert "no mixer found" in capsys.readouterr().err
+
+
+def test_volume_prints_the_level_when_it_can_read_it(capsys, monkeypatch):
+    from ultron import hardware
+
+    monkeypatch.setattr(hardware, "get_volume", lambda: {"ok": True, "percent": 42})
+    code = cli.cmd_hardware(SimpleNamespace(hardware_action="volume", percent=None))
+    assert code == 0
+    assert "42%" in capsys.readouterr().out
+
+
+def test_setting_volume_passes_the_number_through(capsys, monkeypatch):
+    from ultron import hardware
+
+    seen = {}
+
+    def fake_set(percent):
+        seen["percent"] = percent
+        return {"ok": True, "percent": int(percent)}
+
+    monkeypatch.setattr(hardware, "set_volume", fake_set)
+    code = cli.cmd_hardware(SimpleNamespace(hardware_action="volume", percent=30))
+    assert code == 0
+    assert seen["percent"] == 30
+    assert "30%" in capsys.readouterr().out
+
+
+def test_brightness_is_a_separate_command_not_a_volume_alias(capsys, monkeypatch):
+    """The two share a handler but must not share the underlying call."""
+    from ultron import hardware
+
+    monkeypatch.setattr(hardware, "get_brightness", lambda: {"ok": True, "percent": 77})
+    monkeypatch.setattr(hardware, "get_volume", lambda: {"ok": True, "percent": 11})
+    code = cli.cmd_hardware(SimpleNamespace(hardware_action="brightness", percent=None))
+    assert code == 0
+    assert "77%" in capsys.readouterr().out

@@ -792,6 +792,34 @@ def cmd_init(args: argparse.Namespace) -> int:
     return cmd_doctor(args)
 
 
+def cmd_hardware(args: argparse.Namespace) -> int:
+    """Volume, brightness and mute — the CLI face of :mod:`ultron.hardware`.
+
+    The module has had these on three platforms since it was written and only
+    the agent could reach them. Someone at a terminal should not have to open a
+    chat window to turn the sound down.
+    """
+    from . import hardware
+
+    action = getattr(args, "hardware_action", "volume")
+    if action == "mute":
+        print(hardware.toggle_mute())
+        return 0
+
+    read = hardware.get_volume if action == "volume" else hardware.get_brightness
+    write = hardware.set_volume if action == "volume" else hardware.set_brightness
+    percent = getattr(args, "percent", None)
+
+    result = read() if percent is None else write(percent)
+    if result.get("ok"):
+        print(f"{result.get('percent')}%")
+        return 0
+    # Never print False and leave the user guessing why: a machine with no
+    # mixer or no backlight has a reason, and it is worth reading.
+    print(result.get("error") or result, file=sys.stderr)
+    return 1
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     settings = Settings.load()
     print(BANNER)
@@ -945,6 +973,15 @@ def build_parser() -> argparse.ArgumentParser:
     speak.add_argument("--backend")
     speak.add_argument("--play", action="store_true", help="also play it")
     speak.set_defaults(func=cmd_speak)
+
+    vol = sub.add_parser("volume", help="read or set the output volume")
+    vol.add_argument("percent", nargs="?", type=float, help="0-100; omit to read the current level")
+    vol.set_defaults(func=cmd_hardware, hardware_action="volume")
+    bright = sub.add_parser("brightness", help="read or set the screen brightness")
+    bright.add_argument("percent", nargs="?", type=float, help="0-100; omit to read the current level")
+    bright.set_defaults(func=cmd_hardware, hardware_action="brightness")
+    mute = sub.add_parser("mute", help="toggle the output mute")
+    mute.set_defaults(func=cmd_hardware, hardware_action="mute")
 
     system_p = sub.add_parser("system", help="machine snapshot, processes, network")
     system_sub = system_p.add_subparsers(dest="system_command")
