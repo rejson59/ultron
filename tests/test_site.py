@@ -1,0 +1,114 @@
+"""The landing page is a claim about the program.
+
+These tests keep the page from drifting away from the code — a nav link to a
+section that no longer exists, a command in the book that the CLI does not
+accept, or a language switch that loses a number. They read the HTML and the
+parser, never the network.
+"""
+
+from __future__ import annotations
+
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+
+import pytest
+
+SITE = Path(__file__).resolve().parent.parent / "site"
+INDEX = SITE / "index.html"
+
+
+class _Collect(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids: set[str] = set()
+        self.hrefs: list[str] = []
+        self.copies: list[str] = []
+        self.nums: list[str] = []
+        self._in_num = False
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if "id" in a:
+            self.ids.add(a["id"])
+        if tag == "a" and a.get("href", "").startswith("#"):
+            self.hrefs.append(a["href"][1:])
+        if "data-copy" in a:
+            self.copies.append(a["data-copy"])
+        if tag == "b" and a.get("class") == "num":
+            self._in_num = True
+
+    def handle_endtag(self, tag):
+        if tag == "b":
+            self._in_num = False
+
+    def handle_data(self, data):
+        if self._in_num and data.strip():
+            self.nums.append(data.strip())
+
+
+@pytest.fixture(scope="module")
+def page():
+    p = _Collect()
+    p.feed(INDEX.read_text(encoding="utf-8"))
+    return p
+
+
+def test_every_anchor_points_at_something(page):
+    missing = sorted({h for h in page.hrefs if h and h not in page.ids})
+    assert not missing, f"nav points at ids that do not exist: {missing}"
+
+
+def test_the_section_markers_are_sequential(page):
+    """A gap in 01..13 means a section was renumbered and the other not."""
+    nums = [int(n) for n in page.nums]
+    assert nums, "no numbered section markers found"
+    assert nums == list(range(1, len(nums) + 1)), nums
+
+
+def test_the_tool_section_lists_exactly_the_agent_tools(page):
+    """The page says 'eighteen tools'. Count what the agent actually exposes."""
+    src = (SITE.parent / "src" / "ultron" / "agent.py").read_text(encoding="utf-8")
+    names = set(re.findall(r'name["\']?\s*:\s*["\'](ultron_[a-z_]+)["\']', src))
+    html = INDEX.read_text(encoding="utf-8")
+    listed = set(re.findall(r"<b>(ultron_[a-z_]+)</b>", html))
+    assert listed, "no tool names on the page"
+    assert listed == names, f"page says {listed ^ names} differently"
+
+
+def test_every_command_in_the_book_is_a_real_subcommand(page):
+    from ultron import cli
+
+    parser = cli.build_parser() if hasattr(cli, "build_parser") else None
+    if parser is None:
+        pytest.skip("cli has no build_parser(); command book checked elsewhere")
+    known = set(parser._subparsers._group_actions[0].choices)
+    for cmd in page.copies:
+        word = cmd.split()[0] if cmd.split()[0] != "ultron" else cmd.split()[1]
+        assert word in known, f"{cmd!r}: no such subcommand {word!r}"
+
+
+def test_the_page_does_not_call_out_to_the_network():
+    """It is a static page; a font CDN is a tracking pixel with extra steps."""
+    html = INDEX.read_text(encoding="utf-8")
+    external = re.findall(r'(?:src|href)="(https?://[^"]+)"', html)
+    allowed = "https://github.com/rejson59/ultron"
+    stray = [u for u in external if not u.startswith(allowed)]
+    assert not stray, f"the page would fetch from {stray}"
+
+
+def test_every_stylesheet_and_script_is_local(page):
+    """A <link> or <script> pointing off-site is the thing that actually costs
+    privacy and load time; plain <a href> links are just navigation."""
+    html = INDEX.read_text(encoding="utf-8")
+    assets = re.findall(r'<(?:script|link)[^>]*?(?:src|href)="([^"]+)"', html)
+    remote = [a for a in assets if a.startswith(("http://", "https://", "//"))]
+    assert not remote, f"remote assets: {remote}"
+
+
+def test_both_languages_cover_the_same_nodes(page):
+    html = INDEX.read_text(encoding="utf-8")
+    assert '<html lang="en">' in html
+    en = len(re.findall(r"data-en=", html))
+    pl = len(re.findall(r"data-pl=", html))
+    assert en == pl, f"{en - pl} nodes would keep their English text in Polish"

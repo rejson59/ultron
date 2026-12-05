@@ -61,6 +61,16 @@ jobs:
           sys.exit(1 if missing else 0)
           PY
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run the page in a DOM and check what a reader would notice
+        run: |
+          set -euo pipefail
+          npm install --silent --no-save jsdom
+          node site/tests/page.test.js
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
