@@ -356,6 +356,28 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_hardware",
+                    "description": (
+                        "Read or change the machine's volume and screen brightness. "
+                        "Call with action=capabilities first when unsure: a desktop "
+                        "often has no brightness control at all."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "action": {
+                                "type": "STRING",
+                                "description": "volume, set_volume, mute, brightness, set_brightness or capabilities",
+                            },
+                            "percent": {"type": "NUMBER", "description": "0-100, for the two set actions."},
+                        },
+                        "required": ["action"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_document",
                     "description": "Create a real .docx, .xlsx, .pptx or .pdf file and return its path.",
                     "parameters": {
@@ -622,6 +644,22 @@ class Agent:
             }
         if name == "ultron_reverse_engineer":
             return self._reverse_engineer(args.get("target", ""), args.get("question", ""), bool(args.get("execute")), note)
+        if name == "ultron_hardware":
+            from . import hardware
+
+            action = str(args.get("action", "capabilities")).strip().lower()
+            note("tool", tool=name, action=action)
+            if action == "volume":
+                return hardware.get_volume()
+            if action == "set_volume":
+                return hardware.set_volume(float(args.get("percent", 50)))
+            if action == "mute":
+                return hardware.toggle_mute()
+            if action == "brightness":
+                return hardware.get_brightness()
+            if action == "set_brightness":
+                return hardware.set_brightness(float(args.get("percent", 50)))
+            return hardware.capabilities()
         if name == "ultron_list_skills":
             return [
                 {"name": s.manifest.name, "version": s.manifest.version, "description": s.manifest.description}

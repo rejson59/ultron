@@ -434,3 +434,32 @@ def test_a_failed_postcondition_is_reported_as_failed(tmp_path):
     turn = agent.chat("pretend")
     verified = [e for e in turn.events if e.get("kind") == "verified"]
     assert verified and verified[0]["ok"] is False
+
+
+# ── hardware was a module nothing could reach ────────────────────────────
+def test_the_model_can_see_the_hardware_tool(agent):
+    """`hardware.py` had volume, brightness, mute and capabilities and was
+    imported by no other file in the package — a capability with no door."""
+    assert "ultron_hardware" in agent._tool_catalogue()
+
+
+def test_hardware_capabilities_is_reachable_and_honest(agent):
+    """It must answer, and it must say when a machine cannot do something.
+
+    A desktop with no backlight is the common case; the answer has to be
+    "brightness: unavailable" rather than a button that does nothing.
+    """
+    from ultron.agent import Agent as _A
+
+    result = _A._dispatch(agent, "ultron_hardware", {"action": "capabilities"}, lambda *a, **k: None)
+    assert isinstance(result, dict)
+    assert "volume" in result and "brightness" in result
+    for key in ("volume", "brightness"):
+        assert "available" in result[key]
+
+
+def test_an_unknown_hardware_action_returns_capabilities_not_a_crash(agent):
+    from ultron.agent import Agent as _A
+
+    result = _A._dispatch(agent, "ultron_hardware", {"action": "levitate"}, lambda *a, **k: None)
+    assert "volume" in result
