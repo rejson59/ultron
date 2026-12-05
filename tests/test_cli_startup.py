@@ -315,3 +315,27 @@ def test_doctor_reports_hardware_honestly(capsys, monkeypatch):
     assert "brightness=no" in out
     assert "no backlight here" in out
     assert code == 0
+
+
+def test_doctor_survives_a_hardware_probe_that_raises(capsys, monkeypatch):
+    """`doctor` exists to survive a broken machine; it must not die of one.
+
+    This was a real bug in the first version of the hardware report: a probe
+    that raised ended the whole diagnostic and the user learned nothing at all.
+    """
+    from ultron import hardware
+    from ultron.config import Settings
+
+    monkeypatch.setattr(Settings, "load", classmethod(lambda cls: Settings(openai_api_key="")))
+
+    def explode():
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(hardware, "capabilities", explode)
+    monkeypatch.setattr(cli, "LLMClient", lambda *a, **k: type("L", (), {"chat": lambda *x, **y: None, "close": lambda *x: None})(), raising=False)
+
+    code = cli.cmd_doctor(SimpleNamespace())
+    out = capsys.readouterr().out
+    assert "hardware:" in out
+    assert "unknown" in out and "boom" in out
+    assert code == 0

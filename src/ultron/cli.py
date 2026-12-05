@@ -881,19 +881,28 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print(f"documents: docx={_have('docx')} xlsx={_have('openpyxl')} pptx={_have('pptx')} pdf={_have('fpdf')}")
 
     # Hardware: probed, not assumed. A desktop with no backlight should say so
-    # here rather than when someone asks the agent to dim the screen.
-    from . import hardware
+    # here rather than when someone asks the agent to dim the screen. Wrapped,
+    # because `doctor` exists to survive a broken machine — a probe that throws
+    # must appear in the report, not end it. `hardware` guards its own
+    # subprocesses, but probing a missing mixer path is exactly the kind of
+    # thing that can still raise on a platform nobody tested.
+    try:
+        from . import hardware
 
-    caps = hardware.capabilities()
-    parts = []
-    for name in ("volume", "brightness"):
-        entry = caps.get(name, {})
-        parts.append(f"{name}={'yes' if entry.get('available') else 'no'}")
-    print(f"hardware:  {' '.join(parts)}")
-    for name in ("volume", "brightness"):
-        entry = caps.get(name, {})
-        if not entry.get("available") and entry.get("reason"):
-            print(f"           {name}: {entry['reason'][:110]}")
+        caps = hardware.capabilities()
+    except Exception as exc:
+        print(f"hardware:  unknown ({type(exc).__name__}: {str(exc)[:80]})")
+        caps = {}
+    else:
+        parts = []
+        for name in ("volume", "brightness"):
+            entry = caps.get(name, {})
+            parts.append(f"{name}={'yes' if entry.get('available') else 'no'}")
+        print(f"hardware:  {' '.join(parts)}")
+        for name in ("volume", "brightness"):
+            entry = caps.get(name, {})
+            if not entry.get("available") and entry.get("reason"):
+                print(f"           {name}: {entry['reason'][:110]}")
     font = find_unicode_font()
     print(f"           unicode font: {font.name if font else 'NOT FOUND — PDFs will transliterate'}")
 
