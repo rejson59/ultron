@@ -367,6 +367,7 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/api/memory":
             return self._json({"stats": self.service.ultron.memory.stats(), "rules": self.service.ultron.memory.rules()})
         if path == "/api/patterns":
+            from . import patterns as patterns_mod
             from .patterns import PatternStore
 
             store = PatternStore()
@@ -377,6 +378,24 @@ class _Handler(BaseHTTPRequestHandler):
                 ],
                 "routines": store.routines(),
                 "due": [r["name"] for r in store.due_routines()],
+                # Habits are the "when", which a count cannot express: the same
+                # request every morning at nine is a routine worth offering, and
+                # the same request twenty times at random hours is not.
+                "habits": [
+                    {
+                        "signature": h.signature,
+                        "allowed_at": f"{h.peak_hour:02d}:00±{h.window_hours}h",
+                        "peak_hour": h.peak_hour,
+                        "window_hours": h.window_hours,
+                        "count": h.count,
+                        "days": h.distinct_days,
+                        "confidence": h.concentration,
+                        "example": h.example,
+                        "ready": h.confident,
+                    }
+                    for h in patterns_mod.habits(store)
+                ],
+                "due_now": [h.signature for h in patterns_mod.due_now(store)],
             })
         return self._json({"error": "not found"}, status=404)
 

@@ -209,3 +209,30 @@ def test_verification_verdict_is_attached_to_the_tool_result_message(agent, tmp_
     agent.chat("zrób coś")
 
     assert any("VERIFICATION" in message and "potwierdzone" in message for message in pushed)
+
+
+def test_the_agent_declares_habits_as_a_tool(agent):
+    names = [t["function"]["name"] for t in agent.tools]
+    assert "ultron_habits" in names
+
+
+def test_habits_reach_the_agent_with_the_days_and_the_spread(agent, tmp_path, monkeypatch):
+    """A count alone would call any repetition a habit; the hour decides."""
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path))
+    from ultron.patterns import PatternStore
+
+    store = PatternStore()
+    with store._conn:
+        for day in ("2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04"):
+            store._conn.execute(
+                "INSERT INTO turn_signatures (signature, message, day, created_at, hour) VALUES (?,?,?,?,?)",
+                ("kawa", "zaparz kawę", day, 1.0, 8),
+            )
+
+    result = agent._dispatch("ultron_habits", {}, lambda kind, **payload: None)
+    assert result["habits"], result
+    habit = result["habits"][0]
+    assert habit["days"] == 4
+    assert habit["ready"] is True
+    assert habit["peak_hour"] in (7, 8, 9)
+    assert "around" in habit["explanation"]
