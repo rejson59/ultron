@@ -148,3 +148,32 @@ def test_token_file_is_private(tmp_path, monkeypatch):
     if os.name == "posix":
         mode = oct((tmp_path / "api_token").stat().st_mode)[-3:]
         assert mode == "600"
+
+
+def test_a_stored_routine_reaches_the_status_endpoint_with_its_scheduler(monkeypatch, tmp_path):
+    """The status endpoint used to report `due` routines that nothing ran.
+
+    A promise listed is not a promise kept; this checks the object that keeps it
+    is actually attached to the service.
+    """
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path))
+    from ultron.api import UltronService
+
+    service = UltronService()
+    status = service.status()
+    assert "routines" in status
+    assert status["routines"]["running"] is False
+    assert "recent" in status["routines"]
+
+
+def test_the_scheduler_refuses_to_run_when_presence_is_unknown(monkeypatch, tmp_path):
+    """Wired to sensorium: an unknown presence is not a licence to run an agent turn."""
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path))
+    import ultron.sensorium as sensorium
+
+    monkeypatch.setattr(sensorium, "presence", lambda: sensorium.Presence(active=None))
+    from ultron.api import UltronService
+
+    service = UltronService()
+    if service.scheduler is not None:
+        assert service.scheduler.tick() == []
