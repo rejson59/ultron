@@ -484,10 +484,26 @@ class Agent:
             return outcome.to_dict()
         if name == "ultron_heal":
             note("tool", tool=name)
+            # The model may ask for a dry run; it may not cancel the check.
+            # Previously `dry_run: false` from the model also set
+            # verification=None, so a model could switch off the compile check
+            # that stands between a patch and the running code. Whether a patch
+            # is verified is the user's policy, not an argument.
+            patch = args.get("traceback", "")
+            dry = self._heal_is_dry(args)
+            if not dry:
+                decision = self._ask_consent("ultron_heal", {"traceback": patch[:400]},
+                                             reason="zaplanowana zmiana w kodzie Ultrona")
+                if not decision.allows():
+                    return {
+                        "ok": False,
+                        "requires_consent": decision.value,
+                        "detail": "Zmiana w kodzie wymaga zgody użytkownika. Nie zastosowano.",
+                    }
             outcome = self.healer.heal(
-                args.get("traceback", ""),
-                dry_run=bool(args.get("dry_run")) or self.settings.autonomy == "confirm",
-                verification=None if args.get("dry_run") else self.healer.verify_with_tests,
+                patch,
+                dry_run=dry,
+                verification=self.healer.verify_with_tests,
             )
             return outcome.to_dict()
         if name == "ultron_delegate":
@@ -679,6 +695,51 @@ class Agent:
             self._pattern_store().record_turn(message)
         except Exception:
             logger.debug("pattern recording failed", exc_info=True)
+
+    # ── consent ─────────────────────────────────────────────────────────
+    def _heal_is_dry(self, args: Dict[str, Any]) -> bool:
+        """Whether this heal is a proposal only.
+
+        The model may ask for a dry run and cannot ask for the opposite: under
+        the "confirm" autonomy setting every heal is a proposal, whatever the
+        arguments say. A model that writes `dry_run: false` is asking to apply a
+        patch to its own running code, which is the user's decision.
+        """
+        if self.settings.autonomy == "confirm":
+            return True
+        return bool(args.get("dry_run", True))
+
+    def _consent_store(self):
+        if not hasattr(self, "_consent"):
+            from .consent import ConsentStore
+
+            self._consent = ConsentStore()
+        return self._consent
+
+    def _ask_consent(self, tool: str, args: Dict[str, Any], *, reason: str = ""):
+        """Consult the consent store; never invent a yes.
+
+        No interface is wired into the agent yet, so an undecided request stays
+        undecided and the action does not happen. That is the safe direction for
+        the failure to be in: a missing dialog costs an action, a defaulted yes
+        costs a running system.
+        """
+        from . import consent as consent_module
+
+        request = consent_module.Request(
+            tool=tool, args=args, reason=reason, risk=consent_module.risk_of(tool, args)
+        )
+        try:
+            decision = consent_module.gate(
+                request,
+                self._consent_store(),
+                autonomy=self.settings.autonomy,
+                asker=getattr(self, "consent_asker", None),
+            )
+        except Exception:
+            logger.debug("consent gate failed; refusing", exc_info=True)
+            return consent_module.Decision.PENDING
+        return decision
 
     def _verify_action(self, tool: str, result: Any, note: Event) -> Optional[Any]:
         """Verify outcomes that can be verified; stay quiet when nothing said how."""
