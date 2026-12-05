@@ -46,10 +46,7 @@ def test_incomplete_arp_entries_are_not_devices(tmp_path, monkeypatch):
         "192.168.1.1      0x1         0x2         aa:bb:cc:dd:ee:01     *        wlan0\n"
         "192.168.1.99     0x1         0x0         00:00:00:00:00:00     *        wlan0\n"
     )
-    monkeypatch.setattr(netwatch, "open", lambda *a, **k: open(table, "r"), raising=False)
-    # exercise the parser directly, since it opens a fixed path
-    real_open = open
-    monkeypatch.setattr("builtins.open", lambda p, *a, **k: real_open(table, *a, **k))
+    monkeypatch.setattr(netwatch, "ARP_PROC_PATH", str(table))
     found = netwatch._arp_table_proc()
     assert [n.ip for n in found] == ["192.168.1.1"]
 
@@ -62,8 +59,7 @@ def test_virtual_interfaces_are_skipped(tmp_path, monkeypatch):
         "172.17.0.2       0x1         0x2         aa:bb:cc:dd:ee:02     *        docker0\n"
         "192.168.1.1      0x1         0x2         aa:bb:cc:dd:ee:01     *        wlan0\n"
     )
-    real_open = open
-    monkeypatch.setattr("builtins.open", lambda p, *a, **k: real_open(table, *a, **k))
+    monkeypatch.setattr(netwatch, "ARP_PROC_PATH", str(table))
     found = netwatch._arp_table_proc()
     assert [n.interface for n in found] == ["wlan0"]
 

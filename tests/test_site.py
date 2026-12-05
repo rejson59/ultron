@@ -112,3 +112,25 @@ def test_both_languages_cover_the_same_nodes(page):
     en = len(re.findall(r"data-en=", html))
     pl = len(re.findall(r"data-pl=", html))
     assert en == pl, f"{en - pl} nodes would keep their English text in Polish"
+
+
+# ── numbers on the page ───────────────────────────────────────────────────
+def test_the_test_count_is_counted_not_typed():
+    """A page that says '156 automated tests' when there are 595 is not a
+    stale detail; it is a false claim in the place a reader looks for
+    evidence. The number must arrive from the build, never from a commit."""
+    html = INDEX.read_text(encoding="utf-8")
+    assert "@@TESTS@@" in html, "the placeholder was replaced by hand; it will go stale again"
+    assert not re.search(r">\d+ automated tests", html), \
+        "a hard-coded test count is back on the page"
+
+
+def test_the_stamper_replaces_every_placeholder_and_nothing_else(tmp_path):
+    from tools import stamp_site
+
+    page = tmp_path / "index.html"
+    page.write_text("a @@TESTS@@ b @@TESTS@@ c", encoding="utf-8")
+    assert stamp_site.stamp(page, 599) is True
+    assert page.read_text(encoding="utf-8") == "a 599 b 599 c"
+    # Idempotent on a file with nothing left to stamp.
+    assert stamp_site.stamp(page, 599) is False

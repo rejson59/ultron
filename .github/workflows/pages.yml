@@ -71,6 +71,17 @@ jobs:
           npm install --silent --no-save jsdom
           node site/tests/page.test.js
 
+      - name: Put the real test count on the page
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet -e ".[dev]"
+          python tools/stamp_site.py site/index.html
+          # The placeholder must be gone, and a number must be there in its
+          # place. A deploy of "599 tests" that still says @@TESTS@@ is a
+          # failed deploy that looks like a success.
+          ! grep -q "@@TESTS@@" site/index.html
+          grep -qE ">[0-9]+ automated tests" site/index.html
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

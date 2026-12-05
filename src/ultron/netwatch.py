@@ -185,10 +185,15 @@ def _arp_table() -> List[Neighbour]:
     return _arp_table_proc() or _arp_table_proc_net()
 
 
+#: Where the kernel keeps the neighbour table on Linux. A constant so a test
+#: can point the parser at a fixture instead of patching open() for everyone.
+ARP_PROC_PATH = "/proc/net/arp"
+ROUTE_PROC_PATH = "/proc/net/route"
+
+
 def _arp_table_proc() -> List[Neighbour]:
-    path = "/proc/net/arp"
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        with open(ARP_PROC_PATH, "r", encoding="utf-8", errors="replace") as handle:
             lines = handle.read().splitlines()[1:]
     except OSError:
         return []
@@ -277,7 +282,7 @@ def _default_gateway() -> str:
         return ""
     # Linux: /proc/net/route holds the default route as destination 00000000.
     try:
-        with open("/proc/net/route", "r", encoding="utf-8", errors="replace") as handle:
+        with open(ROUTE_PROC_PATH, "r", encoding="utf-8", errors="replace") as handle:
             for line in handle.read().splitlines()[1:]:
                 parts = line.split()
                 if len(parts) >= 3 and parts[1] == "00000000":

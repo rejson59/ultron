@@ -142,3 +142,8 @@ jobs:
           ultron doctor
           ultron mcp recipes
           ultron system snapshot
+          # The two newest tools, run for real rather than imported: a module
+          # that passes its unit tests but crashes on `ultron space` on Windows
+          # has still failed the person who typed it.
+          ultron space "${{ runner.temp }}" --limit 5
+          ultron network
