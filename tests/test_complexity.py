@@ -157,3 +157,28 @@ def test_the_everyday_commands_stay_quiet():
         "przypomnij mi o spotkaniu",
     ):
         assert not complexity.assess(message).wants_plan, message
+
+
+def test_the_detector_works_in_both_languages_or_neither():
+    """It was written for Polish and silently useless in English.
+
+    The same three-step request scored 4 in Polish and 0 in English, because
+    the verb list was monolingual. A half-working detector is worse than none:
+    the agent plans for some users and plods for others.
+    """
+    pairs = [
+        ("clean up Downloads, sort by type and tell me what moved",
+         "zorganizuj Pobrane, posortuj po typie i powiedz co przeniosles"),
+        ("prepare the report and email it to me",
+         "przygotuj raport i wyslij mi go mailem"),
+        ("find duplicates and delete them",
+         "znajdz duplikaty i usun je"),
+    ]
+    for en, pl in pairs:
+        assert complexity.assess(en).wants_plan == complexity.assess(pl).wants_plan, (en, pl)
+        assert complexity.assess(en).wants_plan, en
+
+
+def test_english_small_talk_stays_quiet():
+    for message in ("open spotify", "what is the weather", "check my disk space"):
+        assert not complexity.assess(message).wants_plan, message

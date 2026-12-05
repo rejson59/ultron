@@ -190,6 +190,24 @@ _VERBS = (
     "translate",
     "measure",
     "list",
+    # English equivalents of the Polish verbs above. Without these, English
+    # scored zero on the same three-step request — the detector worked, in one
+    # language, which is worse than not having it.
+    "prepare",
+    "email",
+    "mail",
+    "clean",
+    "sort",
+    "tell",
+    "organise",
+    "organize",
+    "group",
+    "report",
+    "describe",
+    "then",
+    "after",
+    "also",
+    "print",
 )
 
 
