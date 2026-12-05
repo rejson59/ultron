@@ -144,6 +144,27 @@ RULES: List[Route] = [
         requires=["system.read"],
     ),
     Route(
+        skill="workspace",
+        # The watcher offers exactly this sentence ("zapisz stan pracy"), so it
+        # has to mean something when the user says it back. Restoring is left to
+        # the model: "which workspace, and open it?" needs a name and a decision.
+        pattern=re.compile(
+            r"zapisz (?:mi )?(?:ten )?stan(?: pracy)?|"
+            r"zapisz (?:gdzie|co) (?:jest|mam) otwart|save (?:my )?workspace|"
+            r"save (?:my )?state\b"
+        ),
+        args=lambda text: {"action": "save", "name": "auto"},
+        description="save the current working set",
+        requires=["files.write"],
+    ),
+    Route(
+        skill="workspace",
+        pattern=re.compile(r"(?:pokaz|jakie) (?:sa )?(?:zapisane )?stany pracy|list workspaces"),
+        args=lambda text: {"action": "list"},
+        description="list saved workspaces",
+        requires=["files.read"],
+    ),
+    Route(
         skill="net_scan",
         pattern=re.compile(r"(?:jakie )?(?:ip|adres ip)|moj adres|co jest w (?:mojej )?(?:sieci|wifi)|"
                            r"kto jest w (?:wifi|sieci)|scan (?:the )?network|what(?:'s| is) on my (?:wifi|network)|"
