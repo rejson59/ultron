@@ -121,6 +121,25 @@ _VERBS = (
     "sprawdź",
     "posprzataj",
     "posprzątaj",
+    "zorganizuj",
+    "posortuj",
+    "poukladaj",
+    "pouktadaj",
+    "poukładaj",
+    "posegreguj",
+    "pogrupuj",
+    "powiedz",
+    "pokaz",
+    "pokaż",
+    "przygotuj",
+    "opisz",
+    "zreferuj",
+    "przeniosles",
+    "przeniosłeś",
+    "zrobiles",
+    "zrobiłeś",
+    "oszczedziles",
+    "oszczędziłeś",
     "zarchiwizuj",
     "rozpakuj",
     "spakuj",
@@ -318,7 +337,11 @@ def assess(message: str) -> Assessment:
         score += 4
         reasons.append(f"{action_clauses} actions")
     elif action_clauses == 2:
-        score += 2
+        # Two clauses that each name a verb are usually two steps: "prepare the
+        # report and email it to me" cannot be one call. Weighted to reach the
+        # threshold on its own, because waiting for a third clause means the
+        # common two-step request is the one that gets planned ad hoc.
+        score += 4
         reasons.append("2 actions")
 
     for word in _SEQUENCE:

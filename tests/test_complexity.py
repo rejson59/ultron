@@ -125,3 +125,35 @@ def test_threshold_is_documented_and_used():
     result = complexity.assess("znajdz pliki, a potem je zarchiwizuj")
     assert result.to_dict()["threshold"] == complexity.PLAN_THRESHOLD
     assert result.wants_plan == (result.score >= complexity.PLAN_THRESHOLD)
+
+
+# ── real sentences, the ones a user actually types ───────────────────────
+def test_two_verbs_in_one_sentence_reach_the_threshold():
+    """"prepare the report and email it to me" cannot be one call.
+
+    Found by testing sentences rather than patterns: the verb list was missing
+    `zorganizuj`, `posortuj`, `powiedz`, `przygotuj`, so an obvious three-step
+    request scored zero and this two-step one scored two.
+    """
+    for message in (
+        "zorganizuj mi Pobrane, posortuj po typie i powiedz co przeniosles",
+        "przygotuj raport z ostatniego tygodnia i wyslij mi go mailem",
+    ):
+        assert complexity.assess(message).wants_plan, message
+
+
+def test_the_everyday_commands_stay_quiet():
+    """Zero false alarms on the ten things a person says most often."""
+    for message in (
+        "otworz przegladarke",
+        "jaka jest pogoda",
+        "wylacz komputer za 10 minut",
+        "pokaz mi pliki w Pobranych",
+        "zmien tapete na ten obrazek",
+        "ile mam miejsca na dysku",
+        "usun kosz",
+        "zapisz notatke",
+        "co robilismy wczoraj",
+        "przypomnij mi o spotkaniu",
+    ):
+        assert not complexity.assess(message).wants_plan, message
