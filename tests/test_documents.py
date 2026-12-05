@@ -62,9 +62,17 @@ def test_pdf_handles_polish_diacritics(tmp_path):
     assert result.ok, result.error
     data = Path(result.path).read_bytes()
     assert data.startswith(b"%PDF")
-    # DejaVu (or another Unicode font) must be embedded, otherwise the Polish
-    # glyphs would be silently replaced by blanks.
-    assert b"FontFile2" in data or b"DejaVu" in data
+
+    # Two outcomes are correct, and the code must not claim the better one:
+    # with a Unicode font the glyphs are embedded; without one it transliterates
+    # to latin-1 and says so. macOS CI has no DejaVu, so asserting the font
+    # unconditionally was testing the runner rather than the code.
+    if documents.find_unicode_font() is not None:
+        assert b"FontFile2" in data or b"DejaVu" in data
+    else:
+        assert "translit" in result.summary.lower() or "latin" in result.summary.lower(), (
+            "bez fontu Unicode użytkownik musi wiedzieć, że znaki zostały uproszczone"
+        )
 
 
 def test_write_from_spec_dispatch(tmp_path):

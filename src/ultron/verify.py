@@ -150,6 +150,13 @@ def process_running(pid: int) -> Check:
         os.kill(int(pid), 0)
     except ProcessLookupError:
         return Check("process_running", False, f"proces {pid} nie żyje", {"pid": pid})
+    except OSError as exc:
+        # Windows has no ESRCH: asking about a pid that cannot exist raises
+        # OSError with WinError 87 ("the parameter is incorrect"). That is the
+        # same answer as "no such process", not a probe that failed.
+        if getattr(exc, "winerror", None) == 87 or exc.errno == 22:
+            return Check("process_running", False, f"proces {pid} nie istnieje", {"pid": pid})
+        return Check("process_running", None, f"nie da się sprawdzić procesu {pid}: {exc}")
     except PermissionError:
         # It exists; we simply may not signal it.
         return Check("process_running", True, f"proces {pid} żyje (bez prawa sygnału)", {"pid": pid})

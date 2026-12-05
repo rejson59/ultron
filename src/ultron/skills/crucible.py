@@ -200,6 +200,38 @@ class _SafetyVisitor(ast.NodeVisitor):
 HARNESS = r'''
 import sys
 
+# Resource limits are applied here, in the child, rather than through
+# subprocess's preexec_fn. preexec_fn runs Python between fork and exec, which
+# CPython documents as unsafe in the presence of threads — and macOS raises
+# "Exception occurred in preexec_fn" often enough that the whole sandbox became
+# unusable there. Setting the same limits at the top of this script covers the
+# same process and works everywhere.
+def _apply_limits():
+    import json as _json, os
+    raw = os.environ.get("ULTRON_SANDBOX_LIMITS")
+    if not raw:
+        return
+    try:
+        limits = _json.loads(raw)
+        import resource
+    except Exception:
+        return  # not POSIX, or no limits asked for
+    def _set(name, value):
+        try:
+            resource.setrlimit(getattr(resource, name), (value, value))
+        except (ValueError, OSError, AttributeError):
+            # RLIMIT_AS is not supported on macOS; a limit that cannot exist is
+            # not a failure of the run.
+            pass
+    _set("RLIMIT_CPU", int(limits["cpu_s"]))
+    _set("RLIMIT_FSIZE", int(limits["file_mb"]) * 1024 * 1024)
+    _set("RLIMIT_CORE", 0)
+    if sys.platform != "darwin":
+        _set("RLIMIT_AS", int(limits["memory_mb"]) * 1024 * 1024)
+    _set("RLIMIT_NPROC", 32)
+
+_apply_limits()
+
 # Windows: modules that pull in _overlapped (asyncio, and anything importing
 # it at module scope) fail with WinError 10106 "service provider could not be
 # loaded" when winsock cannot initialise in a stripped child environment.
@@ -351,6 +383,8 @@ class Crucible:
                 "PYTHONHASHSEED": "0",
                 "PYTHONDONTWRITEBYTECODE": "1",
                 "NO_COLOR": "1",
+                # Read by the harness itself; see _apply_limits at its top.
+                "ULTRON_SANDBOX_LIMITS": json.dumps(self.limits),
             }
             if os.name == "nt":
                 # Python on Windows needs these to start at all; without
@@ -379,7 +413,6 @@ class Crucible:
                     timeout=self.limits["wall_s"],
                     cwd=str(tmp_path),
                     env=env,
-                    preexec_fn=_posix_preexec(self.limits),
                 )
             except subprocess.TimeoutExpired:
                 report.errors.append(f"sandbox timed out after {self.limits['wall_s']}s")

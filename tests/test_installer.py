@@ -179,7 +179,19 @@ def test_a_frozen_build_keeps_data_in_the_profile_not_the_install_dir(tmp_path):
         "import sys; sys.path.insert(0, {src!r}); sys.frozen = True;"
         "from ultron.paths import ultron_home; print(ultron_home())"
     ).format(src=src)
-    env = {"XDG_DATA_HOME": str(tmp_path / "data"), "PATH": "/usr/bin:/bin"}
+    # The probe must speak the platform's language: a Windows profile lives
+    # under APPDATA, not XDG_DATA_HOME, and PATH="/usr/bin:/bin" is not a path
+    # Windows can execute. Passing a POSIX env to a Windows interpreter tested
+    # the host's assumptions rather than the code.
+    import os
+
+    home_var = "APPDATA" if sys.platform == "win32" else "XDG_DATA_HOME"
+    env = dict(os.environ)
+    env[home_var] = str(tmp_path / "data")
+    # The test session sets these for its own isolation; the probe must decide
+    # for itself, so they cannot leak into the clean interpreter.
+    for leaking in ("ULTRON_HOME", "XDG_DATA_HOME" if home_var == "APPDATA" else "APPDATA"):
+        env.pop(leaking, None)
 
     out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, env=env, timeout=60)
     assert out.returncode == 0, out.stderr
