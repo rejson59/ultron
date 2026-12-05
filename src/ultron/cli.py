@@ -868,6 +868,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         except Exception:
             pass
     print(f"npx:       {npx or 'missing'}")
+
+    # What the plan detector looks for, so "why did it plan that?" has an answer
+    # that does not require reading the source.
+    from . import complexity
+
+    groups = complexity.describe()
+    print("planning:  "
+          + " ".join(f"{name}={len(items)}" for name, items in groups)
+          + f" threshold={complexity.PLAN_THRESHOLD}")
     registry = SkillRegistry([builtin_skills_dir(), user_skills_dir()])
     registry.discover()
     forged = len(list(user_skills_dir().iterdir())) if user_skills_dir().is_dir() else 0

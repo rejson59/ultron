@@ -355,3 +355,17 @@ def test_mute_uses_the_same_exit_code_contract_as_volume(capsys, monkeypatch):
 
     monkeypatch.setattr(hardware, "toggle_mute", lambda: {"ok": True, "muted": True})
     assert cli.cmd_hardware(SimpleNamespace(hardware_action="mute")) == 0
+
+
+def test_doctor_explains_what_the_plan_detector_looks_for(capsys, monkeypatch):
+    """"Why did it plan that?" should not require reading the source."""
+    from ultron.config import Settings
+
+    monkeypatch.setattr(Settings, "load", classmethod(lambda cls: Settings(openai_api_key="")))
+    monkeypatch.setattr(cli, "LLMClient", lambda *a, **k: type("L", (), {"chat": lambda *x, **y: None, "close": lambda *x: None})(), raising=False)
+
+    cli.cmd_doctor(SimpleNamespace())
+    out = capsys.readouterr().out
+    assert "planning:" in out
+    assert "threshold=" in out
+    assert "verbs=" in out
