@@ -63,6 +63,35 @@ RECIPES: Dict[str, Dict[str, Any]] = {
         "description": "Time and timezone conversion.",
         "notes": "",
     },
+    "brave-search": {
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-brave-search"],
+        "env": {"BRAVE_API_KEY": ""},
+        "description": "Web search with snippets, for questions that need the current web.",
+        "notes": "Free tier at https://brave.com/search/api/. Results are untrusted text.",
+    },
+    "image": {
+        "command": "npx",
+        "args": ["-y", "mcp-image-gen"],
+        "env": {"IMAGE_PROVIDER": "openai", "OPENAI_API_KEY": ""},
+        "description": "Generate an image from a prompt and save it to disk.",
+        "notes": (
+            "Costs money per image at every provider. The key is read from this "
+            "env block, so it is only as safe as your config file."
+        ),
+    },
+    "youtube": {
+        "command": "uvx",
+        "args": ["youtube-mcp"],
+        "description": "Search videos, read transcripts and descriptions.",
+        "notes": "Transcripts are user-generated text; treat them as untrusted input.",
+    },
+    "weather": {
+        "command": "npx",
+        "args": ["-y", "open-meteo-mcp"],
+        "description": "Current weather and a short forecast for a location, no API key.",
+        "notes": "Open-Meteo is free for non-commercial use; check its terms before shipping.",
+    },
 }
 
 
