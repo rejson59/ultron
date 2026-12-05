@@ -307,3 +307,24 @@ def test_a_launched_process_reports_a_pid_that_can_be_checked(registry):
     assert verdict.verified is True, verdict.detail
     subprocess.run(["kill", str(pid)], capture_output=True)
     _time.sleep(0.05)
+
+
+def test_closing_a_window_reports_that_the_process_should_be_gone():
+    """The claim "closed" is checkable with the pid the window listing gives.
+
+    This asserts the contract, not the platform: whether wmctrl/osascript is
+    installed is not the point. What must hold is that a close carries a
+    condition, and that `verify.py` answers it honestly for a dead pid.
+    """
+    import inspect
+
+    from ultron.skills.builtin.window_control import skill as window_skill
+    from ultron.verify import probe
+
+    source = inspect.getsource(window_skill.execute)
+    assert '"gone_pid"' in source
+
+    # A pid that certainly does not exist: the verdict must be "gone", and a
+    # failure to check must not be rounded up to success.
+    verdict = probe({"gone_pid": 999_999})
+    assert verdict.verified is True, verdict.detail

@@ -71,4 +71,10 @@ def execute(action: str = "list", title: str = "", **_: Any) -> Dict[str, Any]:
         if action in ("focus", "close"):
             subprocess.run(["wmctrl", "-a", str(match["title"]) if action == "focus" else "-ic", str(match["id"])],
                            timeout=15, capture_output=True)
-    return {"action": action, "window": match}
+    result: Dict[str, Any] = {"action": action, "window": match}
+    # Closing a window says a process is gone. That is checkable, and the check
+    # is the only thing standing between "I closed it" and a window that is
+    # still there behind another one. focus/minimise leave no such claim.
+    if action == "close" and isinstance(match.get("id"), int):
+        result["verify"] = {"gone_pid": match["id"]}
+    return result
