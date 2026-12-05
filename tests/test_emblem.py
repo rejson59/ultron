@@ -81,3 +81,269 @@ def test_site_is_bilingual():
     pl = len(re.findall(r'data-pl="', html))
     assert en > 80, "expected a fully translated page"
     assert en == pl, f"{en} EN strings but {pl} PL strings"
+
+
+def test_the_orb_keeps_moving_without_a_mouse():
+    """The reported bug: the figure only turned when the pointer moved.
+
+    A harness rather than a browser, but the property is the one that broke: a
+    frame must advance the rotation by itself. If nothing but a pointermove can
+    change `spin`, the hero is a still image for everyone who merely reads.
+    """
+    import subprocess
+
+    harness = r"""
+const fs = require("fs");
+const src = fs.readFileSync("site/assets/orb.js", "utf8");
+const listeners = {};
+
+function ctx() {
+  const noop = () => {};
+  return new Proxy({}, { get: (_, k) => {
+    if (k === "createRadialGradient") return () => ({ addColorStop: noop });
+    return noop;
+  }});
+}
+const canvas = {
+  getBoundingClientRect: () => ({ width: 600, height: 400, left: 0, top: 0 }),
+  getContext: () => ctx(),
+  addEventListener: () => {},
+  width: 0, height: 0,
+};
+global.window = { devicePixelRatio: 1, matchMedia: () => ({ matches: false }), addEventListener: () => {} };
+global.document = {
+  getElementById: () => canvas,
+  addEventListener: (n, f) => { listeners[n] = f; },
+  hidden: false,
+};
+global.performance = { now: () => 0 };
+
+let rafCount = 0;
+let t = 0;
+let stopped = false;
+global.requestAnimationFrame = (fn) => {
+  rafCount += 1;
+  if (stopped) return 0;
+  t += 16;
+  setTimeout(() => { if (!stopped) fn(t); }, 0);
+  return rafCount;
+};
+global.IntersectionObserver = class { constructor(cb) { this.cb = cb; } observe() {} };
+
+eval(src);
+listeners["DOMContentLoaded"]();   // no pointermove is ever dispatched
+
+// Give the queued frames a chance to actually run.
+setTimeout(() => {
+  stopped = true;
+  if (rafCount < 20) {
+    console.error("only " + rafCount + " frames scheduled with no pointer");
+    process.exit(1);
+  }
+  console.log("frames scheduled with no pointer: " + rafCount);
+  process.exit(0);
+}, 300);
+"""
+    out = subprocess.run(["node", "-e", harness], capture_output=True, text=True, cwd=str(ROOT), timeout=60)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "frames scheduled with no pointer:" in out.stdout
+
+
+def test_the_orb_resumes_after_scrolling_away_and_back():
+    """The other half of the freeze: returning to the hero showed a still image.
+
+    The old handler set running = true but scheduled no frame, so the loop was
+    dead for good after the first time the canvas left the viewport.
+    """
+    import subprocess
+
+    harness = r"""
+const fs = require("fs");
+const src = fs.readFileSync("site/assets/orb.js", "utf8");
+const listeners = {};
+let rafCount = 0;
+let observerCb = null;
+
+function ctx() {
+  const noop = () => {};
+  return new Proxy({}, { get: (_, k) => {
+    if (k === "createRadialGradient") return () => ({ addColorStop: noop });
+    return noop;
+  }});
+}
+const canvas = {
+  getBoundingClientRect: () => ({ width: 600, height: 400, left: 0, top: 0 }),
+  getContext: () => ctx(),
+  addEventListener: () => {},
+  width: 0, height: 0,
+};
+global.window = { devicePixelRatio: 1, matchMedia: () => ({ matches: false }), addEventListener: () => {} };
+global.document = { getElementById: () => canvas, addEventListener: (n, f) => { listeners[n] = f; }, hidden: false };
+global.performance = { now: () => 0 };
+global.requestAnimationFrame = (fn) => { rafCount += 1; setTimeout(() => fn(rafCount * 16), 0); return rafCount; };
+global.IntersectionObserver = class { constructor(cb) { observerCb = cb; } observe() {} };
+global.documentReady = true;
+eval(src);
+listeners["DOMContentLoaded"]();
+
+// Let it run, then take it off screen, then bring it back.
+setTimeout(() => {
+  observerCb([{ isIntersecting: false }]);
+  const frozenAt = rafCount;
+  setTimeout(() => {
+    const whileHidden = rafCount;
+    observerCb([{ isIntersecting: true }]);
+    setTimeout(() => {
+      if (rafCount <= whileHidden) {
+        console.error("no frames after returning: " + rafCount);
+        process.exit(1);
+      }
+      console.log("resumed: " + whileHidden + " -> " + rafCount);
+      process.exit(0);
+    }, 120);
+  }, 120);
+}, 120);
+"""
+    out = subprocess.run(["node", "-e", harness], capture_output=True, text=True, cwd=str(ROOT), timeout=60)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "resumed:" in out.stdout
+
+
+def test_the_orb_state_changes_between_frames_without_a_mouse():
+    """Counting frames is not enough: the picture has to *differ*.
+
+    The original bug survived a frame-count test because the loop ran and drew
+    the same geometry. This asserts that the transforms actually advanced, by
+    capturing the arguments the canvas is asked to draw.
+    """
+    import subprocess
+
+    harness = r"""
+const fs = require("fs");
+const src = fs.readFileSync("site/assets/orb.js", "utf8");
+const listeners = {};
+const marks = [];
+
+function ctx() {
+  const noop = () => {};
+  const record = (k) => (...a) => { marks.push([k, ...a]); };
+  return new Proxy({}, { get: (_, k) => {
+    if (k === "createRadialGradient") return () => ({ addColorStop: noop });
+    if (k === "arc" || k === "moveTo") return record(k);
+    return noop;
+  }});
+}
+const canvas = {
+  getBoundingClientRect: () => ({ width: 600, height: 400, left: 0, top: 0 }),
+  getContext: () => ctx(),
+  addEventListener: () => {},
+  width: 0, height: 0,
+};
+global.window = { devicePixelRatio: 1, matchMedia: () => ({ matches: false }), addEventListener: () => {} };
+global.document = { getElementById: () => canvas, addEventListener: (n, f) => { listeners[n] = f; }, hidden: false };
+global.performance = { now: () => 0 };
+let t = 0, raf = 0, stop = false;
+global.requestAnimationFrame = (fn) => {
+  raf += 1;
+  if (stop) return 0;
+  t += 16;
+  setTimeout(() => { if (!stop) fn(t); }, 0);
+  return raf;
+};
+global.IntersectionObserver = class { constructor() {} observe() {} };
+eval(src);
+listeners["DOMContentLoaded"]();
+
+const firstFrame = () => marks.length;
+setTimeout(() => {
+  const afterFirst = marks.slice(0, 200).map((m) => JSON.stringify(m));
+  setTimeout(() => {
+    stop = true;
+    const later = marks.slice(-400).map((m) => JSON.stringify(m));
+    const identical = later.every((m) => afterFirst.includes(m));
+    if (identical) { console.error("every later mark appeared in the first frame"); process.exit(1); }
+    console.log("state moved between frames: " + marks.length + " draw calls");
+    process.exit(0);
+  }, 400);
+}, 100);
+"""
+    out = subprocess.run(["node", "-e", harness], capture_output=True, text=True, cwd=str(ROOT), timeout=60)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "state moved between frames" in out.stdout
+
+
+def test_the_orb_moves_with_reduced_motion_and_no_pointer():
+    """The reported bug, reproduced and measured in degrees.
+
+    With `prefers-reduced-motion: reduce` — the default on many machines, and
+    the setting on the machine that reported this — the old code wrapped the
+    rotation in `if (!reduce.matches)`. `spin` therefore never advanced from 0.
+    The only other term in the transform was `pointerX * 0.7`, so the figure
+    moved if and only if the mouse moved. That is the report, verbatim.
+
+    A pixel comparison cannot see this (the draw order varies between frames),
+    so this reads the live transform. Reduced motion must mean *slower*.
+    """
+    import json
+    import subprocess
+
+    harness = r"""
+const fs = require("fs");
+const src = fs.readFileSync("site/assets/orb.js", "utf8");
+const listeners = {};
+
+function ctx() {
+  const noop = () => {};
+  return new Proxy({}, { get: (_, k) => {
+    if (k === "createRadialGradient") return () => ({ addColorStop: noop });
+    return noop;
+  }});
+}
+const canvas = {
+  getBoundingClientRect: () => ({ width: 600, height: 400, left: 0, top: 0 }),
+  getContext: () => ctx(),
+  addEventListener: () => {},
+  width: 0, height: 0,
+};
+// THE POINT: reduced motion is ON, and no pointer event is ever dispatched.
+global.window = { devicePixelRatio: 1, matchMedia: () => ({ matches: true }), addEventListener: () => {} };
+global.document = { getElementById: () => canvas, addEventListener: (n, f) => { listeners[n] = f; }, hidden: false };
+global.performance = { now: () => 0 };
+let t = 0, raf = 0, stop = false;
+global.requestAnimationFrame = (fn) => {
+  raf += 1;
+  if (stop) return 0;
+  t += 16;
+  setTimeout(() => { if (!stop) fn(t); }, 0);
+  return raf;
+};
+global.IntersectionObserver = class { constructor() {} observe() {} };
+
+eval(src);
+listeners["DOMContentLoaded"]();
+
+setTimeout(() => {
+  const orb = window.__ultronOrb;
+  if (!orb || !orb.view) { console.error("no view()"); process.exit(1); }
+  const before = orb.view();
+  setTimeout(() => {
+    stop = true;
+    const after = orb.view();
+    const DEG = 180 / Math.PI;
+    const yaw = Math.abs(after.ay - before.ay) * DEG;
+    const pitch = Math.abs(after.ax - before.ax) * DEG;
+    console.log(JSON.stringify({ frames: orb.frameCount(), yaw, pitch }));
+    process.exit(0);
+  }, 2000);
+}, 300);
+"""
+    out = subprocess.run(["node", "-e", harness], capture_output=True, text=True, cwd=str(ROOT), timeout=60)
+    assert out.returncode == 0, out.stdout + out.stderr
+    result = json.loads(out.stdout.strip().splitlines()[-1])
+
+    # 2 seconds at the reduced rate still has to turn the sphere by several
+    # degrees. The old code managed exactly 0.0 — this assertion is the bug.
+    assert result["yaw"] > 5, f"yaw only {result['yaw']:.1f} deg in 2s under reduced motion"
+    assert result["frames"] > 30, "the loop must keep running"
+
+

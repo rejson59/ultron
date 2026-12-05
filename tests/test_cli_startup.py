@@ -195,3 +195,42 @@ def test_show_message_refuses_without_a_console(monkeypatch):
     monkeypatch.setattr(cli.sys, "stdin", Detached())
     assert cli._show_message("Ultron", "brak GUI") is False
     assert opened["tk"] is False
+
+
+def test_a_failing_first_run_step_cannot_stop_the_app_from_starting(monkeypatch):
+    """The exact failure the user hit, at the level above the specific bug.
+
+    `_first_run_onboarding` raised AttributeError on a windowed build, and the
+    exception went all the way out through `main` — so a one-time permissions
+    question made the whole app unlaunchable. The fix for that call is in
+    `_interactive`; this is the guarantee that the next such call cannot do the
+    same thing.
+    """
+    from ultron import cli
+
+    monkeypatch.setattr(cli, "_offer_install", lambda: False)
+    monkeypatch.setattr(cli, "_first_run_install_shortcut", lambda: (_ for _ in ()).throw(RuntimeError("skrót")))
+    monkeypatch.setattr(cli, "_first_run_onboarding", lambda args: (_ for _ in ()).throw(AttributeError("isatty")))
+    monkeypatch.setattr(cli, "build_parser", lambda: type("P", (), {
+        "parse_args": lambda self, argv: SimpleNamespace(func=lambda a: 0, command="chat")
+    })())
+
+    assert cli.main([]) == 0, "aplikacja musi wystartować mimo błędu w kroku pierwszego uruchomienia"
+
+
+def test_a_frozen_build_with_no_stdin_survives_the_whole_onboarding_path(monkeypatch):
+    """`sys.stdin is None` is what a windowed .exe actually has.
+
+    v0.4.0 called `sys.stdin.isatty()` directly, which is AttributeError on None,
+    and that crashed the launch before any window appeared.
+    """
+    import sys as real_sys
+
+    from ultron import cli
+
+    monkeypatch.setattr(real_sys, "stdin", None)
+    monkeypatch.delenv("ULTRON_NO_ONBOARDING", raising=False)
+
+    assert cli._interactive() is False
+    # And the call site that crashed must not raise now.
+    cli._first_run_onboarding(SimpleNamespace(command="chat"))

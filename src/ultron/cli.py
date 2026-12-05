@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sys
 from pathlib import Path
@@ -23,6 +24,8 @@ from .re.mcp_client import MCPClient, MCPError, REAUnavailable
 from .re.playbook import InvestigationBrief, build_investigation_prompt
 from .skills.crucible import Crucible
 from .skills.registry import SkillRegistry
+
+logger = logging.getLogger("ultron.cli")
 
 BANNER = f"""
   ██╗   ██╗██╗  ████████╗██████╗  ██████╗ ███╗   ██╗
@@ -1149,8 +1152,18 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     parser = build_parser()
     args = parser.parse_args(argv)
-    _first_run_install_shortcut()
-    _first_run_onboarding(args)
+
+    # First-run conveniences must never be able to stop the app from starting.
+    # They are niceties: a shortcut in the Start Menu and a one-time permissions
+    # question. A user who cannot launch Ultron at all because a nicety raised is
+    # a total failure of the product, so each is contained individually — the
+    # same mistake in a helper must not take the whole launch down again.
+    for step in (_first_run_install_shortcut, lambda: _first_run_onboarding(args)):
+        try:
+            step()
+        except Exception:
+            logger.debug("first-run step failed; continuing to launch", exc_info=True)
+
     if not getattr(args, "func", None):
         return _launch_gui_or_help(parser)
     return args.func(args)
