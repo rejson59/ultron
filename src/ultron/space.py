@@ -107,13 +107,41 @@ class ScanReport:
         lines: List[str] = []
         for entry in self.entries[:limit]:
             if entry.kind == "cache":
-                lines.append(f"{entry.size_gb} GB in {entry.path} — a build cache, safe to regenerate")
+                lines.append(
+                    f"{entry.size_gb} GB in {entry.path} — a build cache; deleting it "
+                    "costs one rebuild, not data"
+                )
             elif entry.kind == "os":
-                lines.append(f"{entry.size_gb} GB in {entry.path} — the operating system's own files")
+                lines.append(
+                    f"{entry.size_gb} GB in {entry.path} — the operating system's own files; "
+                    "leave these alone"
+                )
             elif entry.kind == "download":
-                lines.append(f"{entry.size_gb} GB in {entry.path} — downloaded files you may not miss")
+                lines.append(
+                    f"{entry.size_gb} GB in {entry.path} — {entry.files} downloaded files; "
+                    "they are the ones nobody meant to keep"
+                )
             else:
-                lines.append(f"{entry.size_gb} GB in {entry.path} across {entry.files} files")
+                lines.append(
+                    f"{entry.size_gb} GB in {entry.path} across {entry.files} files"
+                )
+
+        # A report that lists 40 GB without saying whether that matters is a
+        # list, not advice. One sentence of context fixes that.
+        if self.total_gb and self.free_gb is not None:
+            used_share = 1 - (self.free_gb / self.total_gb) if self.total_gb else 0
+            if self.free_gb < 5:
+                lines.append(f"Only {self.free_gb:.1f} GB free — this is the state where saves start failing.")
+            elif used_share > 0.9:
+                lines.append(
+                    f"The disk is {used_share:.0%} full ({self.free_gb:.1f} GB of "
+                    f"{self.total_gb:.1f} GB left)."
+                )
+        if not self.complete:
+            lines.append(
+                f"This scan stopped early ({self.stop_reason}); there may be more "
+                "it did not reach."
+            )
         return lines
 
     def to_dict(self) -> Dict[str, Any]:

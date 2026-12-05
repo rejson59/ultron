@@ -57,7 +57,35 @@ def test_advice_is_a_sentence_about_a_folder_not_a_percentage(tmp_path):
     advice = report.advise()
     assert advice
     assert "node_modules" in advice[0]
-    assert "safe to regenerate" in advice[0]
+    assert "one rebuild" in advice[0]
+
+
+def test_a_cache_is_told_apart_from_your_own_files(tmp_path):
+    """'Cache, safe to regenerate' and 'your photos' are different advice."""
+    _make(tmp_path, "node_modules", 1, 50_000)
+    _make(tmp_path, "Photo album", 1, 50_000)
+    advice = " ".join(space.scan(str(tmp_path)).advise())
+    assert "one rebuild, not data" in advice
+    assert "Photo album" in advice or "across" in advice
+
+
+def test_a_partial_scan_admits_it_in_the_advice_too(tmp_path, monkeypatch):
+    """The table said it was partial; the sentences must not contradict it."""
+    _make(tmp_path, "big", 2, 40_000)
+    report = space.scan(str(tmp_path))
+    report.complete = False
+    report.stop_reason = "time limit"
+    assert any("stopped early" in line for line in report.advise())
+
+
+def test_an_unreadable_report_does_not_invent_a_percentage(tmp_path):
+    """With no disk total there is no used-share to report, and the advice
+    must stay silent rather than divide by nothing."""
+    _make(tmp_path, "x", 1, 20_000)
+    report = space.scan(str(tmp_path))
+    report.total_gb = 0
+    report.free_gb = 0
+    assert all("%" not in line for line in report.advise())
 
 
 def test_the_scan_never_writes_or_deletes(tmp_path):
