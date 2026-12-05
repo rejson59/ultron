@@ -463,3 +463,19 @@ def test_an_unknown_hardware_action_returns_capabilities_not_a_crash(agent):
 
     result = _A._dispatch(agent, "ultron_hardware", {"action": "levitate"}, lambda *a, **k: None)
     assert "volume" in result
+
+
+def test_every_tool_in_the_dispatcher_is_declared(agent):
+    """A tool the dispatcher handles but the catalogue omits is unreachable.
+
+    The reverse is worse: a name the model is told about that falls through to
+    "unknown tool" teaches it to distrust the whole list. This pins the two
+    together, so adding a `if name == "ultron_x"` branch without a declaration
+    fails here rather than at the user's keyboard.
+    """
+    import inspect
+    import re
+
+    declared = {t["function"]["name"] for t in agent.tools}
+    handled = set(re.findall(r'name == "(ultron_[a-z_]+)"', inspect.getsource(type(agent)._dispatch)))
+    assert handled - declared == set(), f"handled but not declared: {sorted(handled - declared)}"
