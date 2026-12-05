@@ -78,7 +78,7 @@ check("English comes back",
 const card = d.querySelector("[data-copy]");
 const wanted = card.dataset.copy;
 click(card);
-check("the command cards hold twelve real commands", d.querySelectorAll(".cmd-card").length === 12,
+check("the command cards hold thirteen real commands", d.querySelectorAll(".cmd-card").length === 13,
   d.querySelectorAll(".cmd-card").length);
 
 setTimeout(() => {
