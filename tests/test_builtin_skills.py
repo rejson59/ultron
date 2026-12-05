@@ -323,3 +323,23 @@ def test_app_launch_offers_a_pid_for_a_started_process():
     # The condition is attached conditionally (a launcher that exits at once is
     # not a failure), so this reads the assignment, not a literal dict.
     assert 'result["verify"] = {"pid": process.pid}' in source
+
+
+def test_file_size_distinguishes_absent_from_wrong(tmp_path):
+    """`verify.py`'s size check: three outcomes, not two.
+
+    A missing file, a file of the wrong size and a file of the right size are
+    different facts. Collapsing them would let a truncated write pass as a
+    success, which is the whole reason this check exists.
+    """
+    from ultron.verify import file_size
+
+    missing = file_size(str(tmp_path / "nope.txt"), 10)
+    assert missing.passed is False
+
+    target = tmp_path / "present.txt"
+    target.write_bytes(b"12345")
+    assert file_size(str(target), 5).passed is True
+    wrong = file_size(str(target), 99)
+    assert wrong.passed is False
+    assert "NIEZGODNE" in wrong.detail

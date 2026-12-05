@@ -182,3 +182,25 @@ def test_the_detector_works_in_both_languages_or_neither():
 def test_english_small_talk_stays_quiet():
     for message in ("open spotify", "what is the weather", "check my disk space"):
         assert not complexity.assess(message).wants_plan, message
+
+
+def test_guess_language_reads_the_message_not_a_setting():
+    """There is no ui_language setting; the message itself says which to use."""
+    assert complexity.guess_language("rozpakuj archiwum i przenies pliki") == "pl"
+    assert complexity.guess_language("unzip the archive and move the files") == "en"
+    # A Polish sentence without diacritics still has Polish function words.
+    assert complexity.guess_language("znajdz pliki ktory wspomina faktury") == "pl"
+    # Short and ambiguous: English is the safer default for a one-word message.
+    assert complexity.guess_language("spotify") == "en"
+
+
+def test_iteration_only_counts_when_it_changes_something():
+    """The distinction the detector depends on, asserted directly.
+
+    A read-only verb with "every" is a query over a result set; a mutating verb
+    is a loop over a list nobody knows the length of until the first step runs.
+    """
+    assert complexity._iterates_over_items("usun kazdy plik starszy niz miesiac") is True
+    assert complexity._iterates_over_items("sprawdz rozmiar kazdego pliku") is False
+    # No iteration word at all, so the question does not arise.
+    assert complexity._iterates_over_items("usun ten plik") is False
