@@ -285,3 +285,33 @@ def test_brightness_is_a_separate_command_not_a_volume_alias(capsys, monkeypatch
     code = cli.cmd_hardware(SimpleNamespace(hardware_action="brightness", percent=None))
     assert code == 0
     assert "77%" in capsys.readouterr().out
+
+
+def test_doctor_reports_hardware_honestly(capsys, monkeypatch):
+    """A desktop with no backlight should say so in `doctor`, not later.
+
+    The agent offers volume and brightness as tools now, so the report has to
+    match what the machine can actually do.
+    """
+    from ultron import hardware
+    from ultron.config import Settings
+
+    monkeypatch.setattr(Settings, "load", classmethod(lambda cls: Settings(openai_api_key="")))
+    monkeypatch.setattr(
+        hardware,
+        "capabilities",
+        lambda: {
+            "volume": {"available": True, "reason": ""},
+            "brightness": {"available": False, "reason": "no backlight here"},
+        },
+    )
+    # `doctor` probes the network and the model; those are not the subject.
+    monkeypatch.setattr(cli, "LLMClient", lambda *a, **k: type("L", (), {"chat": lambda *x, **y: None, "close": lambda *x: None})(), raising=False)
+
+    code = cli.cmd_doctor(SimpleNamespace())
+    out = capsys.readouterr().out
+    assert "hardware:" in out
+    assert "volume=yes" in out
+    assert "brightness=no" in out
+    assert "no backlight here" in out
+    assert code == 0
