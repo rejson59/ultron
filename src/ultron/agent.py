@@ -407,6 +407,40 @@ class Agent:
                     },
                 },
             },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_plan",
+                    "description": (
+                        "Run a multi-step task as an explicit plan of dependent tool calls. Each step "
+                        "names a tool and args, and depends_on says what must finish first; independent "
+                        "steps run at the same time. Use $steps.<id>.result inside args to pass one "
+                        "step's output to the next. Use it when a task needs three or more tool calls "
+                        "with results feeding forward; skip it for anything one call can do."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "goal": {"type": "STRING", "description": "The whole task, in one line."},
+                            "steps": {
+                                "type": "ARRAY",
+                                "description": "2-8 steps. Order matters: a step may only depend on earlier ones.",
+                                "items": {
+                                    "type": "OBJECT",
+                                    "properties": {
+                                        "id": {"type": "STRING", "description": "Short unique name: letters, digits, _ and -."},
+                                        "tool": {"type": "STRING", "description": "Tool to call, exactly as declared."},
+                                        "args": {"type": "OBJECT", "description": "Arguments for that tool."},
+                                        "depends_on": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "Ids of preceding steps."},
+                                    },
+                                    "required": ["id", "tool"],
+                                },
+                            },
+                        },
+                        "required": ["goal", "steps"],
+                    },
+                },
+            },
         ]
         return tools
 
@@ -457,6 +491,25 @@ class Agent:
             summary = report.to_dict()
             note("delegate_result", succeeded=summary["succeeded"], failed=summary["failed"])
             return summary
+        if name == "ultron_plan":
+            from . import planner
+
+            try:
+                steps = planner.parse_steps({"steps": args.get("steps")})
+            except planner.PlanError as exc:
+                return {"error": f"plan odrzucony: {exc}"}
+            note("plan", goal=args.get("goal", ""), steps=[st.id for st in steps])
+
+            def run_step(tool: str, step_args: Dict[str, Any]) -> Any:
+                # A plan step may not recursively start another plan: that is how
+                # a plan becomes unbounded and a budget becomes meaningless.
+                if tool == "ultron_plan":
+                    return {"error": "plan nie może wywołać planu"}
+                return self._dispatch(tool, step_args, note)
+
+            report = planner.execute(args.get("goal", ""), steps, run_step, event=note)
+            note("plan_result", ok=report.complete, succeeded=report.succeeded, failed=report.failed)
+            return report.to_dict()
         if name == "ultron_remember":
             kind = args.get("kind", "fact")
             if kind == "rule":

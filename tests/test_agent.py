@@ -115,3 +115,67 @@ def test_action_parser_handles_prose_json():
     assert Agent._parse_action('thinking... {"tool": "x", "args": {"a": 1}}') == {"tool": "x", "args": {"a": 1}}
     assert Agent._parse_action("just text") is None
     assert Agent._parse_action('{"not": "an action"}') is None
+
+
+def test_the_agent_declares_the_planner_as_a_tool(agent):
+    names = [t["function"]["name"] for t in agent.tools]
+    assert "ultron_plan" in names
+
+
+def test_a_plan_runs_end_to_end_through_dispatch(agent):
+    """Two steps, the second using the first's output."""
+    calls = []
+
+    # A tool name the dispatcher recognises: it checks the registry's list
+    # before executing, so patching `execute` alone would never be reached.
+    class OneSkill:
+        manifest = type("M", (), {"name": "existing_skill"})()
+
+    agent.registry.list = lambda: [OneSkill()]
+    agent.registry.execute = lambda name, args: (
+        calls.append((name, args)) or {"echoed": args.get("v")}
+    )
+
+    result = agent._dispatch(
+        "ultron_plan",
+        {
+            "goal": "dwa kroki",
+            "steps": [
+                {"id": "one", "tool": "existing_skill", "args": {"v": 1}},
+                {"id": "two", "tool": "existing_skill", "args": {"v": "$steps.one.result"}},
+            ],
+        },
+        lambda kind, **payload: None,
+    )
+
+    assert result["ok"] is True
+    assert result["succeeded"] == 2
+    # The second call received the first step's whole result, not a string.
+    assert calls[1][1]["v"] == {"echoed": 1}
+
+
+def test_a_malformed_plan_is_refused_before_anything_runs(agent):
+    ran = []
+    agent.registry.execute = lambda name, args: ran.append(name) or "ok"
+
+    result = agent._dispatch(
+        "ultron_plan",
+        {"goal": "zły", "steps": [{"id": "a", "tool": "t", "depends_on": ["nope"]}]},
+        lambda kind, **payload: None,
+    )
+
+    assert "plan odrzucony" in result["error"]
+    assert ran == [], "odrzucony plan nie może wykonać ani jednego kroku"
+
+
+def test_a_plan_cannot_contain_itself(agent):
+    """Recursion would make the step budget meaningless."""
+    result = agent._dispatch(
+        "ultron_plan",
+        {"goal": "rekurencja", "steps": [{"id": "a", "tool": "ultron_plan", "args": {"goal": "x", "steps": []}}]},
+        lambda kind, **payload: None,
+    )
+
+    assert result["succeeded"] == 0
+    assert result["steps"][0]["ok"] is False
+    assert "nie może wywołać planu" in result["steps"][0]["error"]
