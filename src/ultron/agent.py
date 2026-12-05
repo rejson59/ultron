@@ -356,6 +356,29 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_space",
+                    "description": (
+                        "Find what is filling a disk: the largest folders and the largest "
+                        "individual files. Read-only — it never deletes anything."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "action": {
+                                "type": "STRING",
+                                "description": "scan (folders) or files (biggest files); scan is the default",
+                            },
+                            "root": {
+                                "type": "STRING",
+                                "description": "Drive or folder to look at. Defaults to the whole disk root.",
+                            },
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_hardware",
                     "description": (
                         "Read or change the machine's volume and screen brightness. "
@@ -644,6 +667,15 @@ class Agent:
             }
         if name == "ultron_reverse_engineer":
             return self._reverse_engineer(args.get("target", ""), args.get("question", ""), bool(args.get("execute")), note)
+        if name == "ultron_space":
+            from . import space as space_mod
+
+            action = str(args.get("action", "scan")).strip().lower()
+            note("tool", tool=name, action=action)
+            root = args.get("root") or None
+            if action == "files":
+                return {"files": space_mod.biggest_files(root)}
+            return space_mod.scan(root).to_dict()
         if name == "ultron_hardware":
             from . import hardware
 

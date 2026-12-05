@@ -792,6 +792,38 @@ def cmd_init(args: argparse.Namespace) -> int:
     return cmd_doctor(args)
 
 
+def cmd_space(args: argparse.Namespace) -> int:
+    """What is filling the disk. Prints; never removes, never offers to.
+
+    A report is the part that makes deletion safe; the deletion itself is a
+    separate, reversible command.
+    """
+    from . import space as space_mod
+
+    if args.files:
+        files = space_mod.biggest_files(args.path, limit=args.limit)
+        if not files:
+            print("nothing found", file=sys.stderr)
+            return 1
+        for f in files:
+            print(f"{f['size_gb']:>7.2f} GB  {f['path']}")
+        return 0
+
+    report = space_mod.scan(args.path)
+    if report.total_gb:
+        print(f"disk: {report.free_gb:.1f} GB free of {report.total_gb:.1f} GB")
+    print(f"looked at {report.entries_scanned} entries in {report.elapsed_s:.1f}s"
+          + ("" if report.complete else f" (partial: {report.stop_reason})"))
+    if not report.entries:
+        print("no folders to report", file=sys.stderr)
+        return 1
+    for entry in report.entries[: args.limit]:
+        print(f"{entry.size_gb:>8.2f} GB  {str(entry.files):>7} files  {entry.path}")
+        if entry.kind != "user":
+            print(f"{'':>8}      {entry.kind}")
+    return 0
+
+
 def cmd_hardware(args: argparse.Namespace) -> int:
     """Volume, brightness and mute — the CLI face of :mod:`ultron.hardware`.
 
@@ -1013,6 +1045,12 @@ def build_parser() -> argparse.ArgumentParser:
     speak.add_argument("--backend")
     speak.add_argument("--play", action="store_true", help="also play it")
     speak.set_defaults(func=cmd_speak)
+
+    sp = sub.add_parser("space", help="what is filling the disk (read-only)")
+    sp.add_argument("path", nargs="?", help="drive or folder; defaults to the disk root")
+    sp.add_argument("--files", action="store_true", help="list the largest individual files")
+    sp.add_argument("--limit", type=int, default=10)
+    sp.set_defaults(func=cmd_space)
 
     vol = sub.add_parser("volume", help="read or set the output volume")
     vol.add_argument("percent", nargs="?", type=float, help="0-100; omit to read the current level")
