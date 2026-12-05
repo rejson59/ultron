@@ -99,6 +99,31 @@ class UltronService:
         self._turn_lock = threading.Lock()
         self.started_at = time.time()
         self._history: list[Dict[str, str]] = []
+        # A routine that is stored and listed but never executed is a promise the
+        # UI cannot keep; the status endpoint has been reporting `due` routines
+        # that nothing would ever run.
+        self.scheduler = self._build_scheduler()
+
+    def _build_scheduler(self):
+        try:
+            from . import sensorium
+            from .scheduler import Scheduler, default_runner
+
+            service = self
+
+            def presence():
+                # Unknown is not present. A turn into an empty room spends tokens
+                # and can act on yesterday's context.
+                return sensorium.presence().active
+
+            def runner(routine):
+                with service._turn_lock:
+                    return default_runner(service.ultron.agent)(routine)
+
+            return Scheduler(store=None, runner=runner, presence=presence)
+        except Exception:
+            logger.debug("scheduler could not be built; routines will not run", exc_info=True)
+            return None
 
     # ── helpers ─────────────────────────────────────────────────────────
     def status(self) -> Dict[str, Any]:
@@ -119,6 +144,7 @@ class UltronService:
             # None when the platform cannot say: a status endpoint must not
             # claim the user is present when that was never established.
             "presence": self._presence(),
+            "routines": self.scheduler.status() if self.scheduler is not None else {"running": False},
         }
 
     @staticmethod
@@ -710,11 +736,16 @@ def make_server(
 def serve(host: str = "0.0.0.0", port: int = 8765, static_dir: Optional[Path] = None) -> None:  # pragma: no cover
     service = UltronService()
     server = make_server(host, port, service, static_dir)
+    if service.scheduler is not None:
+        service.scheduler.start()
+        print("Rutyny: harmonogram działa.")
     print(f"Ultron API on http://{host}:{port}  (token: {service.token})")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        if service.scheduler is not None:
+            service.scheduler.stop()
         server.server_close()
         service.close()
