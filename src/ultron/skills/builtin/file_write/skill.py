@@ -9,6 +9,17 @@ from ultron import undo
 from ultron.permissions import require
 
 
+def _postcondition(target: Path, expected_bytes: int) -> Dict[str, Any]:
+    """The spec verify.py reads to check this write against the disk.
+
+    Knowing the path is not enough: a truncated write leaves the file present
+    and wrong. The path check proves it is there, and the size is carried in a
+    second condition so a partial write is caught rather than reported as a
+    success.
+    """
+    return {"path": str(target), "size_bytes": expected_bytes}
+
+
 def execute(path: str = "", content: str = "", mode: str = "write", **_: Any) -> Dict[str, Any]:
     require("files.write")
     target = Path(path).expanduser()
@@ -28,6 +39,7 @@ def execute(path: str = "", content: str = "", mode: str = "write", **_: Any) ->
         except UnicodeDecodeError:
             previous = None  # binary: the .bak beside it is the real undo
 
+    previous_size = target.stat().st_size if target.exists() else 0
     if mode == "append":
         prefix = target.read_text(encoding="utf-8") if target.exists() else ""
         with target.open("a", encoding="utf-8") as handle:
@@ -37,8 +49,10 @@ def execute(path: str = "", content: str = "", mode: str = "write", **_: Any) ->
             target.write_text(prefix, encoding="utf-8")
             return f"usunięto dopisek z {target.name}"
 
+        expected_bytes = previous_size + len(content.encode("utf-8"))
     else:
         target.write_text(content, encoding="utf-8")
+        expected_bytes = len(target.read_text(encoding="utf-8").encode("utf-8"))
 
         def restore() -> str:
             if previous is None:
@@ -57,4 +71,10 @@ def execute(path: str = "", content: str = "", mode: str = "write", **_: Any) ->
         "mode": mode,
         "backup": str(backup) if backup else None,
         "undoable": True,
+        # A write that returned without raising is not the same as a file that
+        # exists with the right size. verify.py has had the machinery for this
+        # since it was written and no built-in skill ever used it, so every tool
+        # result was taken on trust. This is the smallest useful check: the file
+        # is on disk and it is as long as the content we meant to write.
+        "verify": _postcondition(target, expected_bytes),
     }

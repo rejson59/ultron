@@ -779,11 +779,22 @@ class Agent:
         return decision
 
     def _verify_action(self, tool: str, result: Any, note: Event) -> Optional[Any]:
-        """Verify outcomes that can be verified; stay quiet when nothing said how."""
+        """Verify outcomes that can be verified; stay quiet when nothing said how.
+
+        A skill's result arrives wrapped: ``registry.execute`` returns
+        ``{"ok": ..., "result": <what the skill returned>}``. ``verify_after``
+        looks for a ``verify`` key, so passing the envelope through meant the
+        spec was one level too deep and **every** skill verdict was "unchecked".
+        The machinery had never fired for a built-in skill; the filter below is
+        what makes the check reach it.
+        """
         try:
             from . import verify as verify_module
 
-            verdict = verify_module.verify_after(tool, result)
+            payload = result
+            if isinstance(result, dict) and isinstance(result.get("result"), dict):
+                payload = result["result"]
+            verdict = verify_module.verify_after(tool, payload)
         except Exception:
             logger.debug("verification failed to run", exc_info=True)
             return None

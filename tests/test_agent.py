@@ -366,3 +366,71 @@ def test_an_agent_with_no_tools_adds_nothing_to_the_prompt(agent):
     """A stripped-down build must not get an empty section header."""
     agent.tools = []
     assert agent._tool_catalogue() == ""
+
+
+# ── verification actually reaches skills ─────────────────────────────────
+def _write_verifying_skill(root, name, code):
+    """A real skill on disk, registered the way the forge registers one."""
+    directory = root / name
+    directory.mkdir(parents=True)
+    SkillManifest(name=name, description="a skill that reports a postcondition").save(directory / "manifest.json")
+    (directory / "skill.py").write_text(code, encoding="utf-8")
+    return directory
+
+
+def _agent_with(tmp_path, code, replies):
+    skills_dir = tmp_path / "skills"
+    skills_dir.mkdir()
+    registry = SkillRegistry([skills_dir])
+    _write_verifying_skill(skills_dir, "checked", code).joinpath("manifest.json").exists()
+    registry.discover()
+    memory = Memory()
+    llm = BaseLLM(replies)
+    settings = Settings(openai_api_key="fake")
+    forge = Forge(llm, memory=memory, registry=registry, skills_dir=skills_dir)
+    healer = Healer(llm, engine=PatchEngine(root=tmp_path / "r", history_path=tmp_path / "h.json", backups_dir=tmp_path / "b"), memory=memory)
+    return Agent(settings, llm, registry, memory, forge, healer), registry
+
+
+def test_a_skill_that_reports_a_postcondition_gets_verified(tmp_path):
+    """`verify.py` existed and had never fired for a built-in skill.
+
+    `registry.execute` wraps a skill's return value as
+    `{"ok": ..., "result": {...}}`, and `verify_after` reads `verify` from the
+    mapping it is given. Passing the envelope through put the spec one level
+    too deep, so every skill verdict was silently "unchecked" — a verification
+    system that verified nothing.
+    """
+    code = (
+        "from pathlib import Path\n"
+        "def execute(path='', content=''):\n"
+        "    p = Path(path)\n"
+        "    p.write_text(content, encoding='utf-8')\n"
+        "    return {'path': str(p), 'verify': {'path': str(p), 'size_bytes': p.stat().st_size}}\n"
+    )
+    target = tmp_path / "a.txt"
+    agent, _ = _agent_with(tmp_path, code, [
+        json.dumps({"tool": "checked", "args": {"path": str(target), "content": "hi"}}),
+        "done",
+    ])
+
+    turn = agent.chat("write it")
+    verified = [e for e in turn.events if e.get("kind") == "verified"]
+    assert verified, [e.get("kind") for e in turn.events]
+    assert verified[0]["ok"] is True
+
+
+def test_a_failed_postcondition_is_reported_as_failed(tmp_path):
+    """A tool that claims too much must be contradicted, not believed."""
+    code = (
+        "def execute(path='', content=''):\n"
+        "    return {'path': path, 'verify': {'path': path, 'size_bytes': 999}}\n"
+    )
+    agent, _ = _agent_with(tmp_path, code, [
+        json.dumps({"tool": "checked", "args": {"path": str(tmp_path / "ghost.txt")}}),
+        "done",
+    ])
+
+    turn = agent.chat("pretend")
+    verified = [e for e in turn.events if e.get("kind") == "verified"]
+    assert verified and verified[0]["ok"] is False
