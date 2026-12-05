@@ -23,6 +23,8 @@
     <div class="links">
       <a class="navlink" href="#capabilities" data-en="Capabilities" data-pl="Możliwości">Capabilities</a>
       <a class="navlink" href="#skills" data-en="Skills" data-pl="Umiejętności">Skills</a>
+      <a class="navlink" href="#memory" data-en="Memory" data-pl="Pamięć">Memory</a>
+      <a class="navlink" href="#trust" data-en="Trust" data-pl="Zaufanie">Trust</a>
       <a class="navlink" href="#how" data-en="How it works" data-pl="Jak działa">How it works</a>
       <a class="navlink" href="#compare" data-en="Comparison" data-pl="Porównanie">Comparison</a>
       <a class="navlink" href="#install" data-en="Download" data-pl="Pobierz">Download</a>
@@ -219,6 +221,114 @@
     <p class="aside reveal"
        data-en="And when something is missing: it says so, forges the skill, proves it in the Crucible, loads it, and only then does the work."
        data-pl="A gdy czegoś brakuje: mówi to wprost, wykuwa umiejętność, udowadnia ją w Tygielu, ładuje — i dopiero wtedy wykonuje zadanie.">And when something is missing: it says so, forges the skill, proves it in the Crucible, loads it, and only then does the work.</p>
+  </div>
+</section>
+
+<!-- ── memory ──────────────────────────────────────────────────────── -->
+<section id="memory">
+  <div class="wrap">
+    <div class="sec-head split">
+      <div>
+        <p class="eyebrow" data-en="What it keeps" data-pl="Co pamięta">What it keeps</p>
+        <h2 data-html="1"
+            data-en="Memory you can <em>open in a text editor</em>"
+            data-pl="Pamięć, którą <em>otworzysz w edytorze</em>">Memory you can <em>open in a text editor</em></h2>
+      </div>
+    <p class="sec-lede"
+       data-en="No vector database, no embeddings to re-download, no service to be down. Facts live in one SQLite file beside the app — the same format as your browser history, readable with any SQLite client — and lessons learned from corrections live in the same place. Unfinished work is a separate JSON snapshot you can open and edit."
+       data-pl="Żadnej bazy wektorowej, żadnych embeddings do ponownego ściągania, żadnej usługi, która może paść. Fakty leżą w jednym pliku SQLite obok aplikacji — w tym samym formacie co historia przeglądarki, czytelnym każdym klientem SQLite — a lekcje wyciągnięte z poprawek w tym samym miejscu. Niedokończona praca to osobny zrzut JSON, który otworzysz i poprawisz.">No vector database, no embeddings to re-download, no service to be down. Facts live in one SQLite file beside the app — the same format as your browser history, readable with any SQLite client — and lessons learned from corrections live in the same place. Unfinished work is a separate JSON snapshot you can open and edit.</p>
+    </div>
+
+    <div class="grid c3">
+      <div class="card reveal">
+        <div class="glyph">◇</div>
+        <h3 data-en="Facts, not vibes" data-pl="Fakty, nie odczucia">Facts, not vibes</h3>
+        <p data-en="Every fact carries where it came from — said by you, read from a file, inferred during a task — and every correction becomes a rule for next time. A system that cannot say why it believes something is guessing."
+           data-pl="Każdy fakt niesie źródło — powiedziałeś go, przeczytano z pliku, wywnioskowano w trakcie zadania — a każda poprawka staje się regułą na następny raz. System, który nie umie powiedzieć, dlaczego w coś wierzy, zgaduje.">Every fact carries where it came from — said by you, read from a file, inferred during a task — and every correction becomes a rule for next time. A system that cannot say why it believes something is guessing.</p>
+      </div>
+      <div class="card reveal">
+        <div class="glyph">▤</div>
+        <h3 data-en="Work survives a crash" data-pl="Praca przeżywa crash">Work survives a crash</h3>
+        <p data-en="A workspace snapshot records the task, the plan, the steps done and the next one. Restart the machine mid-job and it picks up where it stopped instead of asking what you were doing."
+           data-pl="Zrzut stanu pracy zapisuje zadanie, plan, wykonane kroki i następny. Zrestartuj maszynę w połowie roboty, a wróci tam, gdzie skończyło, zamiast pytać, co robiliśmy.">A workspace snapshot records the task, the plan, the steps done and the next one. Restart the machine mid-job and it picks up where it stopped instead of asking what you were doing.</p>
+      </div>
+      <div class="card reveal">
+        <div class="glyph">⌫</div>
+        <h3 data-en="Forgetting is a feature" data-pl="Zapominanie to funkcja">Forgetting is a feature</h3>
+        <p data-en="Each memory has an id and can be deleted by it. Nothing is retained silently, and nothing survives a delete — there is no shadow copy to leak later."
+           data-pl="Każde wspomnienie ma identyfikator i można je po nim usunąć. Nic nie jest trzymane po cichu i nic nie przeżywa usunięcia — nie ma ukrytej kopii, która wycieknie później.">Each memory has an id and can be deleted by it. Nothing is retained silently, and nothing survives a delete — there is no shadow copy to leak later.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── voice ───────────────────────────────────────────────────────── -->
+<section id="voice">
+  <div class="wrap">
+    <div class="sec-head split">
+      <div>
+        <p class="eyebrow" data-en="Hands off" data-pl="Bez rąk">Hands off</p>
+        <h2 data-html="1"
+            data-en="It talks, <em>and it waits its turn</em>"
+            data-pl="Mówi, <em>i czeka na swoją kolej</em>">It talks, <em>and it waits its turn</em></h2>
+      </div>
+      <p class="sec-lede"
+         data-en="Speech in, speech out, and a wake word that is matched locally — audio does not leave the machine to decide whether you said its name. Everything it does out loud is also written down, so a misheard command is visible instead of merely embarrassing."
+         data-pl="Mowa na wejściu, mowa na wyjściu, a słowo wybudzające dopasowywane lokalnie — dźwięk nie opuszcza maszyny, żeby ustalić, czy wypowiedziałeś jego imię. Wszystko, co robi na głos, jest też zapisane, więc źle usłyszane polecenie widać, zamiast się go wstydzić.">Speech in, speech out, and a wake word that is matched locally — audio does not leave the machine to decide whether you said its name. Everything it does out loud is also written down, so a misheard command is visible instead of merely embarrassing.</p>
+    </div>
+
+    <div class="grid c2">
+      <div class="card reveal">
+        <div class="glyph">▶</div>
+        <h3 data-en="Streaming, so it starts in 300 ms" data-pl="Strumieniowo, więc zaczyna po 300 ms">Streaming, so it starts in 300 ms</h3>
+        <p data-en="The first sentence is synthesised and played while the rest is still being generated. Waiting for the whole paragraph before the first word is a choice most assistants make and nobody enjoys."
+           data-pl="Pierwsze zdanie jest syntetyzowane i odtwarzane, gdy reszta jeszcze się rodzi. Czekanie na cały akapit przed pierwszym słowem to wybór, który większość asystentów podejmuje, a nikomu się nie podoba.">The first sentence is synthesised and played while the rest is still being generated. Waiting for the whole paragraph before the first word is a choice most assistants make and nobody enjoys.</p>
+      </div>
+      <div class="card reveal">
+        <div class="glyph">◐</div>
+        <h3 data-en="Polish and English, in one run" data-pl="Polski i angielski, w jednym uruchomieniu">Polish and English, in one run</h3>
+        <p data-en="The voice is chosen from the language of each reply, not from one global setting. Ask in Polish, get an answer in Polish, without restarting anything."
+           data-pl="Głos wybierany jest z języka każdej odpowiedzi, nie z jednego globalnego ustawienia. Zapytaj po polsku, dostań odpowiedź po polsku, bez restartowania czegokolwiek.">The voice is chosen from the language of each reply, not from one global setting. Ask in Polish, get an answer in Polish, without restarting anything.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── trust ───────────────────────────────────────────────────────── -->
+<section id="trust">
+  <div class="wrap">
+    <div class="sec-head split">
+      <div>
+        <p class="eyebrow" data-en="Before it acts" data-pl="Zanim zadziała">Before it acts</p>
+        <h2 data-html="1"
+            data-en="Consent is <em>a dialog, not a checkbox</em>"
+            data-pl="Zgoda to <em>dialog, nie checkbox</em>">Consent is <em>a dialog, not a checkbox</em></h2>
+      </div>
+      <p class="sec-lede"
+         data-en="Anything that touches your files, your screen or the network outside the sandbox asks first — in a window that names the exact action, the exact target and the exact skill. &ldquo;Allow everything&rdquo; is not prefilled, not the default, and not remembered unless you say it should be."
+         data-pl="Wszystko, co dotyka twoich plików, ekranu albo sieci poza piaskownicą, pyta najpierw — w oknie, które nazywa dokładnie akcję, dokładnie cel i dokładnie umiejętność. &bdquo;Zezwalaj na wszystko&rdquo; nie jest wstępnie zaznaczone, nie jest domyślne i nie jest zapamiętane, chyba że powiesz, że ma być.">Anything that touches your files, your screen or the network outside the sandbox asks first — in a window that names the exact action, the exact target and the exact skill. &ldquo;Allow everything&rdquo; is not prefilled, not the default, and not remembered unless you say it should be.</p>
+    </div>
+
+    <div class="grid c3">
+      <div class="card reveal">
+        <div class="glyph">✋</div>
+        <h3 data-en="A permission is a declaration" data-pl="Uprawnienie to deklaracja">A permission is a declaration</h3>
+        <p data-en="A skill states what it needs before it runs: read this folder, launch this app, reach this host. A skill that tries to exceed its manifest is stopped by the runtime, not by the model's good manners."
+           data-pl="Umiejętność deklaruje, czego potrzebuje, zanim zadziała: czytaj ten folder, uruchom tę aplikację, wejdź na ten host. Umiejętność, która próbuje wyjść poza manifest, jest zatrzymywana przez runtime, nie przez dobre maniery modelu.">A skill states what it needs before it runs: read this folder, launch this app, reach this host. A skill that tries to exceed its manifest is stopped by the runtime, not by the model's good manners.</p>
+      </div>
+      <div class="card reveal">
+        <div class="glyph">◑</div>
+        <h3 data-en="Dry runs by default" data-pl="Najpierw na próbę">Dry runs by default</h3>
+        <p data-en="Destructive operations take a dry-run flag and their output is shown before the real run. Reorganising a folder prints the move list; you approve it; then it moves."
+           data-pl="Operacje niszczące przyjmują flagę próby i pokazują wynik przed prawdziwym przebiegiem. Porządkowanie folderu wypisuje listę przeniesień; zatwierdzasz; wtedy przenosi.">Destructive operations take a dry-run flag and their output is shown before the real run. Reorganising a folder prints the move list; you approve it; then it moves.</p>
+      </div>
+      <div class="card reveal">
+        <div class="glyph">↺</div>
+        <h3 data-en="Undo is data, not an apology" data-pl="Cofnięcie to dane, nie przeprosiny">Undo is data, not an apology</h3>
+        <p data-en="Every file write keeps the previous bytes. Every patch keeps a backup keyed to its audit entry. `ultron undo` restores the last change and names it."
+           data-pl="Każdy zapis pliku zachowuje poprzednie bajty. Każda poprawka zachowuje kopię powiązaną z wpisem audytu. `ultron undo` przywraca ostatnią zmianę i nazywa ją.">Every file write keeps the previous bytes. Every patch keeps a backup keyed to its audit entry. `ultron undo` restores the last change and names it.</p>
+      </div>
+    </div>
   </div>
 </section>
 
