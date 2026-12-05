@@ -90,7 +90,7 @@ def execute(folder: str = "", dry_run: bool = True, keep_recent_days: int = 0, *
 
         undo.push(f"uporządkowano {base.name} ({moved} plików)", restore, permission="files.write")
 
-    return {
+    result: Dict[str, Any] = {
         "folder": str(base),
         "dry_run": bool(dry_run),
         "would_move": len(plan) if dry_run else 0,
@@ -99,3 +99,10 @@ def execute(folder: str = "", dry_run: bool = True, keep_recent_days: int = 0, *
         "plan": plan[:60],
         "note": "Nothing was changed. Run again with dry_run=false to move the files." if dry_run else "",
     }
+    # A dry run has nothing to check — it claimed nothing. A real run said it
+    # moved files into kind folders, and that is a claim about the disk: check
+    # the first destination exists, so a permission error halfway through is
+    # reported rather than believed.
+    if not dry_run and moves:
+        result["verify"] = {"path": moves[0]["from"]}
+    return result

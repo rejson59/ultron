@@ -256,3 +256,27 @@ def test_a_dry_run_registers_no_undo(registry, tmp_path):
     (dry / "a.png").write_bytes(b"png")
     registry.execute("file_organize", {"folder": str(dry)})
     assert not undo.can_undo()
+
+
+def test_a_dry_run_claims_nothing_to_verify(registry, tmp_path):
+    """A preview must not report a postcondition: it made no claim about disk."""
+    dry = tmp_path / "preview"
+    dry.mkdir()
+    (dry / "a.png").write_bytes(b"png")
+    out = registry.execute("file_organize", {"folder": str(dry)})
+    assert out["ok"]
+    assert "verify" not in out["result"]
+
+
+def test_a_real_organize_reports_where_the_files_went(registry, tmp_path):
+    """The claim is checkable: the first destination is on disk afterwards."""
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "a.png").write_bytes(b"png")
+    (real / "b.txt").write_text("t", encoding="utf-8")
+    out = registry.execute("file_organize", {"folder": str(real), "dry_run": False})
+    assert out["ok"]
+    spec = out["result"]["verify"]
+    from pathlib import Path
+
+    assert Path(spec["path"]).exists()
