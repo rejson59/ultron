@@ -410,6 +410,28 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_habits",
+                    "description": (
+                        "What this user habitually asks for, and when. Use it before proposing a "
+                        "routine or a skill: a request that recurs at the same hour is a habit worth "
+                        "offering, and one spread across the day is not. Reports how many days and "
+                        "how tight the hours are, so you can say why."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "now": {
+                                "type": "BOOLEAN",
+                                "description": "Only habits whose usual hour includes this one.",
+                            }
+                        },
+                        "required": [],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_plan",
                     "description": (
                         "Run a multi-step task as an explicit plan of dependent tool calls. Each step "
@@ -491,6 +513,31 @@ class Agent:
             summary = report.to_dict()
             note("delegate_result", succeeded=summary["succeeded"], failed=summary["failed"])
             return summary
+        if name == "ultron_habits":
+            from . import patterns as patterns_mod
+            from .patterns import PatternStore
+
+            store = PatternStore()
+            chosen = (
+                patterns_mod.due_now(store)
+                if args.get("now")
+                else patterns_mod.habits(store)
+            )
+            return {
+                "habits": [
+                    {
+                        "signature": h.signature,
+                        "peak_hour": h.peak_hour,
+                        "window_hours": h.window_hours,
+                        "days": h.distinct_days,
+                        "count": h.count,
+                        "ready": h.confident,
+                        "explanation": h.render(),
+                    }
+                    for h in chosen
+                ],
+                "note": "ready=false means too few days or too wide a spread to call it a habit",
+            }
         if name == "ultron_plan":
             from . import planner
 
