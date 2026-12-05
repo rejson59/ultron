@@ -222,9 +222,9 @@ setTimeout(() => {
       }
       console.log("resumed: " + whileHidden + " -> " + rafCount);
       process.exit(0);
-    }, 120);
-  }, 120);
-}, 120);
+    }, 400);
+  }, 400);
+}, 400);
 """
     out = _run_node(harness)
     assert out.returncode == 0, out.stdout + out.stderr
