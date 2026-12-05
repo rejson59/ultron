@@ -83,6 +83,24 @@ model nie pisze. Zgoda jest per *odcisk palca* (narzędzie + argumenty), więc
 zgoda na jeden plik nie jest zgodą na każdy. Odmowa jest zapamiętana i nie
 wygasa; brak interfejsu zostawia żądanie jako `PENDING`, nigdy `GRANTED`.
 
+### 6c. `flowstate` — zapis stanu pracy (`core/flowstate.py`)
+
+✅ `src/ultron/workspace.py`. U nich: czyta tytuły wszystkich okien i zgaduje,
+co uruchomić. U nas: **nic nie jest przechwytywane automatycznie** — tytuł okna
+jest treścią, a „zapisz stan pracy" nie może po cichu znaczyć „zapisz nazwy
+wszystkich otwartych dokumentów". Wpisy (url/path/app/command) są deklaratywne,
+czytelne w JSON-ie i odrzucane przy zapisie, jeśli nie da się ich spełnić.
+Przywrócenie domyślnie **na sucho**; częściowe przywrócenie jest raportowane
+jako częściowe.
+
+### 6d. `reminder.py` — rutyny, które nie działają (`patterns.py`)
+
+To nie zarzut do Brahmy, a do nas: `add_routine` **zapisywał** rutynę,
+`due_routines` ją **wyliczał**, API ją **pokazywało** — i nikt jej nigdy nie
+uruchamiał. ✅ `src/ultron/scheduler.py`: pętla w `ultron serve`, obecność
+z sensorium (nieznana = nieobecny), brak powtórki po błędzie, limit przy
+nadrabianiu zaległości.
+
 ### 7. Desktop UX, którego nie mamy
 
 | Moduł | Co robi |
@@ -165,6 +183,21 @@ regexowym planerze.
 
 8. Dashboard web zamiast rozbudowy PyQt — mamy już `web/` i `api.py`.
 9. Android: sparowany klient, nie ADB. To osobny projekt.
+
+## Czego jeszcze nie wzięliśmy — i dlaczego
+
+Uczciwa lista, nie lista pobożnych życzeń.
+
+| Luka | Dlaczego nie teraz |
+|---|---|
+| `intent_dispatcher` (1051 l.) | Zero-opóźnieniowe rozpoznawanie komend przez cache regexów + similarity. My mamy `router.py` + `_classify`; ich przewaga jest w **latencji**, nie w zdolnościach. Mierzalne, ale nie zmienia tego, co Ultron umie. |
+| `net_sentinel` (1199 l.) | Ping, traceroute, speedtest, skan routera. Mamy `net_scan` i `system.network_info`. Reszta to diagnostyka sieciowa, nie agent. |
+| `space_cleaner` (925 l.) | Usuwanie śmieci z dysku. Wymaga bazy „bezpiecznych do usunięcia" ścieżek **per system**; ryzykowne bez realnych testów na każdym z trzech. |
+| `study_guard`, `game_sentinel` | Pomodoro i tryb gry. Nasz `watcher.py` już to sygnalizuje; osobny 700-liniowy moduł to koszt bez nowej zdolności. |
+| `live_voice_engine` (656 l.) | Full-duplex Gemini Live z barge-in. **To realna luka** i najbardziej kosztowna: wymaga dostawcy z Live API, nie da się zrobić „przy okazji". |
+| `brahma-connect-android` | Prawdziwa aplikacja Android + gateway z parowaniem. Osobny projekt (Gradle, APK), nie moduł Pythona. |
+| Dashboard web | Mamy `gui/` (PyQt6) i `web/` (PWA). Brakuje panelu zdalnego. Faza 3. |
+| HUD-y 3D (`globe_window`, `radar_hud`) | Demo, nie narzędzie. |
 
 ## Czego nie robić
 
