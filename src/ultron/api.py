@@ -116,7 +116,19 @@ class UltronService:
             "memory": self.ultron.memory.stats(),
             "mcp": self.mcp.servers(),
             "attention": self.watcher.status()["spoken"][-5:],
+            # None when the platform cannot say: a status endpoint must not
+            # claim the user is present when that was never established.
+            "presence": self._presence(),
         }
+
+    @staticmethod
+    def _presence() -> Dict[str, Any]:
+        try:
+            from . import sensorium
+
+            return sensorium.presence().to_dict()
+        except Exception:
+            return {"active": None, "idle_s": None, "hour": None, "source": "unknown"}
 
     def chat(self, message: str) -> Dict[str, Any]:
         with self._turn_lock:

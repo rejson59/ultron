@@ -128,8 +128,13 @@ regexowym planerze.
    wyniku, który widzi model. Różnica względem Brahmy: sprawdzenie, którego
    **nie da się wykonać, mówi to wprost** („nie sprawdzono"), zamiast zaokrąglać
    do sukcesu. Bez tego „udało się" znaczy „nie rzuciło wyjątku".
-3. **`sensorium`** — rozszerzyć `watcher.py` o fokus okna i idle, ale jako
-   **źródło sygnału dla zegara**, nie jako 1200-liniowy daemon.
+3. ✅ **`src/ultron/sensorium.py`** — zrobione. Obecność użytkownika (idle
+   przez `GetLastInputInfo` / `ioreg` / `loginctl`) podłączona tam, gdzie
+   `watcher.py` **już czytał** `user_active` i `hour` — czyli reguła
+   „późna sesja" po raz pierwszy może zadziałać. Gdy platforma nie umie
+   odpowiedzieć, wynik to `None`, nie `True`. Świadomie **nie** czytamy tytułów
+   okien ani klawiszy: wiedza „ktoś jest" wystarcza, żeby zdecydować, czy
+   mówić; wiedza „co pisze" to inny produkt.
 
 ### Faza 2 — powierzchnia
 
