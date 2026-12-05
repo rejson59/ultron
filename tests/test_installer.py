@@ -185,17 +185,29 @@ def test_a_frozen_build_keeps_data_in_the_profile_not_the_install_dir(tmp_path):
     # the host's assumptions rather than the code.
     import os
 
-    home_var = "APPDATA" if sys.platform == "win32" else "XDG_DATA_HOME"
+    # Exactly the variable paths.ultron_home() reads on each platform: Windows
+    # uses LOCALAPPDATA (per-user, not roaming), macOS ignores XDG entirely and
+    # uses ~/Library, Linux uses XDG_DATA_HOME.
+    if sys.platform == "win32":
+        home_var = "LOCALAPPDATA"
+    elif sys.platform == "darwin":
+        home_var = None
+    else:
+        home_var = "XDG_DATA_HOME"
     env = dict(os.environ)
-    env[home_var] = str(tmp_path / "data")
-    # The test session sets these for its own isolation; the probe must decide
-    # for itself, so they cannot leak into the clean interpreter.
-    for leaking in ("ULTRON_HOME", "XDG_DATA_HOME" if home_var == "APPDATA" else "APPDATA"):
+    if home_var is not None:
+        env[home_var] = str(tmp_path / "data")
+    # The test session sets ULTRON_HOME for its own isolation; the probe must
+    # decide for itself, so it cannot leak into the clean interpreter.
+    for leaking in ("ULTRON_HOME", "LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME"):
         env.pop(leaking, None)
+    if home_var is not None:
+        env[home_var] = str(tmp_path / "data")
 
     out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, env=env, timeout=60)
     assert out.returncode == 0, out.stderr
-    assert str(tmp_path / "data") in out.stdout
+    if home_var is not None:
+        assert str(tmp_path / "data") in out.stdout
     assert "Ultron" in out.stdout
 
     # A source checkout keeps its old behaviour and stays inside the repo.
