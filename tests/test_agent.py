@@ -236,3 +236,55 @@ def test_habits_reach_the_agent_with_the_days_and_the_spread(agent, tmp_path, mo
     assert habit["ready"] is True
     assert habit["peak_hour"] in (7, 8, 9)
     assert "around" in habit["explanation"]
+
+
+# ── consent: a decision the model does not author ──────────────────────────
+
+
+def test_the_model_cannot_switch_off_the_verification_of_its_own_patch(agent, tmp_path, monkeypatch):
+    """The bug this closes: `dry_run: false` from the model also meant
+    `verification=None`, so the model could skip the compile check."""
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path))
+    agent.settings.autonomy = "auto"
+
+    seen = {}
+    agent.healer.heal = lambda tb, **kw: (
+        seen.update(kw) or type("O", (), {"to_dict": lambda self: {"ok": True}})()
+    )
+    # No consent on file, so the action must not proceed at all.
+    result = agent._dispatch("ultron_heal", {"traceback": "tb", "dry_run": False}, lambda k, **p: None)
+
+    assert result["ok"] is False
+    assert result["requires_consent"] == "pending"
+    assert "verification" not in seen, "bez zgody nie wolno nawet próbować"
+
+
+def test_a_heal_is_always_a_proposal_under_confirm(agent):
+    """Under 'confirm' the arguments cannot turn a proposal into an application."""
+    agent.settings.autonomy = "confirm"
+    assert agent._heal_is_dry({"dry_run": False}) is True
+    assert agent._heal_is_dry({"dry_run": True}) is True
+
+
+def test_under_auto_the_model_may_request_a_dry_run_but_not_cancel_one(agent):
+    agent.settings.autonomy = "auto"
+    assert agent._heal_is_dry({"dry_run": True}) is True
+    assert agent._heal_is_dry({}) is True, "domyślnie propozycja, nie aplikacja"
+
+
+def test_an_undecided_request_never_becomes_a_grant(agent, tmp_path, monkeypatch):
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path))
+    decision = agent._ask_consent("ultron_heal", {"traceback": "x"}, reason="test")
+    assert decision.value == "pending"
+
+
+def test_a_stored_grant_lets_the_action_through(agent, tmp_path, monkeypatch):
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path))
+    from ultron.consent import ConsentStore, Decision
+
+    store = ConsentStore()
+    from ultron.consent import Request
+
+    store.record(Request(tool="ultron_heal", args={"traceback": "x"}), Decision.GRANTED)
+
+    assert agent._ask_consent("ultron_heal", {"traceback": "x"}, reason="test").value == "granted"

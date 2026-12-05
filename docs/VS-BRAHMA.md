@@ -72,6 +72,17 @@ Prawdziwy Android (Gradle, `app/`), gateway z pairingiem, autoryzacją,
 `capability_manager`, `command_router`, `discovery`, WebSocket. My mamy
 `android_host.py` — mostek ADB, nie sparowane urządzenie.
 
+### 6b. Bramka potwierdzeń nie do sfałszowania — `core/confirm.py`
+
+U nich: akcja chroniona flagą, którą **model sam podaje** (`confirmed=yes`), więc
+bramka jest sugestią, nie ograniczeniem. U nas był ten sam kształt: `ultron_heal`
+brał `dry_run` z argumentów modelu, a `dry_run=false` ustawiało też
+`verification=None` — model mógł **wyłączyć sprawdzenie własnej poprawki**.
+✅ `src/ultron/consent.py`: decyzja należy do użytkownika, w kanale, którego
+model nie pisze. Zgoda jest per *odcisk palca* (narzędzie + argumenty), więc
+zgoda na jeden plik nie jest zgodą na każdy. Odmowa jest zapamiętana i nie
+wygasa; brak interfejsu zostawia żądanie jako `PENDING`, nigdy `GRANTED`.
+
 ### 7. Desktop UX, którego nie mamy
 
 | Moduł | Co robi |
