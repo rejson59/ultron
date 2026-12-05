@@ -1165,6 +1165,12 @@ def _offer_install() -> bool:
             return False
         if os.environ.get("ULTRON_SKIP_INSTALL") == "1":
             return False
+        # A wizard is a window with buttons. Offering it where windows cannot be
+        # shown means showing one anyway and waiting forever for a click that
+        # never comes — which is exactly what a headless CI runner does. It also
+        # boots the whole CLI in its own process; make that impossible in tests.
+        if os.environ.get("PYTEST_CURRENT_TEST") or not _interactive():
+            return False
     except Exception:
         return False
     try:

@@ -90,3 +90,66 @@ def test_chat_without_a_console_says_how_to_use_it(no_console, isolated_home, ca
     assert booted["yes"] is False, "a refusal must cost nothing"
     printed = capsys.readouterr().out
     assert "ultron gui" in printed and "-m" in printed
+
+
+def test_a_frozen_build_without_a_console_does_not_open_the_installer(monkeypatch):
+    """The wizard is a window. Offering it headlessly means waiting forever.
+
+    This is what hung the Windows and macOS CI jobs for forty minutes: a test
+    ran the real entrypoint, `_offer_install()` saw `sys.frozen`, and a modal
+    tkinter dialog waited for a click that a headless runner can never send.
+    """
+    import sys
+
+    from ultron import cli, installer
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.delenv("ULTRON_SKIP_INSTALL", raising=False)
+    monkeypatch.delenv("ULTRON_NO_ONBOARDING", raising=False)
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setattr(installer, "is_installed", lambda: False)
+
+    called = {"wizard": False}
+
+    def wizard():
+        called["wizard"] = True
+        raise AssertionError("a modal dialog must not be opened")
+
+    monkeypatch.setattr("ultron.install_wizard.run_wizard", wizard)
+
+    class Detached:
+        def isatty(self):
+            return False
+
+    monkeypatch.setattr(cli.sys, "stdin", Detached())
+    assert cli._offer_install() is False
+    assert called["wizard"] is False
+
+
+def test_the_installer_is_still_offered_when_someone_can_click(monkeypatch):
+    """The guard must not break the feature it protects."""
+    import sys
+
+    from ultron import cli, installer
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.delenv("ULTRON_SKIP_INSTALL", raising=False)
+    monkeypatch.delenv("ULTRON_NO_ONBOARDING", raising=False)
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setattr(installer, "is_installed", lambda: False)
+
+    called = {"wizard": False}
+
+    def wizard():
+        called["wizard"] = True
+        return 0
+
+    monkeypatch.setattr("ultron.install_wizard.run_wizard", wizard)
+
+    class Terminal:
+        def isatty(self):
+            return True
+
+    monkeypatch.setattr(cli.sys, "stdin", Terminal())
+    assert cli._offer_install() is True
+    assert called["wizard"] is True
