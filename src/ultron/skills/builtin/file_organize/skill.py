@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List
 
+from ultron import undo
 from ultron.permissions import require
 
 KINDS = {
@@ -50,6 +51,7 @@ def execute(folder: str = "", dry_run: bool = True, keep_recent_days: int = 0, *
         plan.append({"from": str(entry), "to": str(destination), "kind": kind})
 
     moved = 0
+    moves: List[Dict[str, str]] = []
     if not dry_run:
         for item in plan:
             target = Path(item["to"])
@@ -58,7 +60,35 @@ def execute(folder: str = "", dry_run: bool = True, keep_recent_days: int = 0, *
             target.parent.mkdir(exist_ok=True)
             shutil.move(item["from"], str(target))
             item["to"] = str(target)
+            moves.append({"from": str(target), "back": item["from"]})
             moved += 1
+
+    # Sorting a folder is exactly the operation a person regrets: fifty files
+    # are suddenly somewhere else and the original layout exists only in their
+    # memory. `file_write` has had an undo entry since it was written; this one
+    # moved files and offered no way back. Registering a single restore for the
+    # whole batch keeps "undo" meaning "the last thing that happened", not "the
+    # last single file".
+    if moves:
+        def restore() -> str:
+            restored, failed = 0, 0
+            for move in reversed(moves):
+                try:
+                    destination = Path(move["from"])
+                    if not destination.exists():
+                        failed += 1
+                        continue
+                    Path(move["back"]).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.move(move["from"], move["back"])
+                    restored += 1
+                except OSError:
+                    failed += 1
+            note = f"przywrócono {restored} plik(ów) do {base}"
+            if failed:
+                note += f", {failed} nie udało się"
+            return note
+
+        undo.push(f"uporządkowano {base.name} ({moved} plików)", restore, permission="files.write")
 
     return {
         "folder": str(base),

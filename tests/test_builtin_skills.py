@@ -209,3 +209,50 @@ def test_sound_and_screen_needs_a_permission_it_can_name(registry, tmp_path):
         store.grant_all()
     assert "PermissionDenied" in result["error"]
     assert "input.control" in result["error"]
+
+
+def test_organizing_a_folder_can_be_undone(registry, tmp_path):
+    """The operation a person regrets most had no way back.
+
+    `file_organize` moves dozens of files into new subfolders. `file_write` has
+    registered an undo entry since it was written; this skill moved files and
+    offered nothing. Restoring one file at a time would be useless — "undo"
+    means the last action, and the last action was the whole batch.
+    """
+    from ultron import undo
+
+    undo.clear()
+    workspace = tmp_path / "tidy"
+    workspace.mkdir()
+
+    (workspace / "photo.jpg").write_bytes(b"jpeg")
+    (workspace / "notes.txt").write_text("hello", encoding="utf-8")
+    (workspace / "song.mp3").write_bytes(b"mp3")
+    originals = {p.name for p in workspace.iterdir() if p.is_file()}
+
+    applied = registry.execute("file_organize", {"folder": str(workspace), "dry_run": False})
+    assert applied["ok"], applied
+    assert applied["result"]["moved"] == 3
+    assert (workspace / "images" / "photo.jpg").exists()
+
+    outcome = undo.undo()
+    assert outcome["ok"], outcome
+    entry = outcome["undone"][0]
+    assert "uporz" in entry["label"]      # what was undone is named
+    assert "przywrócono 3" in entry["result"]
+
+    # Every file is back where it started, and the kind folders are empty.
+    assert {p.name for p in workspace.iterdir() if p.is_file()} == originals
+    assert (workspace / "notes.txt").read_text(encoding="utf-8") == "hello"
+
+
+def test_a_dry_run_registers_no_undo(registry, tmp_path):
+    """Nothing happened, so there must be nothing to take back."""
+    from ultron import undo
+
+    undo.clear()
+    dry = tmp_path / "dry"
+    dry.mkdir()
+    (dry / "a.png").write_bytes(b"png")
+    registry.execute("file_organize", {"folder": str(dry)})
+    assert not undo.can_undo()
