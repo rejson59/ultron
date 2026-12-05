@@ -147,3 +147,9 @@ jobs:
           # has still failed the person who typed it.
           ultron space "${{ runner.temp }}" --limit 5
           ultron network
+          # A snapshot writes to ULTRON_HOME and a restore must print a plan
+          # without launching anything. On a headless runner both paths are
+          # exercised for real, and a crash in either fails the build.
+          ultron desk save smoke
+          ultron desk restore smoke
+          ultron desk list
