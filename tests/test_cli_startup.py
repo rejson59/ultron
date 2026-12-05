@@ -195,3 +195,41 @@ def test_show_message_refuses_without_a_console(monkeypatch):
     monkeypatch.setattr(cli.sys, "stdin", Detached())
     assert cli._show_message("Ultron", "brak GUI") is False
     assert opened["tk"] is False
+
+
+def test_the_installer_wizard_needs_a_screen_not_just_an_import():
+    """tkinter imports fine on a headless runner; that is not the question.
+
+    The old check asked only whether the import worked, so the wizard opened a
+    window and waited in mainloop() for a click nobody could give. Forty minutes
+    of CI, twice.
+    """
+    from ultron.install_wizard import _has_display
+
+    assert _has_display("posix", {}) is False
+    assert _has_display("posix", {"DISPLAY": ":0"}) is True
+    assert _has_display("posix", {"WAYLAND_DISPLAY": "wayland-0"}) is True
+    assert _has_display("nt", {}) is True, "Windows always has a desktop"
+
+
+def test_the_wizard_is_never_shown_under_pytest(monkeypatch):
+    from ultron import install_wizard
+
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/x.py::test_y")
+    monkeypatch.setenv("DISPLAY", ":0")
+    assert install_wizard._ui_available() is False
+
+
+def test_the_headless_installer_refuses_to_run_under_pytest(monkeypatch, capsys):
+    """It writes to the real install directory; a test must never do that."""
+    from ultron import install_wizard
+
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/x.py::test_y")
+    installed = {"called": False}
+    monkeypatch.setattr(
+        install_wizard.installer, "install", lambda *a, **k: installed.update(called=True)
+    )
+
+    assert install_wizard._run_headless() == 1
+    assert installed["called"] is False
+    assert "pominięta" in capsys.readouterr().out
