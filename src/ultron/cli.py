@@ -803,8 +803,15 @@ def cmd_hardware(args: argparse.Namespace) -> int:
 
     action = getattr(args, "hardware_action", "volume")
     if action == "mute":
-        print(hardware.toggle_mute())
-        return 0
+        result = hardware.toggle_mute()
+        # Same contract as the other two: 0 means it happened. A script that
+        # checks the exit code must not be told a mute succeeded on a machine
+        # with no mixer.
+        if result.get("ok"):
+            print(result.get("muted", True))
+            return 0
+        print(result.get("error") or result, file=sys.stderr)
+        return 1
 
     read = hardware.get_volume if action == "volume" else hardware.get_brightness
     write = hardware.set_volume if action == "volume" else hardware.set_brightness

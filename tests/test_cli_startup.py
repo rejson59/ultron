@@ -339,3 +339,19 @@ def test_doctor_survives_a_hardware_probe_that_raises(capsys, monkeypatch):
     assert "hardware:" in out
     assert "unknown" in out and "boom" in out
     assert code == 0
+
+
+def test_mute_uses_the_same_exit_code_contract_as_volume(capsys, monkeypatch):
+    """A script checking the exit code must be told the truth.
+
+    The first version printed the dict and always returned 0, so a failed mute
+    on a machine with no mixer looked like success to anything scripting it.
+    """
+    from ultron import hardware
+
+    monkeypatch.setattr(hardware, "toggle_mute", lambda: {"ok": False, "error": "no mixer found"})
+    assert cli.cmd_hardware(SimpleNamespace(hardware_action="mute")) == 1
+    assert "no mixer found" in capsys.readouterr().err
+
+    monkeypatch.setattr(hardware, "toggle_mute", lambda: {"ok": True, "muted": True})
+    assert cli.cmd_hardware(SimpleNamespace(hardware_action="mute")) == 0
