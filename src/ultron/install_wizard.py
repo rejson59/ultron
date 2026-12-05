@@ -17,15 +17,39 @@ import threading
 from pathlib import Path
 from typing import Optional
 
+import os
+
 from . import installer
 
 
 def _ui_available() -> bool:
+    """Is there a screen to draw on, not merely a tkinter to import?
+
+    On a headless runner tkinter imports fine and then `Tk()` either fails or —
+    worse — succeeds against a virtual display and `mainloop()` waits forever
+    for a click. That is how the CI job sat on its Test step for forty minutes.
+    Importability is necessary and not sufficient.
+    """
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    if not _has_display(os.name, os.environ):
+        return False
     try:
         import tkinter  # noqa: F401
     except Exception:
         return False
     return True
+
+
+def _has_display(os_name: str, environ) -> bool:
+    """Whether this session has somewhere to put a window.
+
+    Windows always does. Unix might: no DISPLAY and no WAYLAND_DISPLAY means a
+    headless machine, where a window would be opened into nothing and waited on.
+    """
+    if os_name == "nt":
+        return True
+    return bool(environ.get("DISPLAY") or environ.get("WAYLAND_DISPLAY"))
 
 
 def run_wizard() -> int:
@@ -169,7 +193,15 @@ def run_wizard() -> int:
 
 
 def _run_headless() -> int:
-    """No tkinter: install to the default location and print what happened."""
+    """No screen: install to the default location and print what happened.
+
+    Never under pytest, though. This copies files and writes shortcuts into the
+    real user directories; a test run that reached here would install Ultron on
+    whatever machine the suite happened to be running on.
+    """
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        print("Instalacja pominięta: uruchomienie w teście.")
+        return 1
     target = installer.default_install_dir()
 
     def say(text: str) -> None:

@@ -195,3 +195,32 @@ def test_a_frozen_build_keeps_data_in_the_profile_not_the_install_dir(tmp_path):
     out2 = subprocess.run([sys.executable, "-c", probe_source], capture_output=True, text=True, env=env2, timeout=60)
     assert out2.returncode == 0, out2.stderr
     assert out2.stdout.strip().endswith(".ultron")
+
+
+def test_the_wizard_needs_a_screen_not_just_an_importable_tkinter():
+    """tkinter imports fine on a headless runner; that is not the question.
+
+    The old check asked only whether the import worked, so the wizard opened a
+    window and waited in mainloop() for a click nobody could give.
+    """
+    from ultron.install_wizard import _has_display
+
+    assert _has_display("posix", {}) is False
+    assert _has_display("posix", {"DISPLAY": ":0"}) is True
+    assert _has_display("posix", {"WAYLAND_DISPLAY": "wayland-0"}) is True
+    assert _has_display("nt", {}) is True, "Windows always has a desktop"
+
+
+def test_the_headless_installer_refuses_to_run_under_pytest(monkeypatch, capsys):
+    """It writes to the real install directory; a test must never do that."""
+    from ultron import install_wizard
+
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/x.py::test_y")
+    called = {"install": False}
+    monkeypatch.setattr(
+        install_wizard.installer, "install", lambda *a, **k: called.update(install=True)
+    )
+
+    assert install_wizard._run_headless() == 1
+    assert called["install"] is False
+    assert "pominięta" in capsys.readouterr().out
