@@ -49,6 +49,25 @@ def test_logo_is_the_centre_of_the_hero(emblem_module):
     assert logo.getpixel((50, 50)) == source.getpixel((100, 100))
 
 
+def _run_node(harness: str, timeout: int = 60):
+    """Run a JS harness in node, or skip where node is not installed.
+
+    Windows CI has no node. The orb is the only JavaScript in the project and
+    the only way to test it is to run it, so the two Linux runners do that and
+    Windows covers everything else. Failing on Windows for a missing toolchain
+    would hide real failures behind a red build nobody trusts.
+    """
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        import pytest
+
+        pytest.skip("node is not installed; the JS harness runs on the other runners")
+    return subprocess.run([node, "-e", harness], capture_output=True, text=True, cwd=str(ROOT), timeout=timeout)
+
+
 def test_committed_assets_exist_and_are_wired():
     assets = ROOT / "site" / "assets"
     for name in ("ultron-emblem.jpg", "ultron-logo.png", "ultron-logo-96.png"):
@@ -90,8 +109,6 @@ def test_the_orb_keeps_moving_without_a_mouse():
     frame must advance the rotation by itself. If nothing but a pointermove can
     change `spin`, the hero is a still image for everyone who merely reads.
     """
-    import subprocess
-
     harness = r"""
 const fs = require("fs");
 const src = fs.readFileSync("site/assets/orb.js", "utf8");
@@ -144,7 +161,7 @@ setTimeout(() => {
   process.exit(0);
 }, 300);
 """
-    out = subprocess.run(["node", "-e", harness], capture_output=True, text=True, cwd=str(ROOT), timeout=60)
+    out = _run_node(harness)
     assert out.returncode == 0, out.stdout + out.stderr
     assert "frames scheduled with no pointer:" in out.stdout
 
@@ -155,8 +172,6 @@ def test_the_orb_resumes_after_scrolling_away_and_back():
     The old handler set running = true but scheduled no frame, so the loop was
     dead for good after the first time the canvas left the viewport.
     """
-    import subprocess
-
     harness = r"""
 const fs = require("fs");
 const src = fs.readFileSync("site/assets/orb.js", "utf8");
@@ -204,7 +219,7 @@ setTimeout(() => {
   }, 120);
 }, 120);
 """
-    out = subprocess.run(["node", "-e", harness], capture_output=True, text=True, cwd=str(ROOT), timeout=60)
+    out = _run_node(harness)
     assert out.returncode == 0, out.stdout + out.stderr
     assert "resumed:" in out.stdout
 
@@ -216,8 +231,6 @@ def test_the_orb_state_changes_between_frames_without_a_mouse():
     the same geometry. This asserts that the transforms actually advanced, by
     capturing the arguments the canvas is asked to draw.
     """
-    import subprocess
-
     harness = r"""
 const fs = require("fs");
 const src = fs.readFileSync("site/assets/orb.js", "utf8");
@@ -267,7 +280,7 @@ setTimeout(() => {
   }, 400);
 }, 100);
 """
-    out = subprocess.run(["node", "-e", harness], capture_output=True, text=True, cwd=str(ROOT), timeout=60)
+    out = _run_node(harness)
     assert out.returncode == 0, out.stdout + out.stderr
     assert "state moved between frames" in out.stdout
 
@@ -285,8 +298,6 @@ def test_the_orb_moves_with_reduced_motion_and_no_pointer():
     so this reads the live transform. Reduced motion must mean *slower*.
     """
     import json
-    import subprocess
-
     harness = r"""
 const fs = require("fs");
 const src = fs.readFileSync("site/assets/orb.js", "utf8");
@@ -337,7 +348,7 @@ setTimeout(() => {
   }, 2000);
 }, 300);
 """
-    out = subprocess.run(["node", "-e", harness], capture_output=True, text=True, cwd=str(ROOT), timeout=60)
+    out = _run_node(harness)
     assert out.returncode == 0, out.stdout + out.stderr
     result = json.loads(out.stdout.strip().splitlines()[-1])
 
