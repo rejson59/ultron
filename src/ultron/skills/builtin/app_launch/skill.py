@@ -47,9 +47,18 @@ def execute(target: str = "", args: str = "", **_: Any) -> Dict[str, Any]:
         if command[0] not in ("cmd", "open", "gtk-launch") and not shutil.which(command[0]):
             continue
         try:
-            subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             start_new_session=True if os.name != "nt" else False)
-            return {"opened": target, "kind": "app", "command": command}
+            process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       start_new_session=True if os.name != "nt" else False)
+            result = {"opened": target, "kind": "app", "command": command, "pid": process.pid}
+            # "opened" is a claim about the machine, and the machine can
+            # confirm it: a pid that is still alive a moment later means
+            # something started. A launcher that exits immediately (a shell
+            # wrapper, or a macOS `open` that hands off) is not a failure, so
+            # this is reported as a condition for verify.py to judge rather
+            # than checked here.
+            if process.poll() is None:
+                result["verify"] = {"pid": process.pid}
+            return result
         except OSError as exc:
             last = str(exc)
             continue

@@ -280,3 +280,30 @@ def test_a_real_organize_reports_where_the_files_went(registry, tmp_path):
     from pathlib import Path
 
     assert Path(spec["path"]).exists()
+
+
+def test_a_launched_process_reports_a_pid_that_can_be_checked(registry):
+    """"Opened" is a claim about the machine; the machine can confirm it.
+
+    `app_launch` used to return only `{"opened": ...}` — nothing to check, so
+    the verification layer had nothing to verify. A live pid is checkable.
+    """
+    import subprocess
+    import time as _time
+
+    out = registry.execute("app_launch", {"target": "sleep", "args": "2"})
+    if not out["ok"] or "pid" not in out.get("result", {}):
+        pytest.skip("this launcher path is not available on this system")
+
+    pid = out["result"]["pid"]
+    spec = out["result"].get("verify")
+    if not spec:
+        pytest.skip("the launcher exited immediately; nothing to watch")
+    assert spec["pid"] == pid
+
+    from ultron.verify import probe
+
+    verdict = probe(spec)
+    assert verdict.verified is True, verdict.detail
+    subprocess.run(["kill", str(pid)], capture_output=True)
+    _time.sleep(0.05)
