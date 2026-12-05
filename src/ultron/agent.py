@@ -633,6 +633,19 @@ class Agent:
         except Exception:
             logger.debug("pattern recording failed", exc_info=True)
 
+    def _verify_action(self, tool: str, result: Any, note: Event) -> Optional[Any]:
+        """Verify outcomes that can be verified; stay quiet when nothing said how."""
+        try:
+            from . import verify as verify_module
+
+            verdict = verify_module.verify_after(tool, result)
+        except Exception:
+            logger.debug("verification failed to run", exc_info=True)
+            return None
+        if verdict.checked:
+            note("verified", tool=tool, ok=verdict.verified, detail=verdict.detail)
+        return verdict
+
     # ── LLM turn ────────────────────────────────────────────────────────
     def _llm_turn(self, message: str, history: List[Dict[str, str]], note: Event, started: float, events: List[Dict[str, Any]]) -> AgentTurn:
         context = self.memory.build_context(message)
@@ -660,10 +673,18 @@ class Agent:
             note("tool_call", step=step + 1, tool=action["tool"], args=action.get("args", {}))
             result = self._dispatch(action["tool"], action.get("args", {}) or {}, note)
             note("tool_result", tool=action["tool"], ok=not (isinstance(result, dict) and result.get("error")))
+            # A tool that says what should now be true gets checked against the
+            # world. The model is told the verdict either way, including "could
+            # not check" — a claim it cannot distinguish from success is one it
+            # will report as success.
+            verdict = self._verify_action(action["tool"], result, note)
             messages.append({"role": "assistant", "content": reply.text})
+            payload = json.dumps(result, ensure_ascii=False, default=str)[:6000]
+            if verdict is not None:
+                payload += "\n\nVERIFICATION (checked against the machine, not the return value):\n" + verdict.line()
             messages.append({
                 "role": "user",
-                "content": "TOOL RESULT for " + action["tool"] + ":\n" + json.dumps(result, ensure_ascii=False, default=str)[:6000]
+                "content": "TOOL RESULT for " + action["tool"] + ":\n" + payload
                 + "\n\nContinue. If the task is complete, answer in plain text without a JSON action.",
             })
         return AgentTurn(

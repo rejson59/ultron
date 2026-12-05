@@ -179,3 +179,33 @@ def test_a_plan_cannot_contain_itself(agent):
     assert result["succeeded"] == 0
     assert result["steps"][0]["ok"] is False
     assert "nie może wywołać planu" in result["steps"][0]["error"]
+
+
+def test_verification_verdict_is_attached_to_the_tool_result_message(agent, tmp_path):
+    """A tool that declares a condition must reach the model with a verdict.
+
+    Without this, {"ok": true} and "the file is there" are indistinguishable to
+    the model, and it reports the first as the second.
+    """
+    target = tmp_path / "zrobione.txt"
+    target.write_text("x", encoding="utf-8")
+    pushed = []
+
+    agent._dispatch = lambda name, args, note: {
+        "ok": True,
+        "verify": {"path": str(target)},
+    }
+    agent.llm.chat = lambda messages, **kw: (
+        pushed.append(messages[-1]["content"]) or type("R", (), {"text": '{"tool": "x", "args": {}}', "provider": "t"})()
+    )
+
+    # One tool call, then a plain answer so the loop ends.
+    replies = iter(['{"tool": "x", "args": {}}', "Gotowe."])
+    agent.llm.chat = lambda messages, **kw: (
+        pushed.append(messages[-1]["content"]) or type("R", (), {"text": next(replies), "provider": "t"})()
+    )
+    agent._route_locally = lambda *a, **k: None
+    agent.registry.best_match = lambda *a, **k: None
+    agent.chat("zrób coś")
+
+    assert any("VERIFICATION" in message and "potwierdzone" in message for message in pushed)
