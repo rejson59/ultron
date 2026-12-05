@@ -1203,7 +1203,19 @@ def _launch_gui_or_help(parser: argparse.ArgumentParser) -> int:
 
 
 def _show_message(title: str, text: str) -> bool:
-    """Show a dialog if any UI exists. Returns False when it had to give up."""
+    """Show a dialog if any UI exists. Returns False when it had to give up.
+
+    Never under pytest or without an interactive session: a message box is a
+    modal window, and in a headless runner it waits for a click that can never
+    come. That is how a CI job sat on its Test step for forty minutes — the
+    dialog's own frame was the last line in the log.
+    """
+    if os.environ.get("PYTEST_CURRENT_TEST") or not _interactive():
+        try:
+            print(text)
+        except Exception:
+            pass
+        return False
     try:
         import tkinter
         from tkinter import messagebox

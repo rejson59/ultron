@@ -11,6 +11,7 @@ about the error dialog. These tests pin the environment, not just the call.
 
 from __future__ import annotations
 
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -153,3 +154,44 @@ def test_the_installer_is_still_offered_when_someone_can_click(monkeypatch):
     monkeypatch.setattr(cli.sys, "stdin", Terminal())
     assert cli._offer_install() is True
     assert called["wizard"] is True
+
+
+def test_show_message_never_opens_a_modal_window_under_pytest(monkeypatch):
+    """This is the actual line the CI log stopped on.
+
+    `_launch_gui_or_help` falls back to `_show_message` when PyQt6 is missing —
+    which it is in CI — so a message box opened and waited for a click. The
+    guard belongs here, not only in the installer offer.
+    """
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/x.py::test_y")
+    opened = {"tk": False}
+
+    class FakeTk:
+        def __init__(self):
+            opened["tk"] = True
+
+    monkeypatch.setitem(sys.modules, "tkinter", type(sys)("tkinter"))
+    monkeypatch.setattr("tkinter.Tk", FakeTk, raising=False)
+
+    assert cli._show_message("Ultron", "brak GUI") is False
+    assert opened["tk"] is False, "a modal window must not be created"
+
+
+def test_show_message_refuses_without_a_console(monkeypatch):
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    opened = {"tk": False}
+
+    class FakeTk:
+        def __init__(self):
+            opened["tk"] = True
+
+    monkeypatch.setitem(sys.modules, "tkinter", type(sys)("tkinter"))
+    monkeypatch.setattr("tkinter.Tk", FakeTk, raising=False)
+
+    class Detached:
+        def isatty(self):
+            return False
+
+    monkeypatch.setattr(cli.sys, "stdin", Detached())
+    assert cli._show_message("Ultron", "brak GUI") is False
+    assert opened["tk"] is False
