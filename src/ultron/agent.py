@@ -379,6 +379,31 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_network",
+                    "description": (
+                        "Who is on this network: the gateway, every device in the ARP "
+                        "table with its vendor, and — only when probe=true — which "
+                        "management ports answer. Read-only by default; nothing is "
+                        "scanned unless the user asked for it."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "probe": {
+                                "type": "BOOLEAN",
+                                "description": (
+                                    "Also connect to management ports on known devices. "
+                                    "This is traffic — use it only when the user asked "
+                                    "what is exposed, not on every check."
+                                ),
+                            },
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_hardware",
                     "description": (
                         "Read or change the machine's volume and screen brightness. "
@@ -676,6 +701,14 @@ class Agent:
             if action == "files":
                 return {"files": space_mod.biggest_files(root)}
             return space_mod.scan(root).to_dict()
+        if name == "ultron_network":
+            from . import netwatch
+
+            note("tool", tool=name, action="network")
+            rep = netwatch.report(probe_ports=bool(args.get("probe")))
+            payload = rep.to_dict()
+            payload["advice"] = rep.advise()
+            return payload
         if name == "ultron_hardware":
             from . import hardware
 

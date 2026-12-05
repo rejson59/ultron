@@ -89,7 +89,7 @@ setTimeout(() => {
   check("the progress rail exists", !!d.querySelector(".rail i"));
   check("a nav link is marked as the current section",
     d.querySelectorAll("nav a.navlink.here").length >= 1);
-  check("the tool list has eighteen rows", d.querySelectorAll("#tools .tool").length === 18,
+  check("the tool list has nineteen rows", d.querySelectorAll("#tools .tool").length === 19,
     d.querySelectorAll("#tools .tool").length);
 
   const nums = [...d.querySelectorAll(".num")].map((n) => Number(n.textContent));

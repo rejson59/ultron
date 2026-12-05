@@ -824,6 +824,15 @@ def cmd_space(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_network(args: argparse.Namespace) -> int:
+    """Who is on this network. Reads; does not scan unless asked."""
+    from . import netwatch
+
+    report = netwatch.report(probe_ports=args.probe)
+    print(netwatch.summary(report))
+    return 0
+
+
 def cmd_hardware(args: argparse.Namespace) -> int:
     """Volume, brightness and mute — the CLI face of :mod:`ultron.hardware`.
 
@@ -1051,6 +1060,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--files", action="store_true", help="list the largest individual files")
     sp.add_argument("--limit", type=int, default=10)
     sp.set_defaults(func=cmd_space)
+
+    np = sub.add_parser("network", help="who is on this network (read-only)")
+    np.add_argument("--probe", action="store_true",
+                    help="also check which management ports answer (sends traffic)")
+    np.set_defaults(func=cmd_network)
 
     vol = sub.add_parser("volume", help="read or set the output volume")
     vol.add_argument("percent", nargs="?", type=float, help="0-100; omit to read the current level")

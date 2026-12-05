@@ -67,7 +67,7 @@ def test_the_section_markers_are_sequential(page):
 
 
 def test_the_tool_section_lists_exactly_the_agent_tools(page):
-    """The page says 'eighteen tools'. Count what the agent actually exposes."""
+    """The page says 'nineteen tools'. Count what the agent actually exposes."""
     src = (SITE.parent / "src" / "ultron" / "agent.py").read_text(encoding="utf-8")
     names = set(re.findall(r'name["\']?\s*:\s*["\'](ultron_[a-z_]+)["\']', src))
     html = INDEX.read_text(encoding="utf-8")
