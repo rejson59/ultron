@@ -69,10 +69,30 @@ jobs:
           if command -v timeout >/dev/null 2>&1; then DEADLINE="timeout 120"; fi
           if [ "${{ runner.os }}" != "Windows" ]; then chmod +x "dist/$NAME"; fi
 
+          # A windowed build has sys.stdin == None for real, which is the exact
+          # condition that made v0.4.0 crash with
+          # "AttributeError: NoneType object has no attribute isatty".
+          # These commands therefore exercise the failing path for real, not in
+          # a simulation. A fresh home makes the first-run steps actually run
+          # instead of being skipped as "already done".
+          export ULTRON_HOME="$(mktemp -d)"
           $DEADLINE "./dist/$NAME" --version
           $DEADLINE "./dist/$NAME" doctor || echo "doctor reported problems (not fatal)"
           # `setup --help` proves the installer is wired into the binary.
           $DEADLINE "./dist/$NAME" setup --help > /dev/null
+
+          # A crash in a first-run helper used to be swallowed by a windowed
+          # build: no console, so the traceback went nowhere and the app simply
+          # did not start. The log is the only evidence available from outside
+          # the process, so assert it is clean.
+          if [ -f "$ULTRON_HOME/ultron.log" ]; then
+            if grep -qE "AttributeError|Traceback" "$ULTRON_HOME/ultron.log"; then
+              echo "::error::the binary logged a traceback:"
+              cat "$ULTRON_HOME/ultron.log"
+              exit 1
+            fi
+            echo "log clean: $ULTRON_HOME/ultron.log"
+          fi
           echo "SMOKE OK: $NAME started, identified itself and exposed 'setup'"
 
       - name: Package the phone PWA next to the binary
