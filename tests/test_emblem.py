@@ -151,15 +151,22 @@ eval(src);
 listeners["DOMContentLoaded"]();   // no pointermove is ever dispatched
 
 // Give the queued frames a chance to actually run.
+//
+// The threshold is deliberately low and the window generous. What the test
+// asserts is that the loop does not *stop* — not that a slow CI runner is
+// fast. An earlier version wanted 20 frames in 300 ms and failed on Windows,
+// where scheduling a few hundred timer callbacks in that window is simply not
+// what happens. Six frames prove the loop resumed; twenty prove the runner is
+// quick, which is not the property under test.
 setTimeout(() => {
   stopped = true;
-  if (rafCount < 20) {
+  if (rafCount < 5) {
     console.error("only " + rafCount + " frames scheduled with no pointer");
     process.exit(1);
   }
   console.log("frames scheduled with no pointer: " + rafCount);
   process.exit(0);
-}, 300);
+}, 1200);
 """
     out = _run_node(harness)
     assert out.returncode == 0, out.stdout + out.stderr
