@@ -824,6 +824,42 @@ def cmd_space(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_desk(args: argparse.Namespace) -> int:
+    """Save or put back the desktop. A restore prints a plan unless --apply."""
+    from . import deskstate
+
+    action = args.desk_action
+    if action == "save":
+        snap = deskstate.snapshot(args.name, notes=args.notes or "")
+        print(f"saved '{snap.name}' — {snap.summary()}")
+        return 0
+    if action == "list":
+        print(deskstate.summary())
+        return 0
+    if action == "forget":
+        if not deskstate.forget(args.name):
+            print(f"no snapshot called '{args.name}'", file=sys.stderr)
+            return 1
+        print(f"forgotten '{args.name}'")
+        return 0
+    # restore
+    plan, log = deskstate.restore(args.name, apply=args.apply)
+    if plan.snapshot and not deskstate.load(args.name):
+        print(f"no snapshot called '{args.name}'", file=sys.stderr)
+        return 1
+    if args.apply:
+        print(plan.describe())
+        print()
+        for line in log:
+            print(f"  {line}")
+    else:
+        print(plan.describe())
+        if plan.runnable:
+            print()
+            print("Nothing has been started. Add --apply to do it.")
+    return 0
+
+
 def cmd_network(args: argparse.Namespace) -> int:
     """Who is on this network. Reads; does not scan unless asked."""
     from . import netwatch
@@ -1065,6 +1101,14 @@ def build_parser() -> argparse.ArgumentParser:
     np.add_argument("--probe", action="store_true",
                     help="also check which management ports answer (sends traffic)")
     np.set_defaults(func=cmd_network)
+
+    dp = sub.add_parser("desk", help="save or restore the desktop (restore is a plan first)")
+    dp.add_argument("desk_action", choices=["save", "restore", "list", "forget"], nargs="?", default="list")
+    dp.add_argument("name", nargs="?", default="default")
+    dp.add_argument("--notes", help="why this snapshot exists")
+    dp.add_argument("--apply", action="store_true",
+                    help="actually start the programs; without it, only the plan is printed")
+    dp.set_defaults(func=cmd_desk)
 
     vol = sub.add_parser("volume", help="read or set the output volume")
     vol.add_argument("percent", nargs="?", type=float, help="0-100; omit to read the current level")

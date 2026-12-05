@@ -379,6 +379,43 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_desk",
+                    "description": (
+                        "Save or restore the desktop: which applications were open, "
+                        "their project folders, and browser tabs. Restoring returns a "
+                        "plan and starts nothing unless apply=true. Never claim a "
+                        "restore happened without apply=true."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "action": {
+                                "type": "STRING",
+                                "description": "save, restore, list or forget; list is the default",
+                            },
+                            "name": {
+                                "type": "STRING",
+                                "description": "Name of the snapshot; 'default' if the user gave none.",
+                            },
+                            "notes": {
+                                "type": "STRING",
+                                "description": "Why this snapshot exists, in the user's words.",
+                            },
+                            "apply": {
+                                "type": "BOOLEAN",
+                                "description": (
+                                    "Actually launch the programs. Only true when the "
+                                    "user asked to restore, not when they asked what "
+                                    "restoring would do."
+                                ),
+                            },
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_network",
                     "description": (
                         "Who is on this network: the gateway, every device in the ARP "
@@ -701,6 +738,22 @@ class Agent:
             if action == "files":
                 return {"files": space_mod.biggest_files(root)}
             return space_mod.scan(root).to_dict()
+        if name == "ultron_desk":
+            from . import deskstate as desk
+
+            action = str(args.get("action", "list")).strip().lower()
+            snap_name = str(args.get("name") or "default")
+            note("tool", tool=name, action=action)
+            if action == "save":
+                snap = desk.snapshot(snap_name, notes=str(args.get("notes") or ""))
+                return {"saved": snap.name, "summary": snap.summary(), "apps": [a.to_dict() for a in snap.apps]}
+            if action == "forget":
+                return {"forgotten": snap_name, "existed": desk.forget(snap_name)}
+            if action == "restore":
+                plan, log = desk.restore(snap_name, apply=bool(args.get("apply")))
+                return {"plan": plan.to_dict(), "describe": plan.describe(), "log": log,
+                        "started": bool(args.get("apply"))}
+            return {"snapshots": desk.stored(), "summary": desk.summary()}
         if name == "ultron_network":
             from . import netwatch
 

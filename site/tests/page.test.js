@@ -78,7 +78,7 @@ check("English comes back",
 const card = d.querySelector("[data-copy]");
 const wanted = card.dataset.copy;
 click(card);
-check("the command cards hold thirteen real commands", d.querySelectorAll(".cmd-card").length === 13,
+check("the command cards hold fifteen real commands", d.querySelectorAll(".cmd-card").length === 15,
   d.querySelectorAll(".cmd-card").length);
 
 setTimeout(() => {
@@ -89,7 +89,7 @@ setTimeout(() => {
   check("the progress rail exists", !!d.querySelector(".rail i"));
   check("a nav link is marked as the current section",
     d.querySelectorAll("nav a.navlink.here").length >= 1);
-  check("the tool list has nineteen rows", d.querySelectorAll("#tools .tool").length === 19,
+  check("the tool list has twenty rows", d.querySelectorAll("#tools .tool").length === 20,
     d.querySelectorAll("#tools .tool").length);
 
   const nums = [...d.querySelectorAll(".num")].map((n) => Number(n.textContent));
