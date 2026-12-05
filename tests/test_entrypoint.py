@@ -80,3 +80,43 @@ def test_a_crash_is_written_down_instead_of_vanishing(frozen_env, monkeypatch):
     logged = _log_file(frozen_env).read_text(encoding="utf-8")
     assert "unhandled exception" in logged
     assert "boom during startup" in logged
+
+
+def test_a_startup_crash_never_opens_a_message_box(monkeypatch):
+    """The real cause of the forty-minute CI hang.
+
+    `_explain_failure` opened a tkinter error box to report a crash. In a
+    headless runner the box exists and waits for a click, so the very code that
+    reported failures could not finish reporting one.
+    """
+    import types
+
+    opened = {"dialog": False}
+
+    class FakeTk:
+        def __init__(self):
+            opened["dialog"] = True
+
+        def __getattr__(self, _name):
+            return lambda *a, **k: None
+
+    fake = types.ModuleType("tkinter")
+    fake.Tk = FakeTk
+    box = types.ModuleType("tkinter.messagebox")
+    box.showerror = lambda *a, **k: opened.update(dialog=True)
+    box.showinfo = box.showerror
+    monkeypatch.setitem(sys.modules, "tkinter", fake)
+    monkeypatch.setitem(sys.modules, "tkinter.messagebox", box)
+
+    import ultron.cli as cli
+
+    def boom(*_a, **_k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(cli, "main", boom)
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/test_entrypoint.py::x")
+
+    with pytest.raises(SystemExit):
+        runpy.run_path(str(ENTRYPOINT), run_name="__main__")
+
+    assert opened["dialog"] is False, "a crash report must not wait for a click"

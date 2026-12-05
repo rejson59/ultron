@@ -47,6 +47,24 @@ def _explain_failure(log_path) -> None:
         + (tail or "Brak szczegółów.")
         + ("\n\nPełny log: " + str(log_path) if log_path else "")
     )
+    # A message box is a modal window, and a modal window in a session with
+    # nobody at the keyboard waits forever. That is not hypothetical: it is
+    # what hung the Windows and macOS CI jobs for forty minutes apiece, because
+    # this function runs in tests that deliberately make the CLI crash. Under
+    # pytest, or with no console and no display, write it down instead.
+    import os
+
+    headless = (
+        os.environ.get("PYTEST_CURRENT_TEST")
+        or not sys.stdin
+        or (os.name != "nt" and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"))
+    )
+    if headless:
+        try:
+            print(message, file=sys.__stderr__ or sys.stderr)
+        except Exception:
+            pass
+        return
     # Tk is not guaranteed: a slim Python or a headless Linux box has no
     # tkinter. The failure must still be visible, so try each route in turn.
     try:
