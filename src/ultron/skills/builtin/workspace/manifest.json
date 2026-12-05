@@ -1,0 +1,45 @@
+{
+  "name": "workspace",
+  "description": "Save where the user is working — pages, files, folders, apps, commands — under a name, and reopen it later. Restore is a dry run unless the user asks for the real thing; anything that cannot be reopened is named, not dropped.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "save my workspace",
+    "save state",
+    "restore workspace",
+    "zapisz stan pracy",
+    "przywróć stan",
+    "wróć do pracy",
+    "gdzie skończyłem"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "action": {
+        "type": "STRING",
+        "description": "'save', 'list', 'show', 'restore' or 'delete'."
+      },
+      "name": {
+        "type": "STRING",
+        "description": "Workspace name, for every action except 'list'."
+      },
+      "entries": {
+        "type": "ARRAY",
+        "description": "For 'save': [{kind: url|path|app|command, target, label?, args?}].",
+        "items": {"type": "OBJECT"}
+      },
+      "apply": {
+        "type": "BOOLEAN",
+        "description": "For 'restore': false (default) shows what would open; true actually opens it."
+      }
+    },
+    "required": ["action"]
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": true
+  },
+  "tags": ["device", "builtin"],
+  "author": "ultron-builtin"
+}
