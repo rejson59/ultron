@@ -86,13 +86,18 @@ jobs:
         if: cancelled() || failure()
         shell: bash
         run: |
-          {
-            echo "### Ostatnie testy przed zatrzymaniem"
-            echo '```'
-            grep -E "PASSED|FAILED|ERROR|SKIPPED" pytest.log | tail -12 || echo "(pytest nie zdążył nic wypisać)"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY" || true
-          echo "::error title=pytest::Test nie zakończył się — nazwa jest w podsumowaniu kroku"
+          # ::error:: lines become check-run annotations, and annotations are the
+          # one output the API serves without a token. A step summary is nicer
+          # to read but the jobs API does not expose it, so it was invisible.
+          last=$(grep -E "PASSED|FAILED|ERROR|SKIPPED" pytest.log | tail -1 || true)
+          if [ -z "$last" ]; then
+            echo "::error title=pytest::pytest nie wypisał ANI JEDNEGO wyniku — zawiesił się przed pierwszym testem"
+          else
+            echo "::error title=pytest::zatrzymano na: $last"
+            grep -E "PASSED|FAILED|ERROR|SKIPPED" pytest.log | tail -6 | while read -r line; do
+              echo "::warning title=pytest::poprzednie: $line"
+            done
+          fi
 
       - name: Test summary
         # Always, not only on failure: the tail is what identifies the hanging

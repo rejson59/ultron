@@ -83,6 +83,9 @@ filterwarnings = ["ignore::DeprecationWarning"]
 # naming the test, which is the difference between a bug we can fix and a
 # spinner. The signal is not SIGALRM, so it works on Windows too.
 timeout = 120
+# The timeout above covers the test body, not the fixtures that clean up after
+# it. macOS sat in teardown for fourteen minutes without naming anything.
+timeout_func_only = false
 
 [tool.ruff]
 line-length = 110
