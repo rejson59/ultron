@@ -162,3 +162,36 @@ def test_validate_rejects_command_outside_the_allowlist(tmp_path):
     ok, reason = manager.validate(MCPServerConfig(name="evil", command=r"C:\tools\curl.exe", args=[]))
     assert ok is False
     assert "allowlist" in reason
+
+
+def test_the_recipes_cover_what_brahma_had_as_separate_actions():
+    """Image generation, YouTube and weather were separate modules there.
+
+    Here they are configurations, so the same three capabilities cost no new
+    code to maintain — and they stay disabled until the user decides.
+    """
+    for name in ("image", "youtube", "weather", "brave-search"):
+        assert name in recipes.RECIPES, f"brak przepisu {name}"
+        config = recipes.config_for(name)
+        assert config["enabled"] is False, "przepis nigdy nie włącza się sam"
+
+
+def test_a_recipe_that_needs_a_key_says_which_one():
+    """Every secret is blank, so a missing key fails loudly instead of silently.
+
+    A non-secret default (IMAGE_PROVIDER=openai) is a suggestion and is allowed;
+    what must never ship is a plausible-looking placeholder token that turns a
+    broken setup into a confusing one.
+    """
+    secret_hints = ("KEY", "SECRET", "TOKEN", "PASSWORD")
+    for name, recipe in recipes.RECIPES.items():
+        for key, value in recipe.get("env", {}).items():
+            assert key.isupper(), f"{name}: {key} ma wyglądać na zmienną środowiskową"
+            if any(hint in key for hint in secret_hints):
+                assert value == "", f"{name}: {key} to sekret i nie może mieć wartości"
+
+
+def test_every_recipe_explains_its_risk_in_its_notes():
+    """A recipe with no notes is one nobody reviewed."""
+    for name, recipe in recipes.RECIPES.items():
+        assert recipe.get("notes", "") != "" or name in ("time",), f"{name} bez uwag"

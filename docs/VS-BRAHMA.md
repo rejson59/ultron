@@ -138,9 +138,15 @@ regexowym planerze.
 
 ### Faza 2 — powierzchnia
 
-4. `system_control`: jasność, mysz, klawiatura, hotkey globalny.
-5. Pamięć: graph nawyków nad istniejącym `patterns.py`.
-6. Recipes: YouTube, Spotify, image generation — jako MCP, nie nowy kod.
+4. ✅ `src/ultron/hardware.py` — głośność i jasność (pycaw / osascript /
+   pactl-amixer / sysfs-xrandr), z undo i `capabilities()`, które mówi, czego ta
+   maszyna **nie** umie. Skill: `sound_and_screen`.
+5. ✅ **graf nawyków** w `patterns.py` — godzina liczona **na okręgu**
+   (`circular_hour`), bo średnia 23:00 i 01:00 to południe. Próg ufności:
+   ≥3 dni **i** rozrzut < 1 radian. Narzędzie `ultron_habits` + `/api/patterns`.
+6. ✅ przepisy MCP: `image`, `youtube`, `weather`, `brave-search` — jako
+   konfiguracja, nie kod. Wszystkie wyłączone domyślnie, sekrety puste.
+   Mysz i hotkey globalny: ⬜ (świadomie poza zakresem — patrz niżej).
 7. `flowstate` w wersji uczciwej: zapis i przywrócenie **naszych** okien, nie
    całego desktopu (to wymaga uprawnień, których nie chcemy).
 
