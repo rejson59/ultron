@@ -305,11 +305,16 @@ def test_a_multi_step_request_tells_the_model_about_ultron_plan(agent):
 
 
 def test_a_simple_request_pays_nothing_for_the_check(agent):
-    """A one-line command must not carry plan advice it cannot use."""
+    """A one-line command must not carry plan advice it cannot use.
+
+    The tool itself is always in the catalogue now — that is the list of what
+    exists. What must be absent is the *suggestion*, the sentence added for
+    requests shaped like several steps.
+    """
     agent.llm.replies = ["ok"]
     agent.chat("otworz Spotify")
     system = agent.llm.seen[0][0]["content"]
-    assert "ultron_plan" not in system
+    assert "kilka kroków" not in system and "several steps" not in system
 
 
 def test_the_plan_suggestion_is_an_event_not_a_silent_decision(agent):
@@ -318,3 +323,46 @@ def test_the_plan_suggestion_is_an_event_not_a_silent_decision(agent):
     turn = agent.chat("usun kazdy plik starszy niz miesiac z Pobranych")
     kinds = [e.get("kind") for e in turn.events]
     assert "plan_suggested" in kinds
+
+
+# ── the tool catalogue ───────────────────────────────────────────────────
+def test_the_prompt_names_every_tool_the_agent_can_call(agent):
+    """`self.tools` was built and never shown. Models invented names instead.
+
+    Every invented name came back as "unknown tool". The fix is not to be more
+    forgiving about unknown names — it is to say which names exist.
+    """
+    agent.llm.replies = ["ok"]
+    agent.chat("hi")
+    system = agent.llm.seen[0][0]["content"]
+    for tool in agent.tools:
+        name = tool["function"]["name"]
+        assert name in system, name
+
+
+def test_the_prompt_states_the_json_action_protocol(agent):
+    """Without this a model answers in prose and never calls a tool at all."""
+    agent.llm.replies = ["ok"]
+    agent.chat("hi")
+    system = agent.llm.seen[0][0]["content"]
+    assert '"tool"' in system
+    assert '"args"' in system
+
+
+def test_the_catalogue_stays_small_enough_to_send_every_turn(agent):
+    """Sixteen full JSON Schemas would be thousands of tokens, every turn."""
+    catalogue = agent._tool_catalogue()
+    assert len(catalogue) < 3500, len(catalogue)
+    # One line per tool, not a schema dump.
+    assert catalogue.count("\n- ") == len(agent.tools)
+
+
+def test_a_tool_with_required_arguments_shows_them(agent):
+    catalogue = agent._tool_catalogue()
+    assert "ultron_forge_skill(goal)" in catalogue
+
+
+def test_an_agent_with_no_tools_adds_nothing_to_the_prompt(agent):
+    """A stripped-down build must not get an empty section header."""
+    agent.tools = []
+    assert agent._tool_catalogue() == ""

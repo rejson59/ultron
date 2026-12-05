@@ -203,6 +203,43 @@ class Agent:
         return args
 
     # ── tools ───────────────────────────────────────────────────────────
+    def _tool_catalogue(self) -> str:
+        """A compact list of what this agent can actually call, for the prompt.
+
+        It is built from ``self.tools``, which existed from the beginning and was
+        only ever used to *advertise* capability to a provider — never shown to
+        the model. The consequence was visible in real use: a model that has not
+        been told the tool names invents plausible ones, and every invented name
+        comes back as "unknown tool". The JSON action protocol below also needs
+        stating; without it a model answers in prose and never acts at all.
+
+        Kept terse on purpose. Sixteen tools with full JSON Schemas would be
+        thousands of tokens on every turn, most of it describing arguments the
+        model can infer from the name and description.
+        """
+        lines = []
+        for tool in self.tools:
+            function = tool.get("function") or {}
+            name = function.get("name")
+            if not name:
+                continue
+            summary = (function.get("description") or "").strip().split("\n")[0]
+            if len(summary) > 110:
+                summary = summary[:107].rstrip() + "…"
+            required = (function.get("parameters") or {}).get("required") or []
+            args = ", ".join(str(a) for a in required) if required else ""
+            lines.append(f"- {name}({args}): {summary}" if args else f"- {name}: {summary}")
+        if not lines:
+            return ""
+        return (
+            "## Calling a tool\n"
+            "To act, reply with one JSON object and nothing else:\n"
+            '{\"tool\": \"<name>\", \"args\": { ... }}\n'
+            "You will receive the result and may act again. When the request is "
+            "answered, reply in plain text with no JSON. Use only these names:\n"
+            + "\n".join(lines)
+        )
+
     def _build_tools(self) -> List[Dict[str, Any]]:
         tools = list(self.registry.tool_declarations())
         if self.mcp is not None:
@@ -758,6 +795,9 @@ class Agent:
     def _llm_turn(self, message: str, history: List[Dict[str, str]], note: Event, started: float, events: List[Dict[str, Any]]) -> AgentTurn:
         context = self.memory.build_context(message)
         system = SYSTEM_PROMPT + ("\n\n" + context if context else "")
+        catalogue = self._tool_catalogue()
+        if catalogue:
+            system += "\n\n" + catalogue
         # A request that is shaped like several steps gets told so. This is the
         # one place where the agent nudges the model towards ultron_plan; it is
         # a hint in the prompt, not an override, so a simple request is
