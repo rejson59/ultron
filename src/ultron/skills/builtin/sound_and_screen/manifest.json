@@ -1,0 +1,52 @@
+{
+  "name": "sound_and_screen",
+  "description": "Read or set the system volume and screen brightness, or mute the speakers. Changes are reversible with undo. If this machine has no controllable backlight or no audio mixer, the answer says which and why.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "volume",
+    "louder",
+    "quieter",
+    "mute",
+    "brightness",
+    "głośność",
+    "głośniej",
+    "ciszej",
+    "wycisz",
+    "jasność",
+    "jaśniej",
+    "ciemniej"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "target": {
+        "type": "STRING",
+        "description": "'volume', 'brightness' or 'mute'."
+      },
+      "action": {
+        "type": "STRING",
+        "description": "'get' (default) or 'set'."
+      },
+      "percent": {
+        "type": "INTEGER",
+        "description": "0-100, for action='set'. Values outside are clamped and the answer says so."
+      },
+      "capabilities": {
+        "type": "BOOLEAN",
+        "description": "When true, report what this machine can control instead of changing anything."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "none",
+    "subprocess": true
+  },
+  "tags": [
+    "device",
+    "builtin"
+  ],
+  "author": "ultron-builtin"
+}
