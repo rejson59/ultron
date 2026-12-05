@@ -52,10 +52,15 @@ def test_logo_is_the_centre_of_the_hero(emblem_module):
 def _run_node(harness: str, timeout: int = 60):
     """Run a JS harness in node, or skip where node is not installed.
 
-    Windows CI has no node. The orb is the only JavaScript in the project and
-    the only way to test it is to run it, so the two Linux runners do that and
-    Windows covers everything else. Failing on Windows for a missing toolchain
-    would hide real failures behind a red build nobody trusts.
+    Node is not guaranteed on any runner — it happens to be present on all
+    three today, which is why the orb harness runs everywhere. The skip is for
+    a future runner that lacks it: failing because a toolchain is absent hides
+    real failures behind a red build nobody trusts.
+
+    Two corrections learned the hard way: the threshold inside a harness must
+    assert the property under test (does the loop keep running) and not the
+    runner's speed, and a harness that spawns a GUI application can block for
+    minutes on macOS. Both are why these tests measure state, not throughput.
     """
     import shutil
     import subprocess

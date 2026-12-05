@@ -61,3 +61,4 @@ def test_event_trace_colours_known_kinds(qapp, isolated_home):
     trace.add_event({"kind": "tool_call", "tool": "ultron_forge_skill"})
     trace.add_event({"kind": "unknown_kind"})
     assert "ultron_forge_skill" in trace.toPlainText()
+

@@ -79,20 +79,7 @@ class ActivityTrace(QTextEdit):
     def add_event(self, event: Dict[str, Any]) -> None:
         kind = event.get("kind", "?")
         dt = time.monotonic() - self._start
-        colour = {
-            "intent": theme.CYAN,
-            "tool_call": theme.AMBER,
-            "tool_result": theme.GREEN,
-            "tool": theme.AMBER,
-            "forge": theme.GREEN,
-            "heal": theme.GREEN,
-            "skill_route": theme.CYAN,
-            "skill_failed": theme.RED,
-            "llm_error": theme.RED,
-            "rea_plan": theme.CYAN,
-            "rea_started": theme.GREEN,
-            "rea_failed": theme.RED,
-        }.get(kind, theme.MUTED)
+        colour = theme.event_colour(kind)
         payload = {k: v for k, v in event.items() if k not in ("kind", "t")}
         body = html.escape(json.dumps(payload, ensure_ascii=False, default=str)[:220])
         self.append(

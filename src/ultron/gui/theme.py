@@ -136,3 +136,45 @@ QStatusBar {{ background: {PANEL}; color: {MUTED}; font-size: 11px; }}
 
 def transcript_html() -> str:
     return STYLESHEET
+
+
+# ── activity kinds ───────────────────────────────────────────────────────
+# What colour one line of the activity trace gets. Kept here, beside the
+# palette, and free of any Qt import, so it can be checked on a machine that
+# cannot run the GUI at all.
+EVENT_COLOURS = {
+    "intent": CYAN,
+    "tool_call": AMBER,
+    "tool_result": GREEN,
+    "tool": AMBER,
+    "forge": GREEN,
+    "heal": GREEN,
+    "skill_route": CYAN,
+    # Emitted by the planner and the verifier.
+    "plan_suggested": CYAN,
+    "plan": CYAN,
+    "plan_result": GREEN,
+    "verified": GREEN,
+    "skill_failed": RED,
+    "llm_error": RED,
+    # Found by the test that scans the agent for note() calls: these were
+    # rendering grey before, which is why a delegation looked like nothing
+    # happening.
+    "route": CYAN,
+    "route_fallthrough": MUTED,
+    "mcp_call": AMBER,
+    "delegate": CYAN,
+    "delegate_result": GREEN,
+    "rea_plan": CYAN,
+    "rea_started": GREEN,
+    "rea_failed": RED,
+}
+
+
+def event_colour(kind: str) -> str:
+    """The colour for one activity kind, defaulting to MUTED.
+
+    An unknown kind must render, just quietly: a newer agent sending an event
+    this build has never heard of is normal, and the trace must not crash on it.
+    """
+    return EVENT_COLOURS.get(kind, MUTED)
