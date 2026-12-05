@@ -165,3 +165,47 @@ def test_android_skill_explains_itself_on_a_desktop(registry):
     body = result["result"]
     assert "error" in body and "desktop" in body["error"]
     assert "ultron pair" in body["hint"]
+
+
+def test_sound_and_screen_reports_capabilities_without_changing_anything(registry, monkeypatch):
+    called = {"set": False}
+    monkeypatch.setattr(
+        "ultron.hardware.set_volume", lambda *a, **k: called.update(set=True) or {"ok": True}
+    )
+    result = registry.execute("sound_and_screen", {"capabilities": True})["result"]
+    assert "volume" in result and "brightness" in result
+    assert called["set"] is False
+
+
+def test_sound_and_screen_refuses_an_unknown_target(registry):
+    result = registry.execute("sound_and_screen", {"target": "grawitacja"})
+    assert "nieznany cel" in result["result"]["error"], result
+
+
+def test_sound_and_screen_routes_get_and_set(registry, monkeypatch):
+    monkeypatch.setattr("ultron.hardware.get_volume", lambda: {"ok": True, "percent": 33})
+    monkeypatch.setattr(
+        "ultron.hardware.set_volume", lambda pct: {"ok": True, "percent": int(pct)}
+    )
+
+    assert registry.execute("sound_and_screen", {"target": "volume"})["result"]["percent"] == 33
+    assert (
+        registry.execute("sound_and_screen", {"target": "volume", "action": "set", "percent": 66})[
+            "result"
+        ]["percent"]
+        == 66
+    )
+
+
+def test_sound_and_screen_needs_a_permission_it_can_name(registry, tmp_path):
+    """The refusal must tell the user which switch, not just say no."""
+    import ultron.permissions as permissions
+
+    store = PermissionStore(tmp_path / "home" / "revoked.json")
+    permissions.use_store(store)
+    try:
+        result = registry.execute("sound_and_screen", {"target": "volume", "action": "set", "percent": 10})
+    finally:
+        store.grant_all()
+    assert "PermissionDenied" in result["error"]
+    assert "input.control" in result["error"]
