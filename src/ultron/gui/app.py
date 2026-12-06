@@ -46,7 +46,7 @@ from ..agent import Agent
 from ..config import Settings
 from ..llm import LLMClient
 from ..memory import Memory
-from ..paths import ensure_state_dirs, user_skills_dir
+from ..paths import builtin_skills_dir, ensure_state_dirs, user_skills_dir
 from ..selfheal.healer import Healer
 from ..skills.forge import Forge
 from ..skills.registry import SkillRegistry
@@ -56,8 +56,10 @@ from .widgets import (
     AttentionBar,
     MalfunctionBanner,
     SkillList,
+    StarterGrid,
     StatTile,
     Transcript,
+    WelcomePanel,
 )
 from .worker import BackgroundTask, TurnWorker
 
@@ -221,7 +223,12 @@ class UltronWindow(QMainWindow):
         self.settings = settings or Settings.load()
         self.llm = LLMClient(self.settings)
         self.memory = Memory()
-        self.registry = SkillRegistry([user_skills_dir()])
+        # Built-ins first, then the user's own — the same order the CLI uses.
+        # This line used to pass only `user_skills_dir()`, so a fresh install
+        # showed "0 skills" and an empty list while the program shipped sixteen.
+        # A window that says you have nothing when you have sixteen things is
+        # not a cosmetic bug.
+        self.registry = SkillRegistry([builtin_skills_dir(), user_skills_dir()])
         self.registry.discover()
         self.forge = Forge(self.llm, memory=self.memory, registry=self.registry)
         self.healer = Healer(self.llm, memory=self.memory, settings=self.settings)
@@ -236,6 +243,7 @@ class UltronWindow(QMainWindow):
         self._build_ui()
         self._refresh_skills()
         self._refresh_stats()
+        self._refresh_readiness()
 
         #: Rules the user dismissed, so the bar does not re-ask about the same
         #: thing every tick. The watcher's own cooldown is the second line of
@@ -286,6 +294,12 @@ class UltronWindow(QMainWindow):
         if hasattr(task, "failed"):
             task.failed.connect(failed)
         task.start()
+
+    def _pick_starter(self, command: str) -> None:
+        """A starter chip fills the input and sends it, in one action."""
+        self.tabs.setCurrentIndex(0)
+        self.input.setText(command)
+        self._send()
 
     def _dismiss_attention(self) -> None:
         rule = self.attention_bar.rule
@@ -433,24 +447,34 @@ class UltronWindow(QMainWindow):
         layout.setContentsMargins(0, 0, 8, 0)
         layout.setSpacing(10)
 
+        # Three numbers a person can act on. The old row was skills / patches /
+        # memories, and on a fresh install two of them were zero — a dashboard
+        # of nothing. "tools" is what it can do right now, "forged" is what you
+        # taught it, "memories" is what it remembers about you. Patches moved to
+        # the SELF-HEAL tab, where a patch count means something.
         tiles = QGridLayout()
         tiles.setSpacing(8)
-        self.tile_skills = StatTile("skills", "0")
-        self.tile_patches = StatTile("patches", "0", theme.GREEN)
+        self.tile_tools = StatTile("tools", "0")
+        self.tile_skills = StatTile("skills", "0", theme.GREEN)
         self.tile_memories = StatTile("memories", "0", theme.AMBER)
-        tiles.addWidget(self.tile_skills, 0, 0)
-        tiles.addWidget(self.tile_patches, 0, 1)
-        tiles.addWidget(self.tile_memories, 1, 0, 1, 2)
+        # One row of three, not two rows with a gap. The old layout put two
+        # tiles on the first row and one stretched across the second, which in
+        # a 250 px sidebar read as a broken table.
+        tiles.addWidget(self.tile_tools, 0, 0)
+        tiles.addWidget(self.tile_skills, 0, 1)
+        tiles.addWidget(self.tile_memories, 0, 2)
+        for column in range(3):
+            tiles.setColumnStretch(column, 1)
         layout.addLayout(tiles)
 
-        label = QLabel("FORGED SKILLS")
+        label = QLabel("WHAT IT CAN DO")
         label.setObjectName("section")
         layout.addWidget(label)
         self.skill_list = SkillList()
         self.skill_list.itemDoubleClicked.connect(self._on_skill_activated)
         layout.addWidget(self.skill_list, 1)
 
-        self.btn_refresh = QPushButton("rescan skills")
+        self.btn_refresh = QPushButton("odśwież listę")
         self.btn_refresh.clicked.connect(self._refresh_skills)
         layout.addWidget(self.btn_refresh)
         return panel
@@ -491,30 +515,51 @@ class UltronWindow(QMainWindow):
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
 
-        split = QSplitter(Qt.Orientation.Vertical)
+        # The welcome panel sits above the transcript and disappears on the
+        # first message. An empty window is the worst possible first
+        # impression of a program that can do sixteen things.
+        self.welcome = WelcomePanel()
+        layout.addWidget(self.welcome)
+
+        # Six commands a person types first, as buttons. Content instead of
+        # emptiness: this is what fills the space the panel does not use.
+        self.starters = StarterGrid(self._pick_starter)
+        layout.addWidget(self.starters)
+
+        # The transcript and the event trace are both empty until something
+        # happens. Showing two bordered black rectangles under the welcome panel
+        # was the difference between "a program waiting for you" and "a program
+        # that failed to draw itself". They appear with the first message.
         self.transcript = Transcript()
         self.trace = ActivityTrace()
+        self.transcript.hide()
+        self.trace.hide()
+        split = QSplitter(Qt.Orientation.Vertical)
         split.addWidget(self.transcript)
         split.addWidget(self.trace)
         split.setSizes([480, 140])
-        layout.addWidget(split, 1)
+        # The panel is a fixed height, so the console page has to give the
+        # leftover room to something. Without this the window was half black
+        # space, which reads as a canvas that failed to paint.
+        layout.addStretch(1)
 
         row = QHBoxLayout()
         self.input = QLineEdit()
         self.input.setObjectName("input")
-        self.input.setPlaceholderText("Tell Ultron what to do — it can forge skills, heal itself, reverse-engineer your own apps…")
+        self.input.setPlaceholderText(
+            "Napisz, co ma zrobić — np. „sprawdź komputer”, „co zajmuje dysk”, „uczę się czytać CSV”"
+        )
         self.input.returnPressed.connect(self._send)
-        self.btn_send = QPushButton("SEND")
+        self.btn_send = QPushButton("WYŚLIJ")
         self.btn_send.setObjectName("primary")
         self.btn_send.clicked.connect(self._send)
         row.addWidget(self.input, 1)
         row.addWidget(self.btn_send)
         layout.addLayout(row)
 
-        self.transcript.add_system(
-            "Ready. Paste a traceback into SELF-HEAL, describe a capability in FORGE, "
-            "or give a target in REVERSE. Every action is audited."
-        )
+        # The transcript starts empty on purpose: the welcome panel says what
+        # used to go here, in a form a person can read, and it is the thing
+        # this branch exists to fix.
         return page
 
     def _build_forge_tab(self) -> QWidget:
@@ -523,22 +568,32 @@ class UltronWindow(QMainWindow):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(8)
 
-        title = QLabel("FORGE — write, verify and hot-load a new skill")
+        title = QLabel("FORGE — opisujesz umiejętność, Ultron pisze ją i sprawdza w sandboxie")
         title.setObjectName("section")
         layout.addWidget(title)
 
         self.forge_goal = QLineEdit()
         self.forge_goal.setObjectName("input")
-        self.forge_goal.setPlaceholderText("goal, e.g. 'convert a CSV file to JSON and summarise the columns'")
+        self.forge_goal.setPlaceholderText(
+            "czego ma się nauczyć, np. „zamień plik CSV na JSON i podsumuj kolumny”"
+        )
         self.forge_context = QLineEdit()
         self.forge_context.setObjectName("input")
-        self.forge_context.setPlaceholderText("optional context / constraints")
-        self.btn_forge = QPushButton("FORGE SKILL")
+        self.forge_context.setPlaceholderText(
+            "opcjonalnie: ograniczenia, np. „bez wysyłania danych do sieci”"
+        )
+        self.btn_forge = QPushButton("WYKUJ UMIEJĘTNOŚĆ")
         self.btn_forge.setObjectName("primary")
         self.btn_forge.clicked.connect(self._run_forge)
         self.forge_output = QTextEdit()
         self.forge_output.setObjectName("transcript")
         self.forge_output.setReadOnly(True)
+        # An empty read-only box looks like a control that failed to load. Say
+        # what will appear here, in the same place the result will appear.
+        self.forge_output.setPlaceholderText(
+            "Tu pojawi się manifest, kod i wynik prób z sandboxa.\n\n"
+            "Ultron nie zainstaluje umiejętności, której testy nie przejdą."
+        )
 
         layout.addWidget(self.forge_goal)
         layout.addWidget(self.forge_context)
@@ -552,7 +607,7 @@ class UltronWindow(QMainWindow):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(8)
 
-        title = QLabel("SELF-HEAL — paste a traceback, get a verified patch or a rollback")
+        title = QLabel("SELF-HEAL — wklej traceback, dostaniesz sprawdzoną poprawkę albo wycofanie")
         title.setObjectName("section")
         layout.addWidget(title)
 
@@ -563,10 +618,10 @@ class UltronWindow(QMainWindow):
         self.heal_input.setMaximumHeight(220)
 
         row = QHBoxLayout()
-        self.btn_heal = QPushButton("DIAGNOSE & PATCH")
+        self.btn_heal = QPushButton("ZDIAGNOZUJ I NAPRAW")
         self.btn_heal.setObjectName("primary")
         self.btn_heal.clicked.connect(self._run_heal)
-        self.btn_heal_dry = QPushButton("PROPOSE ONLY")
+        self.btn_heal_dry = QPushButton("TYLKO PROPONUJ")
         self.btn_heal_dry.clicked.connect(lambda: self._run_heal(dry_run=True))
         row.addWidget(self.btn_heal)
         row.addWidget(self.btn_heal_dry)
@@ -575,6 +630,10 @@ class UltronWindow(QMainWindow):
         self.heal_output = QTextEdit()
         self.heal_output.setObjectName("transcript")
         self.heal_output.setReadOnly(True)
+        self.heal_output.setPlaceholderText(
+            "Tu pojawi się diagnoza, proponowana zmiana i wynik testów.\n\n"
+            "Jeśli testy nie przejdą, zmiana zostanie wycofana automatycznie."
+        )
 
         layout.addWidget(self.heal_input)
         layout.addLayout(row)
@@ -587,23 +646,31 @@ class UltronWindow(QMainWindow):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(8)
 
-        title = QLabel("REVERSE — evidence-first investigation (REA MCP)")
+        title = QLabel("REVERSE — śledztwo oparte na dowodach (REA), tylko na twoich aplikacjach")
         title.setObjectName("section")
         layout.addWidget(title)
 
         self.rea_target = QLineEdit()
         self.rea_target.setObjectName("input")
-        self.rea_target.setPlaceholderText("target: a local path to an app/binary you own, or a URL")
+        self.rea_target.setPlaceholderText(
+            "cel: lokalna ścieżka do twojej aplikacji albo adres URL"
+        )
         self.rea_question = QLineEdit()
         self.rea_question.setObjectName("input")
-        self.rea_question.setPlaceholderText("question, e.g. 'how does the search work?'")
-        self.btn_rea = QPushButton("PLAN INVESTIGATION")
+        self.rea_question.setPlaceholderText(
+            "pytanie, np. „jak działa wyszukiwarka?”"
+        )
+        self.btn_rea = QPushButton("ZAPLANUJ ŚLEDZTWO")
         self.btn_rea.setObjectName("primary")
         self.btn_rea.clicked.connect(self._run_rea)
         self.rea_output = QTextEdit()
         self.rea_output.setObjectName("transcript")
         self.rea_output.setReadOnly(True)
         self.rea_output.setStyleSheet(f"font-family:{theme.MONO}; font-size:11px;")
+        self.rea_output.setPlaceholderText(
+            "Tu pojawi się plan śledztwa: jakie dowody zbierać, czym i w jakiej kolejności.\n\n"
+            "Ultron nie zgaduje — każdy wniosek musi mieć dowód, który możesz sprawdzić."
+        )
 
         layout.addWidget(self.rea_target)
         layout.addWidget(self.rea_question)
@@ -617,6 +684,11 @@ class UltronWindow(QMainWindow):
         if not text or self._busy():
             return
         self.input.clear()
+        if getattr(self, "welcome", None) is not None:
+            self.welcome.hide()
+            self.starters.hide()
+            self.transcript.show()
+            self.trace.show()
         self.transcript.add_user(text)
         self._set_busy(True)
 
@@ -739,14 +811,15 @@ class UltronWindow(QMainWindow):
         )
         layout = QVBoxLayout(frame)
         layout.setContentsMargins(14, 10, 14, 10)
-        title = QLabel("NO MODEL CONFIGURED — nothing can answer you yet")
+        title = QLabel("BRAK MODELU — Ultron nie ma czym odpowiedzieć")
         title.setStyleSheet(
             f"color:{theme.AMBER}; font-weight:700; font-size:12px; letter-spacing:1px;"
         )
         title.setWordWrap(True)
         detail = QLabel(
-            "Ultron needs one provider key. Put it in .env next to the app (see .env.example), "
-            "or install a local model. Then run `ultron doctor` — it names the provider it found."
+            "Potrzebuje jednego klucza dostawcy. Wpisz go do .env obok aplikacji "
+            "(wzór: .env.example) albo zainstaluj model lokalny. Potem uruchom "
+            "`ultron doctor` — powie, którego dostawcę znalazł."
         )
         detail.setWordWrap(True)
         detail.setStyleSheet(f"color:{theme.TEXT}; font-size:11px;")
@@ -779,10 +852,33 @@ class UltronWindow(QMainWindow):
         self.registry.discover()
         self.skill_list.populate(self.registry.list())
 
+    def _refresh_readiness(self) -> None:
+        """Tell the welcome panel what is switched on, in one line."""
+        panel = getattr(self, "welcome", None)
+        if panel is None:
+            return
+        providers = ", ".join(self.settings.available_providers())
+        from .. import permissions as perms
+
+        granted = perms.store().granted() if hasattr(perms.store(), "granted") else []
+        panel.set_readiness(
+            provider=providers,
+            gui=True,
+            can_online="network.read" in granted or not granted,
+        )
+
     def _refresh_stats(self) -> None:
+        """Counts that describe the program, not its history of failures.
+
+        "skills" used to mean "every skill in the registry", which on a fresh
+        install read 0 because the window never loaded the built-ins. Forgery
+        is the interesting number there; the tools the agent exposes and the
+        memories it holds are the other two.
+        """
         stats = self.memory.stats()
-        self.tile_skills.set_value(len(self.registry.list()))
-        self.tile_patches.set_value(len(self.healer.history(200)))
+        forged = sum(1 for s in self.registry.list() if not getattr(s, "builtin", False))
+        self.tile_tools.set_value(len(self.agent.tools))
+        self.tile_skills.set_value(forged)
         self.tile_memories.set_value(stats["memories"] + stats["rules"] + stats["lessons"])
 
     def _update_status_bar(self) -> None:

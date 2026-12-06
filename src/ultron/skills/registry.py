@@ -30,6 +30,20 @@ class SkillError(RuntimeError):
     """Raised when a skill cannot be loaded or executed."""
 
 
+def _is_builtin_root(root: Path) -> bool:
+    """Whether a search path is the package's own `skills/builtin` folder.
+
+    Compared by resolved path rather than by name: a user is allowed to have a
+    folder called `builtin`, and it would not be ours.
+    """
+    try:
+        from ..paths import builtin_skills_dir
+
+        return Path(root).resolve() == builtin_skills_dir().resolve()
+    except Exception:
+        return False
+
+
 @dataclass
 class LoadedSkill:
     manifest: SkillManifest
@@ -39,6 +53,11 @@ class LoadedSkill:
     invocations: int = 0
     last_error: Optional[str] = None
     last_latency_ms: Optional[int] = None
+    #: True when this skill shipped with the package rather than being forged.
+    #: The registry could not answer that before, so every caller that wanted
+    #: to say "you have 16 and you taught it 0" had to guess — and the window
+    #: guessed wrong, showing 0 skills on a fresh install.
+    builtin: bool = False
 
     @property
     def source_path(self) -> Path:
@@ -72,11 +91,17 @@ class SkillRegistry:
                     except ManifestError as exc:
                         logger.warning("Skipping %s: %s", child, exc)
                         continue
+                    # Which search path a skill came from is the only reliable
+                    # signal: a forged skill is written into the user directory,
+                    # a built-in lives inside the package.
+                    is_builtin = _is_builtin_root(root)
                     existing = self._skills.get(manifest.name)
                     if existing and existing.directory == child and existing.manifest.version == manifest.version:
                         found[manifest.name] = existing
                     else:
-                        found[manifest.name] = LoadedSkill(manifest=manifest, directory=child)
+                        found[manifest.name] = LoadedSkill(
+                            manifest=manifest, directory=child, builtin=is_builtin
+                        )
             self._skills = found
             logger.info("registry discovered %d skill(s) in %s", len(found), [str(p) for p in self.search_paths])
             return dict(found)
