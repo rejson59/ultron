@@ -580,6 +580,36 @@ def cmd_briefing(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_perf(args: argparse.Namespace) -> int:
+    """Measure a piece of this program. Offline, and it changes nothing."""
+    from . import perf
+    from . import router
+
+    print(BANNER)
+    text = args.message or "co zajmuje dysk"
+    print(f'  mierzę: router.route("{text}")\n')
+
+    profile = perf.profile_callable(router.route, text, top=args.top)
+    print(f"  {profile.summary()}\n")
+    for hot in profile.hotspots[: args.top]:
+        print(f"    {hot.function:32s} {hot.own_time:8.5f}s  x{hot.calls}")
+    print()
+
+    if args.scaling:
+        def many(n: int) -> None:
+            for _ in range(n):
+                router.route(text)
+
+        result = perf.scaling(many, 200, 800, repeat=2)
+        print(f"  {result.summary()}\n")
+
+    memory = perf.memory_of(router.route, text)
+    print(f"  pamięć: {memory.summary()}\n")
+    for step in perf.advise(profile):
+        print(f"  → {step}")
+    return 0
+
+
 def cmd_triage(args: argparse.Namespace) -> int:
     """Run the tests, then say what broke and why — grouped by cause."""
     import subprocess
@@ -1603,6 +1633,12 @@ def build_parser() -> argparse.ArgumentParser:
     briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
     briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
     briefing_parser.set_defaults(func=cmd_briefing)
+
+    perf_parser = sub.add_parser("perf", help="measure: hotspots, memory, and how it scales")
+    perf_parser.add_argument("message", nargs="?", default="co zajmuje dysk", help="sentence to route, as the workload")
+    perf_parser.add_argument("--top", type=int, default=8, help="how many hotspots to show")
+    perf_parser.add_argument("--scaling", action="store_true", help="also measure how it grows with the workload")
+    perf_parser.set_defaults(func=cmd_perf)
 
     triage_parser = sub.add_parser("triage", help="run the tests and diagnose what broke, by cause")
     triage_parser.add_argument("--command", default="", help="test command (default: this interpreter's pytest -q)")

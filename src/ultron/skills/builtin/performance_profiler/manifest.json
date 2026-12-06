@@ -1,0 +1,30 @@
+{
+  "name": "performance_profiler",
+  "description": "Measure before optimising: CPU hotspots with call counts, peak memory and the line holding it, and how the time grows with the data. A quadratic loop is named quadratic with the number that proves it, so the fix is the algorithm rather than a micro-optimisation.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "profiluj",
+    "zmierz wydajnosc",
+    "dlaczego to takie wolne",
+    "gdzie traci czas",
+    "profile performance",
+    "why is this slow",
+    "pamiec"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "mode": {"type": "STRING", "description": "profile | memory | scaling | budget"},
+      "top": {"type": "INTEGER", "description": "How many hotspots. Default 8."}
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": false
+  },
+  "tags": ["development", "builtin", "read-only"],
+  "author": "ultron-builtin"
+}

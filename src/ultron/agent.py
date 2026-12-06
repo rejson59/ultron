@@ -203,46 +203,80 @@ class Agent:
         return args
 
     # ── tools ───────────────────────────────────────────────────────────
+    #: Tools that almost every conversation can use. Everything else is listed
+    #: by name only until it is needed.
+    #:
+    #: Why: the catalogue is sent on every turn, so its cost is linear in the
+    #: number of tools — 31 tools at 84 characters each is a third of the prompt
+    #: budget spent before the user says anything. At 40 tools the project would
+    #: fail its own size test, and the test would get raised until it stopped
+    #: meaning anything. Grouping is the fix: the names still have to be visible
+    #: (a model that has not seen a name invents one), the descriptions do not,
+    #: because a description is only useful for a tool that is about to be called.
+    CORE_TOOLS = frozenset({
+        "ultron_plan", "ultron_briefing", "ultron_search", "ultron_weather",
+        "ultron_calendar", "ultron_system", "ultron_space", "ultron_remember",
+        "ultron_recall", "ultron_memory", "ultron_review_code", "ultron_triage_tests",
+        "ultron_profile", "ultron_read_document", "ultron_permissions",
+        # The three that change the program itself. A model that has to be told
+        # these exist will never reach for them, and they are the reason this
+        # project exists rather than being a chat window with a file browser.
+        "ultron_forge_skill", "ultron_heal", "ultron_delegate",
+    })
+
     def _tool_catalogue(self) -> str:
-        """A compact list of what this agent can actually call, for the prompt.
+        """What this agent can actually call, as compact as it can honestly be.
 
-        It is built from ``self.tools``, which existed from the beginning and was
-        only ever used to *advertise* capability to a provider — never shown to
-        the model. The consequence was visible in real use: a model that has not
-        been told the tool names invents plausible ones, and every invented name
-        comes back as "unknown tool". The JSON action protocol below also needs
-        stating; without it a model answers in prose and never acts at all.
+        Two tiers. Core tools get a name, their required arguments, and a
+        one-line description, because those are the ones a conversation reaches
+        for without being told to. Everything else gets a name and nothing more:
+        a model that has seen ``ultron_triage_tests`` in a list will use it when
+        the description says "tests are failing", and a name it has never seen it
+        will invent.
 
-        Kept terse on purpose. Twenty tools with full JSON Schemas would be
+        Kept terse on purpose. Full JSON Schemas for thirty tools would be
         thousands of tokens on every turn, most of it describing arguments the
-        model can infer from the name and description.
+        model can infer from the name.
         """
-        lines = []
+        core_lines: List[str] = []
+        other_names: List[str] = []
         for tool in self.tools:
             function = tool.get("function") or {}
             name = function.get("name")
             if not name:
                 continue
+            if name not in self.CORE_TOOLS:
+                other_names.append(name)
+                continue
             summary = (function.get("description") or "").strip().split("\n")[0]
-            # 96, not 110: the catalogue is sent on every turn and the tail of a
-            # sentence is almost never the part a model needs to choose a tool.
-            # Twenty-nine tools at 110 characters each is 400 tokens of mostly
-            # second clauses.
-            if len(summary) > 96:
-                summary = summary[:93].rstrip() + "…"
+            if len(summary) > 84:
+                summary = summary[:81].rstrip() + "…"
             required = (function.get("parameters") or {}).get("required") or []
-            args = ", ".join(str(a) for a in required) if required else ""
-            lines.append(f"- {name}({args}): {summary}" if args else f"- {name}: {summary}")
-        if not lines:
+            shown = ", ".join(str(a) for a in required[:3])
+            if len(required) > 3:
+                shown += ", …"
+            core_lines.append(f"- {name}({shown}): {summary}" if shown else f"- {name}: {summary}")
+
+        if not core_lines and not other_names:
             return ""
-        return (
+
+        parts = [
             "## Calling a tool\n"
             "To act, reply with one JSON object and nothing else:\n"
             '{\"tool\": \"<name>\", \"args\": { ... }}\n'
             "You get the result back and may act again; when done, answer in plain "
-            "text. Only these names:\n"
-            + "\n".join(lines)
-        )
+            "text.\n"
+        ]
+        if core_lines:
+            parts.append("\nCommon tools:\n" + "\n".join(core_lines))
+        if other_names:
+            # Names only. This is the list a model scans when a request does not
+            # match anything it already knows how to do.
+            parts.append(
+                f"\n\nOther tools ({len(other_names)}), by name:\n"
+                + ", ".join(sorted(other_names))
+            )
+        return "".join(parts)
 
     def _build_tools(self) -> List[Dict[str, Any]]:
         tools = list(self.registry.tool_declarations())
@@ -725,6 +759,23 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_profile",
+                    "description": (
+                        "Measure before optimising: CPU hotspots with call counts, peak memory "
+                        "with the line holding it, or how the time grows with the data."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "mode": {"type": "STRING", "description": "profile | memory | scaling"},
+                            "message": {"type": "STRING", "description": "Sentence to route, used as the workload."},
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_triage_tests",
                     "description": (
                         "Run the tests, then group failures by cause with one next step each. "
@@ -1030,6 +1081,24 @@ class Agent:
             if action == "set_brightness":
                 return hardware.set_brightness(float(args.get("percent", 50)))
             return hardware.capabilities()
+        if name == "ultron_profile":
+            from . import perf, router
+
+            note("tool", tool=name, mode=args.get("mode") or "profile")
+            text = args.get("message") or "co zajmuje dysk"
+            mode = args.get("mode") or "profile"
+            if mode == "memory":
+                return perf.memory_of(router.route, text).to_dict()
+            if mode == "scaling":
+                def many(n: int) -> None:
+                    for _ in range(n):
+                        router.route(text)
+
+                return perf.scaling(many, 200, 800, repeat=2).to_dict()
+            profile = perf.profile_callable(router.route, text)
+            payload = profile.to_dict()
+            payload["advice"] = perf.advise(profile)
+            return payload
         if name == "ultron_triage_tests":
             import subprocess
             import sys
