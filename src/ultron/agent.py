@@ -379,6 +379,19 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_clipboard",
+                    "description": (
+                        "What is on the clipboard, and whether it looks like a "
+                        "traceback, JSON, SQL or code worth asking about. Redacts "
+                        "anything that looks like a credential. Reads only when the "
+                        "clipboard permission is granted."
+                    ),
+                    "parameters": {"type": "OBJECT", "properties": {}},
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_memory",
                     "description": (
                         "How much memory is free, and optionally what releasing some "
@@ -762,6 +775,29 @@ class Agent:
             if action == "files":
                 return {"files": space_mod.biggest_files(root)}
             return space_mod.scan(root).to_dict()
+        if name == "ultron_clipboard":
+            from . import clipboard_watch
+            from .permissions import require
+            from .skills.builtin.clipboard.skill import _read as read_clipboard
+
+            note("tool", tool=name, action="clipboard")
+            try:
+                require("clipboard")
+            except Exception as exc:
+                return {"available": False, "reason": str(exc),
+                        "note": "nothing was read"}
+            text = read_clipboard() or ""
+            if not text.strip():
+                return {"available": True, "empty": True}
+            kind = clipboard_watch.classify(text)
+            return {
+                "available": True,
+                "empty": False,
+                "kind": kind,
+                "length": len(text),
+                "excerpt": clipboard_watch._excerpt(text, limit=200),
+                "worth_asking_about": kind not in ("text", "empty", "large"),
+            }
         if name == "ultron_memory":
             from . import memory_release, system as system_mod
 
