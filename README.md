@@ -46,16 +46,30 @@ reinstalling and uninstalling.
 
 ```powershell
 Ultron-Setup.exe setup D:\Apps\Ultron   # skip the dialog, choose the folder upfront
+ultron reinstall                        # delete every old copy, install this build cleanly
 ultron uninstall                        # remove shortcuts and files, keep your data
 ```
+
+The install dialog offers **delete all previous versions and install from
+scratch** as a checked option, because the usual reason for running a setup
+program is an old copy that stopped working. `ultron reinstall` is the same
+thing from a terminal, and it is what to reach for when the app starts and
+nothing happens. It removes every copy it can find — the recorded one, the
+default folder, and leftovers from an interrupted upgrade — takes the old
+Start-menu entries away, and installs into a folder that is then the only
+Ultron on the machine. Memory, keys, permissions and forged skills are never
+touched.
 
 Prefer no install at all? `ultron-windows-x64.zip` is the same build as a
 portable folder.
 
-**If nothing appears when you run it,** read `%USERPROFILE%\.ultron\ultron.log`.
-Every start writes there, and a crash shows the last lines in a dialog. In 0.3 a
-missing GUI made the window flash and disappear with no trace at all; that is
-fixed in 0.4 and covered by a test.
+**If nothing appears when you run it,** run `ultron doctor` from a terminal, or
+read `%USERPROFILE%\.ultron\ultron.log`. Every start writes there, and a crash
+shows the last lines in a dialog. If the build has no desktop shell, Ultron now
+says so and offers to open the browser interface instead of exiting: a windowed
+build has no stdin, and treating "nobody can type" as "nothing can be shown" was
+what made 0.4.5 look like a program that does nothing at all. The release build
+is now checked for a working GUI before it is published.
 
 ## Quick start
 
@@ -167,6 +181,7 @@ ultron update --no-restart # stage it and exit
 ultron install             # add to the app list (Start menu on Windows)
 ultron install --remove    # take the entry back out
 ultron setup [folder]      # frozen build: install into a folder (GUI wizard without an argument)
+ultron reinstall [folder]  # delete every previous copy, then install this build cleanly
 ```
 
 The desktop app checks GitHub shortly after launch and shows an **Update**

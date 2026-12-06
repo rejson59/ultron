@@ -58,6 +58,32 @@ def _print_json(data: Any) -> None:
     print(json.dumps(data, ensure_ascii=False, indent=2, default=str))
 
 
+def _has_display() -> bool:
+    """Is there a screen for a window, regardless of whether we can type?
+
+    A windowed PyInstaller build has ``sys.stdin`` set to ``None`` and a
+    perfectly working desktop. Conflating the two is what made a downloaded
+    ``.exe`` do nothing at all: the installer wizard and the error dialog were
+    both skipped because nobody could type, so a build that could not start
+    simply exited into a log file.
+    """
+    if os.name == "nt" or sys.platform == "darwin":
+        return True
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def _can_show_a_window() -> bool:
+    """Whether opening a dialog is a way to *communicate*, not to hang.
+
+    Under pytest a modal window waits for a click that never comes — that is
+    the forty-minute CI hang, and it stays forbidden. Everywhere else the
+    question is only whether a screen exists.
+    """
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    return _has_display()
+
+
 def _interactive() -> bool:
     """Can we actually type at this process?
 
@@ -1103,6 +1129,34 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     print(f"documents: docx={_have('docx')} xlsx={_have('openpyxl')} pptx={_have('pptx')} pdf={_have('fpdf')}")
 
+    # The window, checked as two questions. `import PyQt6` succeeding while
+    # QtWidgets fails is a real state — a Linux box without libxkbcommon — and
+    # it looks identical to "no GUI at all" from outside: the app starts and
+    # nothing appears. `ultron doctor` is the first thing a stuck user runs,
+    # so it is the place that has to tell the difference.
+    #
+    # QtCore first, because a missing *package* and a missing *system library*
+    # need different fixes and the two are indistinguishable from the inside
+    # of a failed QtWidgets import.
+    try:
+        import PyQt6.QtCore  # noqa: F401
+    except Exception:
+        print("gui:       NO — PyQt6 nie jest w tym buildzie")
+        if getattr(sys, "frozen", False):
+            print("           pobierz najnowszy instalator; ten build nie ma okna aplikacji")
+        else:
+            print("           zainstaluj: pip install 'ultron[gui]'")
+    else:
+        try:
+            import PyQt6.QtWidgets  # noqa: F401
+
+            print("gui:       yes (PyQt6.QtWidgets imports)")
+        except Exception as exc:
+            print(f"gui:       NO — PyQt6 jest, ale okna nie da się otworzyć: {type(exc).__name__}: {str(exc)[:100]}")
+            if isinstance(exc, ImportError) and "libxkbcommon" in str(exc):
+                print("           brakuje biblioteki systemowej: apt install libxkbcommon-x11-0")
+            print("           do tego czasu działa wersja przeglądarkowa: ultron serve")
+
     # Hardware: probed, not assumed. A desktop with no backlight should say so
     # here rather than when someone asks the agent to dim the screen. Wrapped,
     # because `doctor` exists to survive a broken machine — a probe that throws
@@ -1386,6 +1440,15 @@ def build_parser() -> argparse.ArgumentParser:
     uninstall.add_argument("--keep-files", action="store_true", help="only remove the shortcuts")
     uninstall.set_defaults(func=cmd_uninstall)
 
+    reinstall = sub.add_parser(
+        "reinstall",
+        help="remove every previous Ultron, then install this build cleanly",
+    )
+    reinstall.add_argument("target", nargs="?", default=None, help="folder to install into (default: the standard one)")
+    reinstall.add_argument("--no-shortcut", action="store_true", help="do not create a Start Menu / desktop entry")
+    reinstall.add_argument("--keep-data", action="store_true", help="accepted and ignored: data is always kept")
+    reinstall.set_defaults(func=cmd_reinstall)
+
     gui = sub.add_parser("gui", help="launch the desktop app")
     gui.set_defaults(func=lambda args: _launch_gui())
 
@@ -1398,6 +1461,8 @@ def cmd_setup(args: argparse.Namespace) -> int:
 
     if not installer.is_frozen():
         print("Instalacja dotyczy pobranej aplikacji (.exe). Ze źródeł użyj: pip install -e .")
+        print("Chcesz zacząć od czystej instalacji? Pobierz najnowszy Ultron-Setup.exe")
+        print("z https://github.com/rejson59/ultron/releases i uruchom go bez argumentów.")
         return 2
     if args.target:
         try:
@@ -1429,6 +1494,44 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         print("    ultron uninstall")
     elif result.get("kept_data") and not args.keep_files:
         print("Nie znalazłem folderu instalacji (może był już usunięty).")
+    return 0
+
+
+def cmd_reinstall(args: argparse.Namespace) -> int:
+    """Remove every old copy and install this build from scratch.
+
+    The command exists because "it does not start" has one useful answer that
+    does not require reading a log: start from a known-clean folder. It names
+    what it removed rather than reporting a bare success, and it never touches
+    memory, keys or permissions.
+    """
+    from . import installer
+
+    if not installer.is_frozen():
+        print("Reinstalacja dotyczy pobranej aplikacji (.exe). Ze źródeł użyj: pip install -e \".[all]\" --force-reinstall")
+        return 2
+
+    target = Path(args.target).expanduser() if args.target else installer.default_install_dir()
+    print(f"Czyszczę stare instalacje i instaluję od nowa do: {target}")
+    print("Twoje dane (pamięć, klucze, uprawnienia) nie są ruszane.")
+    print("")
+    try:
+        result = installer.reinstall(
+            target,
+            create_shortcuts=not args.no_shortcut,
+            report=lambda line: print(f"  {line}"),
+        )
+    except Exception as exc:
+        print(f"Reinstalacja nie udała się: {exc}")
+        return 1
+
+    cleanup = result.get("cleanup") or {}
+    removed = cleanup.get("removed") if isinstance(cleanup, dict) else []
+    if removed:
+        print(f"Usunięto starych instalacji: {len(removed)}")
+    else:
+        print("Nie znalazłem żadnej starej instalacji do usunięcia.")
+    print(f"Gotowe: {result['path']}")
     return 0
 
 
@@ -1518,11 +1621,12 @@ def _offer_install() -> bool:
             return False
         if os.environ.get("ULTRON_SKIP_INSTALL") == "1":
             return False
-        # A wizard is a window with buttons. Offering it where windows cannot be
-        # shown means showing one anyway and waiting forever for a click that
-        # never comes — which is exactly what a headless CI runner does. It also
-        # boots the whole CLI in its own process; make that impossible in tests.
-        if os.environ.get("PYTEST_CURRENT_TEST") or not _interactive():
+        # A wizard is a window with buttons, so the question is whether a window
+        # can be shown — not whether we can type. Asking `_interactive()` here
+        # was the bug behind a downloaded .exe doing nothing at all: a windowed
+        # build has sys.stdin == None, so this returned False, the wizard never
+        # appeared, and the app exited silently into its log.
+        if not _can_show_a_window():
             return False
     except Exception:
         return False
@@ -1536,34 +1640,83 @@ def _offer_install() -> bool:
 
 
 def _launch_gui_or_help(parser: argparse.ArgumentParser) -> int:
+    from . import install_wizard
+
     try:
         from .gui.app import run
 
         return int(run() or 0)
     except ImportError as exc:
         # A windowed build has no console, so printing help looked exactly like
-        # a crash: a window appears, nothing happens, everything closes. Say what
-        # is wrong in a way that survives having no terminal, and offer the PWA.
-        message = (
-            "Ultron nie ma części graficznej (PyQt6) w tym buildzie.\n\n"
-            "Uruchom go w przeglądarce:  ultron serve\n"
-            "a potem otwórz adres, który wypisze.\n\n"
-            f"Szczegóły: {exc}"
-        )
+        # a crash: a window appears, nothing happens, everything closes.
+        #
+        # Two different failures land here and the fix differs, so the user is
+        # asked instead of told: PyQt6 absent from the build, or present with a
+        # missing platform library. Both used to end in a silent exit.
+        mode = install_wizard.choose_start_mode()
+        if mode == "browser":
+            return _start_browser_ui()
+        if mode == "reinstall":
+            return cmd_reinstall(argparse.Namespace(target=None, no_shortcut=False, keep_data=True))
+        if mode == "gui":
+            # The dialog only offers this when PyQt6 imports, so the first
+            # attempt failed for another reason. Say so rather than looping.
+            message = f"Nie udało się otworzyć okna aplikacji:\n\n{exc}"
+        else:
+            message = (
+                "Ultron nie ma części graficznej (PyQt6) w tym buildzie.\n\n"
+                "Uruchom go w przeglądarce:  ultron serve\n"
+                "a potem otwórz adres, który wypisze.\n\n"
+                f"Szczegóły: {exc}"
+            )
         if not _show_message("Ultron", message):
             parser.print_help()
         return 1
 
 
-def _show_message(title: str, text: str) -> bool:
-    """Show a dialog if any UI exists. Returns False when it had to give up.
+def _start_browser_ui() -> int:
+    """Start the local server that serves the phone UI and say where to look.
 
-    Never under pytest or without an interactive session: a message box is a
-    modal window, and in a headless runner it waits for a click that can never
-    come. That is how a CI job sat on its Test step for forty minutes — the
-    dialog's own frame was the last line in the log.
+    The build without PyQt6 is not a broken build: the same agent, memory and
+    skills answer over HTTP. Starting that instead of exiting is the difference
+    between "it does nothing" and a working program.
     """
-    if os.environ.get("PYTEST_CURRENT_TEST") or not _interactive():
+    import webbrowser
+
+    port = int(os.environ.get("ULTRON_PORT", "8765"))
+    url = f"http://127.0.0.1:{port}/"
+    try:
+        print(f"Ultron uruchamia się w przeglądarce: {url}")
+        print("Zamknij to okno (albo Ctrl+C), żeby go zatrzymać.")
+        if _can_show_a_window():
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
+        # The same path `ultron serve` takes, so there is one implementation of
+        # "serve the UI" rather than two that drift apart.
+        return cmd_serve(argparse.Namespace(host="0.0.0.0", port=port))
+    except Exception as exc:
+        message = (
+            "Nie udało się uruchomić wersji przeglądarkowej.\n\n"
+            f"Szczegóły: {exc}\n\n"
+            "W terminalu:  ultron serve --port 8765"
+        )
+        _show_message("Ultron", message)
+        return 1
+
+
+def _show_message(title: str, text: str) -> bool:
+    """Show a dialog if there is a screen. Returns False when it had to give up.
+
+    Never under pytest: a message box is a modal window, and in an automated
+    run it waits for a click that can never come. That is how a CI job sat on
+    its Test step for forty minutes — the dialog's own frame was the last line
+    in the log. Having no stdin is *not* the same thing: a windowed build has
+    none and a working desktop, and that conflation is why a build without the
+    GUI appeared to do nothing instead of saying so.
+    """
+    if not _can_show_a_window():
         try:
             print(text)
         except Exception:

@@ -152,6 +152,10 @@ def test_the_installer_is_still_offered_when_someone_can_click(monkeypatch):
             return True
 
     monkeypatch.setattr(cli.sys, "stdin", Terminal())
+    # A terminal is not the same thing as a screen: the wizard is a window, so
+    # what it needs is a display. Headless CI has neither, which is why this is
+    # faked rather than assumed.
+    monkeypatch.setattr(cli, "_has_display", lambda: True)
     assert cli._offer_install() is True
     assert called["wizard"] is True
 

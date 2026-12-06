@@ -248,3 +248,102 @@ def test_the_headless_installer_refuses_to_run_under_pytest(monkeypatch, capsys)
     assert install_wizard._run_headless() == 1
     assert called["install"] is False
     assert "pominięta" in capsys.readouterr().out
+
+
+# ── wiping out a previous install ─────────────────────────────────────
+def test_previous_installs_finds_a_folder_the_marker_would_ignore(frozen_build, tmp_path):
+    """A folder that exists but has no working executable is still a folder.
+
+    `installed_at` forgets it on purpose, so the app offers to install again.
+    The uninstaller has to know it is there anyway, or a broken copy stays on
+    disk forever with a Start Menu entry pointing into it.
+    """
+    stale = tmp_path / "OldUltron"
+    stale.mkdir()
+    (stale / "ultron.exe").write_text("old", encoding="utf-8")
+    marker = tmp_path / "home" / "install.json"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(json.dumps({"path": str(stale), "exe": "missing.exe"}), encoding="utf-8")
+
+    assert installer.installed_at() is None, "the working copy is gone"
+    assert stale in installer.previous_installs()
+
+
+def test_previous_installs_never_names_someone_elses_folder(frozen_build, tmp_path, monkeypatch):
+    """A user folder that merely shares the name must not be deleted."""
+    impostor = tmp_path / "Ultron"
+    impostor.mkdir()
+    (impostor / "holiday-photos").mkdir()
+    monkeypatch.setattr(installer, "default_install_dir", lambda: impostor)
+
+    assert impostor not in installer.previous_installs()
+
+
+def test_previous_installs_finds_leftovers_from_an_interrupted_swap(frozen_build, tmp_path):
+    target = tmp_path / "Ultron"
+    installer.install(target, create_shortcuts=False)
+    leftover = tmp_path / "Ultron.ultron-old"
+    leftover.mkdir()
+    (leftover / "ultron.exe").write_text("old", encoding="utf-8")
+
+    assert leftover in installer.previous_installs()
+
+
+def test_reinstall_removes_an_old_install_somewhere_else(frozen_build, tmp_path):
+    """The bug this exists for: upgrading left the old folder runnable.
+
+    Its Start Menu entry kept launching the old program, which from outside
+    looks exactly like 'the new version does not work'.
+    """
+    old = tmp_path / "OldPlace" / "Ultron"
+    old.parent.mkdir()
+    installer.install(old, create_shortcuts=False)
+    assert old.is_dir()
+
+    new = tmp_path / "NewPlace" / "Ultron"
+    result = installer.reinstall(new, create_shortcuts=False)
+
+    assert result["ok"] == "true"
+    assert not old.exists(), "the previous install must not survive a clean reinstall"
+    assert (new / "web" / "index.html").is_file()
+    assert str(old.resolve()) in result["cleanup"]["removed"]
+
+
+def test_reinstall_keeps_memory_keys_and_permissions(frozen_build, tmp_path):
+    """Fixing a broken start must not cost the user everything they taught it."""
+    home = tmp_path / "home"
+    home.mkdir(parents=True, exist_ok=True)  # the fixture only creates it on install
+    (home / "memory.db").write_text("memories", encoding="utf-8")
+    (home / ".env").write_text("OPENAI_API_KEY=secret", encoding="utf-8")
+    (home / "permissions.json").write_text("{}", encoding="utf-8")
+
+    installer.reinstall(tmp_path / "Ultron", create_shortcuts=False)
+
+    assert (home / "memory.db").read_text(encoding="utf-8") == "memories"
+    assert (home / ".env").read_text(encoding="utf-8") == "OPENAI_API_KEY=secret"
+    assert (home / "permissions.json").exists()
+
+
+def test_reinstall_refuses_to_run_from_a_source_checkout(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer, "is_frozen", lambda: False)
+    with pytest.raises(installer.InstallError) as info:
+        installer.reinstall(tmp_path / "Ultron")
+    assert "źródeł" in str(info.value)
+
+
+def test_installing_over_the_same_folder_does_not_delete_it_first(frozen_build, tmp_path):
+    """The upgrade path stays an atomic swap, not delete-then-copy.
+
+    A delete-then-copy leaves a window where a crash produces no working app at
+    all; the swap keeps the old folder until the new one is complete.
+    """
+    target = tmp_path / "Ultron"
+    installer.install(target, create_shortcuts=False)
+    (target / "marker-from-swap.txt").write_text("old install", encoding="utf-8")
+
+    result = installer.install(target, create_shortcuts=False)
+
+    # Replaced, not merged: the staging copy becomes the new folder.
+    assert not (target / "marker-from-swap.txt").exists()
+    assert (target / "web" / "index.html").is_file()
+    assert result["cleanup"]["removed"] == [], "the target itself is swapped, not removed"

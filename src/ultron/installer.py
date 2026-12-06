@@ -14,6 +14,13 @@ Two properties matter more than they look:
 * **The answer is always written down.** A silent first run that does nothing
   is indistinguishable from a crash. Every path through this module records
   what happened, and the caller is expected to show it.
+
+A third property was added after a bug that made the installer useless: an
+install over a **different** previous location used to leave the old folder and
+its Start Menu entry pointing at it, so "the new version" could be an old
+program started from an old shortcut. :func:`reinstall` removes every previous
+Ultron it can find before installing, and :func:`install` now replaces the
+shortcut instead of assuming the one on disk is already correct.
 """
 
 from __future__ import annotations
@@ -124,6 +131,137 @@ def already_running_from(target: Path) -> bool:
         return False
 
 
+# ── finding old copies ────────────────────────────────────────────────
+def _previous_target(marker: Path) -> Optional[Path]:
+    """The install path recorded in a marker file, whether or not it still works.
+
+    :func:`installed_at` deliberately forgets a folder whose executable is gone,
+    because the app should then offer to install again. A full reinstall needs
+    the opposite: it has to know that a stale folder exists in order to remove
+    it. Same file, different question.
+    """
+    try:
+        data = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    recorded = data.get("path")
+    if not recorded:
+        return None
+    return Path(recorded)
+
+
+def previous_installs() -> List[Path]:
+    """Every installed copy this machine still records or clearly still has.
+
+    Three sources, because an old Ultron can hide in three places:
+
+    * ``install.json`` — what this or a previous install wrote down. Its folder
+      may be gone, in which case there is nothing to remove.
+    * the *default* folder — someone who installed once and then moved the
+      folder by hand leaves no marker at all, but the app is still there.
+    * any ``*.ultron-old`` / ``*.ultron-new`` sibling left by an interrupted
+      swap, which no marker ever names.
+
+    Returns real, existing directories only, de-duplicated, never the folder
+    this process currently runs from.
+    """
+    candidates: List[Path] = []
+    recorded = _previous_target(_marker_path())
+    if recorded is not None:
+        candidates.append(recorded)
+    candidates.append(default_install_dir())
+    found: List[Path] = []
+    seen: set = set()
+    for candidate in candidates:
+        try:
+            resolved = Path(candidate).expanduser().resolve()
+        except (OSError, RuntimeError):
+            continue
+        if resolved in seen or not resolved.is_dir():
+            continue
+        seen.add(resolved)
+        # A folder that is not ours must never be deleted. "Ultron" as a name
+        # is not enough: require the executable the marker would name, so a
+        # user folder that merely shares the name is left alone.
+        names = {"ultron", "ultron.exe"}
+        if not any((resolved / name).exists() for name in names):
+            continue
+        found.append(resolved)
+        for junk in (".ultron-old", ".ultron-new"):
+            sibling = resolved.parent / (resolved.name + junk)
+            if sibling.is_dir() and sibling not in seen:
+                seen.add(sibling)
+                found.append(sibling)
+    return found
+
+
+def _removable(target: Path) -> bool:
+    """Can this copy be deleted right now?
+
+    A running executable is locked on Windows and deleting the folder of the
+    process doing the asking is a bad idea everywhere. The answer is no rather
+    than an exception, because the caller has to keep going and report it.
+    """
+    return not already_running_from(target)
+
+
+def remove_previous_installs(
+    keep: Optional[Path] = None,
+    report: Optional[Callable[[str], None]] = None,
+) -> Dict[str, object]:
+    """Delete every old Ultron folder, keeping user data untouched.
+
+    ``keep`` is the folder about to be installed into: replacing that one is
+    the ordinary upgrade path and is handled by the atomic swap, not by a
+    delete-then-install that would leave a gap where a crash fits.
+    """
+    messages: List[str] = []
+
+    def say(text: str) -> None:
+        messages.append(text)
+        if report:
+            report(text)
+
+    keep_resolved: Optional[Path] = None
+    if keep is not None:
+        try:
+            keep_resolved = Path(keep).expanduser().resolve()
+        except (OSError, RuntimeError):
+            keep_resolved = None
+
+    try:
+        from . import shortcut
+
+        shortcuts = shortcut.uninstall_shortcuts()
+    except Exception as exc:  # a shortcut is never a reason to abandon a reinstall
+        shortcuts = 0
+        say(f"starych skrótów nie udało się usunąć: {exc}")
+
+    removed: List[str] = []
+    blocked: List[str] = []
+    for target in previous_installs():
+        if keep_resolved is not None and target == keep_resolved:
+            continue
+        if not _removable(target):
+            blocked.append(str(target))
+            say(f"pominięto {target} — program właśnie z niego działa")
+            continue
+        shutil.rmtree(target, ignore_errors=True)
+        if target.exists():
+            blocked.append(str(target))
+            say(f"nie udało się usunąć {target} — pliki są w użyciu")
+            continue
+        removed.append(str(target))
+        say(f"usunięto starą instalację: {target}")
+
+    return {
+        "shortcuts": shortcuts,
+        "removed": removed,
+        "blocked": blocked,
+        "messages": messages,
+    }
+
+
 # ── doing it ──────────────────────────────────────────────────────────
 def _copy_payload(target: Path, report: Callable[[str], None]) -> Path:
     """Copy the payload into a sibling staging folder. Returns the staging path."""
@@ -195,6 +333,9 @@ def install(
     """Install this build into ``target`` and make it launchable.
 
     Returns a dict with ``ok`` plus what happened, which the caller writes down.
+    An existing install in the same folder is replaced atomically; an install
+    somewhere *else* is removed first, because leaving it behind means the old
+    Start Menu entry can keep launching an old program.
     """
     messages: List[str] = []
 
@@ -210,6 +351,12 @@ def install(
         return {"ok": "true", "path": str(target), "messages": messages, "note": "already installed"}
 
     target.parent.mkdir(parents=True, exist_ok=True)
+
+    # Folders that would otherwise survive with a Start Menu entry pointing at
+    # them. Done before the copy so a failure here leaves the old install in
+    # place instead of two half-states.
+    cleanup = remove_previous_installs(keep=target, report=say)
+
     staging = _copy_payload(target, say)
     try:
         _swap_in(staging, target, say)
@@ -228,6 +375,9 @@ def install(
         try:
             from . import shortcut
 
+            # remove_previous_installs took the old entries away above, so a
+            # launch button that still points at a deleted folder would be the
+            # one leftover this whole exercise exists to prevent.
             shortcut_result = shortcut.install_shortcuts(executable=target / running_executable().name)
             result["shortcuts"] = shortcut_result
             say("start menu entry created" if shortcut_result.get("ok") == "true" else "no start menu entry")
@@ -235,7 +385,56 @@ def install(
             result["shortcuts"] = {"ok": "false", "error": str(exc)[:200]}
             say(f"start menu entry failed: {exc}")
 
+    result["cleanup"] = cleanup
     _write_marker(target, result)  # again, now that the shortcut result is known
+    return result
+
+
+def reinstall(
+    target: Optional[Path] = None,
+    *,
+    create_shortcuts: bool = True,
+    report: Optional[Callable[[str], None]] = None,
+) -> Dict[str, object]:
+    """Delete every previous Ultron, then install this build from scratch.
+
+    The difference from :func:`install` is intent, not implementation: this is
+    the path for "it does not start and I want a clean one", so it says out loud
+    what it removed and refuses to pretend when it could not remove something.
+
+    User data — memory, keys, permissions, forged skills — is deliberately not
+    touched. A reinstall that wiped them would turn fixing a broken start into
+    losing everything you taught it.
+    """
+    messages: List[str] = []
+
+    def say(text: str) -> None:
+        messages.append(text)
+        if report:
+            report(text)
+
+    if not is_frozen():
+        raise InstallError("reinstalacja działa tylko z gotowej aplikacji (.exe), nie ze źródeł")
+
+    destination = Path(target).expanduser() if target else default_install_dir()
+    destination = destination.resolve()
+
+    # `install` re-runs the lookup itself; calling it here first would remove
+    # the folders twice. Instead let install own the cleanup and report a
+    # single, ordered list of what happened.
+    result = install(destination, create_shortcuts=create_shortcuts, report=say)
+    cleanup = result.get("cleanup") or {}
+    blocked = cleanup.get("blocked") or [] if isinstance(cleanup, dict) else []
+
+    result["reinstalled"] = True
+    if blocked:
+        say("")
+        say("Część starych plików została, bo system ich nie pozwolił usunąć:")
+        for path in blocked:
+            say(f"  {path}")
+        say("Zamknij wszystkie kopie Ultrona i uruchom reinstalację jeszcze raz.")
+    say("")
+    say("Twoje dane (pamięć, klucze, uprawnienia) zostały nietknięte.")
     return result
 
 
