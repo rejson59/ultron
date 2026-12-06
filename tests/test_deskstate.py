@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -325,3 +326,46 @@ def test_the_desk_subcommand_parses_all_four_actions():
         assert args.name == "work"
     assert parser.parse_args(["desk"]).desk_action == "list"
     assert parser.parse_args(["desk", "restore", "x", "--apply"]).apply is True
+
+
+# ── the late-night nudge has to lead somewhere ────────────────────────────
+def test_the_late_night_nudge_suggests_a_command_that_exists():
+    """It used to say `ultron ask 'zapisz stan pracy'`, which is not a command
+    the CLI has. A suggestion whose fix does not exist teaches the user to
+    ignore suggestions."""
+    from ultron import cli, watcher
+
+    observation = watcher._long_session({"hour": 2, "user_active": True}, watcher.Watcher())
+    assert observation is not None
+    assert observation.command.startswith("ultron desk save")
+    words = observation.command.split()
+    parser = cli.build_parser()
+    args = parser.parse_args(words[1:])
+    assert args.desk_action == "save"
+    assert args.name == "late-night"
+
+
+def test_the_nudge_command_actually_saves(monkeypatch, capsys):
+    from ultron import cli, watcher
+
+    observation = watcher._long_session({"hour": 3, "user_active": True}, watcher.Watcher())
+    assert observation is not None
+    args = cli.build_parser().parse_args(observation.command.split()[1:])
+    assert args.func(args) == 0
+    assert "late-night" in capsys.readouterr().out
+
+
+def test_every_watcher_observation_that_suggests_a_command_is_runnable():
+    """Guards the whole file, not just the rule that was broken."""
+    from ultron import cli, watcher
+
+    parser = cli.build_parser()
+    known = set(parser._subparsers._group_actions[0].choices)
+    for rule in watcher.DEFAULT_RULES:
+        assert rule.check is not None, rule.name
+    source = Path(watcher.__file__).read_text(encoding="utf-8")
+    import re as _re
+
+    for command in _re.findall(r'command="([^"]+)"', source):
+        first = command.split()[1] if command.startswith("ultron ") else command.split()[0]
+        assert first in known, f"{command!r} starts with an unknown subcommand {first!r}"

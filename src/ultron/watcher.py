@@ -37,6 +37,11 @@ class Observation:
     severity: str = "info"  # info | warning | urgent
     action: str = ""  # a command the user could run, or a skill call
     value: Optional[float] = None
+    #: A command that does the thing the message suggests, when there is one.
+    #: Kept separate from ``action`` because ``action`` is a suggestion shown to
+    #: a person and this is a string a shell would run; conflating them is how
+    #: a notification turns into an execution.
+    command: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -45,6 +50,7 @@ class Observation:
             "severity": self.severity,
             "action": self.action,
             "value": self.value,
+            "command": self.command,
         }
 
 
@@ -120,8 +126,11 @@ def _long_session(state: Dict[str, Any], watcher: "Watcher") -> Optional[Observa
         rule="late_session",
         message="Jest późno. Zapisać stan pracy, żeby rano wrócić dokładnie tutaj?",
         severity="info",
-        action="ultron ask 'zapisz stan pracy'",
+        action="ultron desk save late-night --notes praca-po-nocy",
         value=float(hour),
+        # The suggestion used to name a command that did not exist. A nudge
+        # whose fix is not real is a nudge the user learns to ignore.
+        command="ultron desk save late-night --notes praca-po-nocy",
     )
 
 
