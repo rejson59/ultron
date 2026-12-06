@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSplitter,
     QTabWidget,
     QTextEdit,
@@ -120,8 +121,28 @@ class PermissionSetup(QDialog):
         self.setWindowTitle("Ultron — uprawnienia")
         self.setMinimumWidth(660)
         self._boxes: dict[str, QCheckBox] = {}
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(26, 22, 26, 20)
+
+        # The screen decides how tall this can be, not the number of permissions.
+        # Without a cap the dialog grew past the bottom of a 900-pixel laptop
+        # display, the "Zapisz i uruchom" button went with it, and there was no
+        # way to scroll: the first screen a new user sees was a dead end. The
+        # list scrolls; the buttons stay where a hand can reach them.
+        screen = QApplication.primaryScreen()
+        available = screen.availableGeometry() if screen is not None else None
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(scroll, 1)
+
+        body = QWidget()
+        scroll.setWidget(body)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(26, 22, 26, 16)
         layout.setSpacing(10)
 
         title = QLabel("Jedno okno zgód — i koniec pytań")
@@ -154,17 +175,29 @@ class PermissionSetup(QDialog):
                 layout.addWidget(box)
                 layout.addWidget(detail)
                 self._boxes[permission.id] = box
+        layout.addStretch(1)
 
-        buttons = QHBoxLayout()
+        # Outside the scroll area on purpose: a button that scrolls away is the
+        # same dead end as one below the screen edge.
+        footer = QWidget()
+        footer_layout = QHBoxLayout(footer)
+        footer_layout.setContentsMargins(26, 8, 26, 14)
         choose_all = QPushButton("Zaznacz wszystko")
         choose_all.clicked.connect(lambda: [b.setChecked(True) for b in self._boxes.values()])
-        buttons.addWidget(choose_all)
-        buttons.addStretch(1)
+        footer_layout.addWidget(choose_all)
+        footer_layout.addStretch(1)
         accept = QPushButton("Zapisz i uruchom")
         accept.setObjectName("primary")
+        accept.setDefault(True)
         accept.clicked.connect(self.accept)
-        buttons.addWidget(accept)
-        layout.addLayout(buttons)
+        footer_layout.addWidget(accept)
+        outer.addWidget(footer, 0)
+
+        if available is not None:
+            # Never taller than the desktop, and never so wide that it hangs off
+            # a narrow screen. Both are measured from the real display.
+            self.resize(min(720, available.width() - 80), min(760, available.height() - 90))
+            self.setMaximumHeight(available.height() - 40)
 
     def chosen(self) -> list[str]:
         return [pid for pid, box in self._boxes.items() if box.isChecked()]
