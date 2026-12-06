@@ -860,6 +860,25 @@ def cmd_desk(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_memory(args: argparse.Namespace) -> int:
+    """How much memory is free, and optionally what releasing some of it did."""
+    from . import memory_release, system
+
+    if not args.release:
+        mem = system.snapshot().memory
+        total = float(mem.get("total_mb") or 0)
+        available = float(mem.get("available_mb") or 0)
+        percent = mem.get("percent")
+        print(f"memory: {available:.0f} MB free of {total:.0f} MB"
+              + (f" ({percent:.0f}% used)" if isinstance(percent, (int, float)) else ""))
+        print("Add --release to trim what can be trimmed, and measure the difference.")
+        return 0
+
+    result = memory_release.release()
+    print(memory_release.summary(result))
+    return 0
+
+
 def cmd_network(args: argparse.Namespace) -> int:
     """Who is on this network. Reads; does not scan unless asked."""
     from . import netwatch
@@ -1115,6 +1134,11 @@ def build_parser() -> argparse.ArgumentParser:
     np.add_argument("--probe", action="store_true",
                     help="also check which management ports answer (sends traffic)")
     np.set_defaults(func=cmd_network)
+
+    mp = sub.add_parser("memory", help="free memory, or report how much is free")
+    mp.add_argument("--release", action="store_true",
+                    help="trim working sets and measure the difference")
+    mp.set_defaults(func=cmd_memory)
 
     dp = sub.add_parser("desk", help="save or restore the desktop (restore is a plan first)")
     dp.add_argument("desk_action", choices=["save", "restore", "list", "forget"], nargs="?", default="list")

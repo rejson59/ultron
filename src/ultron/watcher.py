@@ -82,8 +82,9 @@ def _memory_pressure(state: Dict[str, Any], watcher: "Watcher") -> Optional[Obse
         rule="memory_pressure",
         message=f"Pamięć zajęta w {percent:.0f}% od dłuższego czasu — może zwolnić?",
         severity="warning" if percent < 95 else "urgent",
-        action="ultron ask 'zwolnij pamięć'",
+        action="ultron memory --release",
         value=percent,
+        command="ultron memory --release",
     )
 
 
@@ -96,8 +97,9 @@ def _disk_pressure(state: Dict[str, Any], watcher: "Watcher") -> Optional[Observ
         rule="disk_pressure",
         message=f"Na dysku zostało {free_percent:.1f}% miejsca.",
         severity="urgent" if free_percent < 5 else "warning",
-        action="ultron ask 'co zajmuje miejsce'",
+        action="ultron space",
         value=free_percent,
+        command="ultron space",
     )
 
 

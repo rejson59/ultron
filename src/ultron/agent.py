@@ -379,6 +379,30 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_memory",
+                    "description": (
+                        "How much memory is free, and optionally what releasing some "
+                        "of it actually did. Releasing is measured before and after, "
+                        "and reported with the number — never claim it worked without one."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "release": {
+                                "type": "BOOLEAN",
+                                "description": (
+                                    "Trim working sets and measure the difference. Only "
+                                    "true when the user asked for memory to be freed, not "
+                                    "when they asked how much is in use."
+                                ),
+                            },
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_desk",
                     "description": (
                         "Save or restore the desktop: which applications were open, "
@@ -738,6 +762,15 @@ class Agent:
             if action == "files":
                 return {"files": space_mod.biggest_files(root)}
             return space_mod.scan(root).to_dict()
+        if name == "ultron_memory":
+            from . import memory_release, system as system_mod
+
+            note("tool", tool=name, action="memory")
+            if args.get("release"):
+                return memory_release.release().to_dict()
+            mem = system_mod.snapshot().memory
+            return {"available_mb": mem.get("available_mb"), "total_mb": mem.get("total_mb"),
+                    "percent": mem.get("percent"), "released": False}
         if name == "ultron_desk":
             from . import deskstate as desk
 

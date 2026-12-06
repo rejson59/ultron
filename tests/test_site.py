@@ -280,3 +280,33 @@ def test_the_hero_skill_count_matches_the_registry():
     hero = html.split('class="hero-inner', 1)[1].split("</header>", 1)[0]
     spelled = {13: "Thirteen", 14: "Fourteen", 15: "Fifteen", 16: "Sixteen", 17: "Seventeen"}
     assert spelled[count] in hero, f"the hero does not say {spelled[count]} ({count} skills on disk)"
+
+
+# ── every command the program suggests to the user must exist ─────────────
+# The previous guard scanned `command="..."` and missed `action="..."`, so two
+# watcher rules went on suggesting `ultron ask` for an entire release while the
+# test reported green. Both fields are user-facing: one is shown as a sentence,
+# the other is meant to be run. Both are checked now, and the check lives here
+# because the page and the watcher are both "text the user is told to trust".
+def test_every_suggested_ultron_command_exists_in_the_watcher():
+    from ultron import cli, watcher
+
+    known = set(cli.build_parser()._subparsers._group_actions[0].choices)
+    source = Path(watcher.__file__).read_text(encoding="utf-8")
+    suggestions = re.findall(r'(?:action|command)="(ultron [^"]+)"', source)
+    assert suggestions, "no suggestions found; the pattern is wrong, not the code"
+    for suggestion in suggestions:
+        parts = suggestion.split()
+        assert parts[1] in known, (
+            f"the watcher suggests `{suggestion}`, but `{parts[1]}` is not a subcommand"
+        )
+
+
+def test_the_disk_rule_points_at_the_read_only_report():
+    """It used to say `ultron ask 'co zajmuje miejsce'`. The right answer is
+    `ultron space`, which exists and deletes nothing."""
+    from ultron import watcher
+
+    source = Path(watcher.__file__).read_text(encoding="utf-8")
+    assert "ultron space" in source
+    assert "ask 'co zajmuje" not in source
