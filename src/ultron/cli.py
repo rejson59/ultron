@@ -860,6 +860,26 @@ def cmd_desk(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_document(args: argparse.Namespace) -> int:
+    """Read the text out of a document, or say why it cannot be read."""
+    from . import doctext
+
+    if args.doc_action == "summary":
+        result = doctext.summary(args.path)
+    else:
+        result = doctext.extract(args.path)
+
+    print(result.describe())
+    if result.error:
+        return 1
+    for note in result.notes:
+        print(f"  note: {note}")
+    if args.doc_action == "read" and result.text:
+        print()
+        print(result.text)
+    return 0
+
+
 def cmd_whoami(args: argparse.Namespace) -> int:
     """What the assistant knows about you — and what it has promised not to guess."""
     from . import owner as owner_module
@@ -1230,6 +1250,11 @@ def build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--release", action="store_true",
                     help="trim working sets and measure the difference")
     mp.set_defaults(func=cmd_memory)
+
+    dp2 = sub.add_parser("document", help="read the text out of a PDF, .docx, .xlsx or .pptx")
+    dp2.add_argument("doc_action", choices=["read", "summary"], nargs="?", default="read")
+    dp2.add_argument("path", nargs="?", default="")
+    dp2.set_defaults(func=cmd_document)
 
     wp = sub.add_parser("whoami", help="what the assistant knows about you, and what it will not guess")
     wp.add_argument("whoami_action", choices=["show", "set", "forget"], nargs="?", default="show")

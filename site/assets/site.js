@@ -17,6 +17,15 @@
       if (node.dataset.html === "1") node.innerHTML = value;
       else node.textContent = value;
     }
+    // Attributes need their own pass. A search field's placeholder is not
+    // text content, so the loop above cannot reach it — and a translated
+    // label above an English placeholder is a half-translated control.
+    for (const node of document.querySelectorAll("[data-en-ph], [data-en-label]")) {
+      const placeholder = node.dataset[lang + "Ph"];
+      if (placeholder !== undefined) node.setAttribute("placeholder", placeholder);
+      const label = node.dataset[lang + "Label"];
+      if (label !== undefined) node.setAttribute("aria-label", label);
+    }
     for (const button of document.querySelectorAll(".lang button")) {
       button.setAttribute("aria-pressed", String(button.dataset.lang === lang));
     }
@@ -211,6 +220,49 @@
   // not by a timer. Motion the reader did not ask for is the thing
   // prefers-reduced-motion exists to stop; with it set, this stays on the
   // first state and the text is still complete.
+
+  // ── filtering the command book ──────────────────────────────────────────
+  // Eighteen commands is more than anyone reads top to bottom. A filter is
+  // the difference between a list and a reference, and it costs no server:
+  // the cards are already in the page.
+  function wireCommandFilter() {
+    const input = document.getElementById("cmd-search");
+    const list = document.getElementById("cmd-list");
+    if (!input || !list) return;
+    const cards = Array.from(list.querySelectorAll(".cmd-card"));
+    const empty = document.getElementById("cmd-empty");
+    const count = document.getElementById("cmd-count");
+    const total = cards.length;
+
+    function update() {
+      const needle = input.value.trim().toLowerCase();
+      let shown = 0;
+      for (const card of cards) {
+        // Match the command and its description: people search for the thing
+        // they want to do ("desk") as often as for the command name.
+        const haystack = card.textContent.toLowerCase();
+        const hit = !needle || haystack.includes(needle);
+        card.classList.toggle("hidden", !hit);
+        if (hit) shown += 1;
+      }
+      if (empty) empty.classList.toggle("show", shown === 0);
+      if (count) {
+        count.textContent = shown === total ? "" : shown + " / " + total;
+        count.classList.toggle("filtering", shown !== total);
+      }
+    }
+
+    input.addEventListener("input", update);
+    // "/" is what every reference site uses, and it costs one listener.
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "/" || event.target.matches("input, textarea")) return;
+      event.preventDefault();
+      input.focus();
+      input.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+    update();
+  }
+
   function wireScene() {
     const scene = document.getElementById("scene");
     if (!scene) return;
@@ -292,6 +344,7 @@
     wireRail();
     wireSectionState();
     wireMenu();
+    wireCommandFilter();
     wireScene();
     wireQuickStart();
     const year = document.getElementById("year");

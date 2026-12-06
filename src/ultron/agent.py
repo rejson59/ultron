@@ -521,6 +521,30 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_read_document",
+                    "description": (
+                        "Read the text out of a .pdf, .docx, .xlsx, .pptx or plain "
+                        "text file. Returns notes about what could not be read — a "
+                        "scanned PDF has no text layer, tables come back flat, and "
+                        "multi-column pages may be in the wrong order. Report those "
+                        "caveats rather than presenting the text as complete."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "path": {"type": "STRING", "description": "Path to the document"},
+                            "summary_only": {
+                                "type": "BOOLEAN",
+                                "description": "Only report the size and shape, not the text",
+                            },
+                        },
+                        "required": ["path"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_document",
                     "description": "Create a real .docx, .xlsx, .pptx or .pdf file and return its path.",
                     "parameters": {
@@ -892,6 +916,21 @@ class Agent:
                 {"name": s.manifest.name, "version": s.manifest.version, "description": s.manifest.description}
                 for s in self.registry.list()
             ]
+        if name == "ultron_read_document":
+            from . import doctext
+            from .permissions import require
+
+            note("tool", tool=name, action="read_document")
+            try:
+                require("files.read")
+            except Exception as exc:
+                return {"error": str(exc)}
+            path = args.get("path") or ""
+            if not path:
+                return {"error": "path is required"}
+            if args.get("summary_only"):
+                return doctext.summary(path).to_dict()
+            return doctext.extract(path).to_dict()
         if name == "ultron_document":
             from .documents import write_from_spec
 
