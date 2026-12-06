@@ -70,6 +70,10 @@ jobs:
           set -euo pipefail
           npm install --silent --no-save jsdom
           node site/tests/page.test.js
+          # The dashboard is the other browser surface: a login gate that must
+          # not open without a token, and cards that must read the API's real
+          # shapes. It is exercised against a fetch stub, so it needs no server.
+          node site/tests/dashboard.test.js
 
       - name: Put the real test count on the page
         run: |

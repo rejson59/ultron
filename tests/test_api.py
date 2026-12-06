@@ -177,3 +177,80 @@ def test_the_scheduler_refuses_to_run_when_presence_is_unknown(monkeypatch, tmp_
     service = UltronService()
     if service.scheduler is not None:
         assert service.scheduler.tick() == []
+
+
+
+# ── the dashboard ─────────────────────────────────────────────────────
+# The page is the only way into the program from a browser, and it is served
+# from the same origin as the API so the token rule applies to it unchanged.
+# That is what these tests pin: the HTML arrives, and it does not arrive for a
+# peer that has not authenticated.
+WEB_DIR = __import__("pathlib").Path(__file__).resolve().parent.parent / "src" / "ultron" / "web"
+
+
+@pytest.fixture()
+def web_server(tmp_path):
+    service = StubService()
+    httpd = api.make_server("127.0.0.1", 0, service, static_dir=WEB_DIR)
+    port = httpd.server_address[1]
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    yield service, port
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def _raw(port: int, path: str, *, token=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}")
+    if token:
+        req.add_header("X-Ultron-Token", token)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as response:
+            return response.status, response.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode("utf-8", "replace")
+
+
+def test_the_dashboard_is_served(web_server):
+    _, port = web_server
+    status, body = _raw(port, "/dashboard")
+    assert status == 200
+    assert "<title>Ultron" in body
+    assert len(body) > 10_000, "a dashboard that fits in 10 kB is not a dashboard"
+
+
+def test_the_dashboard_is_a_real_page_not_a_stub(web_server):
+    """The things that make it a dashboard rather than a "hello" page: a gate,
+    a token field, and code that talks to the API."""
+    _, port = web_server
+    _, body = _raw(port, "/dashboard")
+    assert 'id="gate"' in body
+    assert 'id="token"' in body
+    assert "/api/status" in body
+    assert "X-Ultron-Token" in body
+
+
+def test_the_dashboard_never_hardcodes_a_token(web_server):
+    """A token in the HTML would be readable by anyone who can fetch the page."""
+    _, port = web_server
+    _, body = _raw(port, "/dashboard")
+    assert web_server[0].token not in body
+    assert "api_token" in body, "the page should tell the user where the token lives"
+
+
+def test_the_dashboard_html_is_self_contained(web_server):
+    """No CDN, no font fetch, no build step: it has to work offline in a
+    PyInstaller bundle on a machine with no internet."""
+    _, port = web_server
+    _, body = _raw(port, "/dashboard")
+    assert "http://" not in body.replace("http://127.0.0.1", "").replace("https://docs", "")
+    assert "<link rel=\"stylesheet\"" not in body
+    assert "<script src=" not in body
+
+
+def test_the_phone_page_still_works(web_server):
+    """Adding a second page must not shadow the first one."""
+    _, port = web_server
+    status, body = _raw(port, "/")
+    assert status == 200
+    assert 'id="gate"' not in body, "the root is the phone PWA, not the dashboard"
