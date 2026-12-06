@@ -224,8 +224,12 @@ class Agent:
             if not name:
                 continue
             summary = (function.get("description") or "").strip().split("\n")[0]
-            if len(summary) > 110:
-                summary = summary[:107].rstrip() + "…"
+            # 96, not 110: the catalogue is sent on every turn and the tail of a
+            # sentence is almost never the part a model needs to choose a tool.
+            # Twenty-nine tools at 110 characters each is 400 tokens of mostly
+            # second clauses.
+            if len(summary) > 96:
+                summary = summary[:93].rstrip() + "…"
             required = (function.get("parameters") or {}).get("required") or []
             args = ", ".join(str(a) for a in required) if required else ""
             lines.append(f"- {name}({args}): {summary}" if args else f"- {name}: {summary}")
@@ -721,6 +725,24 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_review_code",
+                    "description": (
+                        "Review code and point at lines: bare excepts that hide bugs, mutable "
+                        "defaults, commented-out code, a diff too large to read, guards that "
+                        "disappeared. Findings only — no score."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "path": {"type": "STRING", "description": "File or folder; current folder when empty."},
+                            "diff": {"type": "BOOLEAN", "description": "Also review the change against HEAD."},
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_briefing",
                     "description": (
                         "Today at a glance — calendar, disk, battery, attention, permissions, habits. "
@@ -991,6 +1013,15 @@ class Agent:
             if action == "set_brightness":
                 return hardware.set_brightness(float(args.get("percent", 50)))
             return hardware.capabilities()
+        if name == "ultron_review_code":
+            from . import codereview
+
+            note("tool", tool=name, path=args.get("path") or ".")
+            review = codereview.review_paths([args.get("path") or "."])
+            if args.get("diff"):
+                change = codereview.review_change(args.get("path") or ".")
+                review.findings.extend(change.findings)
+            return review.to_dict()
         if name == "ultron_briefing":
             from . import briefing
 

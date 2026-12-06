@@ -314,6 +314,8 @@ ultron search QUERY...            Wikipedia/Wikidata, with the source printed
 ultron briefing [--spoken]        today from six local sources; no model, no network
 ultron secrets [PATH]             scan for leaked credentials; offline, read-only,
                                   never prints the key, exit code 1 on a critical find
+ultron review [PATH] [--diff]     review code: silent excepts, mutable defaults,
+                                  oversized diffs, guards that disappeared
 ultron space [PATH] [--files]     what is filling the disk; deletes nothing
 ultron network [--probe]          who is on the network; scans only with --probe
 ultron desk save NAME             record the apps, folders and tabs you have open

@@ -93,7 +93,9 @@ class Briefing:
         # off. The empty case gets a sentence that says the absence was checked
         # rather than assumed.
         if not printed_any:
-            parts.append("Nic do zgłoszenia: brak wydarzeń, dysk w porządku, żadnych zaległych decyzji.")
+            parts.append(
+                "Nic do zgłoszenia: brak wydarzeń, dysk w porządku, żadnych zaległych decyzji."
+            )
         return "\n".join(parts)
 
 
@@ -155,7 +157,9 @@ def _disk_section() -> Section:
     percent = (usage.free / usage.total * 100) if usage.total else 0.0
     section.lines.append(f"{free_gb:.1f} GB wolne z {total_gb:.0f} GB ({percent:.0f}%)")
     if percent <= DISK_WARN_PERCENT:
-        section.lines.append(f"mało miejsca — poniżej {DISK_WARN_PERCENT:.0f}%; `ultron space` pokaże, co zajmuje")
+        section.lines.append(
+            f"mało miejsca — poniżej {DISK_WARN_PERCENT:.0f}%; `ultron space` pokaże, co zajmuje"
+        )
     return section
 
 
@@ -208,7 +212,8 @@ def _attention_section() -> Section:
         observations = watcher.Watcher().observe(state)
     except Exception as exc:
         section.failed = True
-        section.lines.append(f"nie mogłem sprawdzić stanu maszyny: {type(exc).__name__}: {exc}"[:160])
+        detail = f"{type(exc).__name__}: {exc}"[:120]
+        section.lines.append(f"nie mogłem sprawdzić stanu maszyny: {detail}")
         return section
     if not observations:
         section.lines.append("nic nie wymaga uwagi")
@@ -235,7 +240,9 @@ def _permissions_section() -> Section:
     if pending:
         names = ", ".join(p.title_pl for p in pending[:3])
         more = f" (+{len(pending) - 3})" if len(pending) > 3 else ""
-        section.lines.append(f"{len(pending)} bez decyzji: {names}{more} — `ultron permissions` je pokaże")
+        section.lines.append(
+            f"{len(pending)} bez decyzji: {names}{more} — `ultron permissions` je pokaże"
+        )
     else:
         section.lines.append(f"{len(granted)} przyznanych, żadnych bez decyzji")
     return section
@@ -250,7 +257,8 @@ def _briefing_habits_section() -> Section:
         routines = PatternStore().routines()
     except Exception as exc:
         section.failed = True
-        section.lines.append(f"nie mogłem odczytać harmonogramu: {type(exc).__name__}: {exc}"[:160])
+        detail = f"{type(exc).__name__}: {exc}"[:120]
+        section.lines.append(f"nie mogłem odczytać harmonogramu: {detail}")
         return section
     if not routines:
         section.lines.append("żadnych zaplanowanych nawyków — `ultron routine add` je dodaje")
@@ -258,7 +266,10 @@ def _briefing_habits_section() -> Section:
     for routine in routines[:5]:
         prompt = str(routine.get("prompt") or routine.get("command") or "?")[:60]
         last = routine.get("last_run")
-        when = "nigdy" if not last else datetime.fromtimestamp(float(last)).strftime("%Y-%m-%d %H:%M")
+        when = (
+            "nigdy" if not last
+            else datetime.fromtimestamp(float(last)).strftime("%Y-%m-%d %H:%M")
+        )
         section.lines.append(f"{prompt} — ostatnio: {when}")
     return section
 

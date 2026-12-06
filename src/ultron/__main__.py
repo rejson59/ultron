@@ -59,8 +59,11 @@ def _report_crash(exc: BaseException) -> None:
         from . import paths
 
         (paths.ultron_home() / "ultron.log").open("a", encoding="utf-8").write(details)
-    except Exception:
-        pass
+    except Exception as exc:
+        # The traceback is already on stderr above; this is the second copy for
+        # the case where nobody saw the window. If even that fails, the failure
+        # itself is the last useful thing we have, so it goes to stderr too.
+        sys.stderr.write(f"(could not append to ultron.log: {exc})\n")
 
     # Last resort on Windows: a double-clicked console program that exits with
     # a traceback shows nothing at all, so the window closes on a mystery.

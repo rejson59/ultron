@@ -580,6 +580,32 @@ def cmd_briefing(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_review(args: argparse.Namespace) -> int:
+    """Review code the way a careful reader does: point at lines, name the risk."""
+    from . import codereview
+
+    review = codereview.review_paths([args.path])
+    if args.diff:
+        change = codereview.review_change(args.path)
+        review.findings.extend(change.findings)
+        review.skipped.extend(change.skipped)
+
+    print(BANNER)
+    print(f"  {review.summary()}\n")
+    for finding in review.sorted_findings():
+        marker = {"error": "!!", "warning": "! ", "note": "· "}[finding.severity]
+        where = f"{finding.path}:{finding.line}" if finding.line else finding.path
+        print(f"  {marker} {where}")
+        print(f"     {finding.message}")
+        if finding.excerpt:
+            print(f"     > {finding.excerpt}")
+    if review.skipped:
+        print(f"\n  pominięte: {', '.join(review.skipped[:5])}")
+    # Errors fail the run so this can gate a commit; warnings and notes do not,
+    # because a review that blocks on taste gets disabled within a week.
+    return 1 if review.errors else 0
+
+
 def cmd_secrets(args: argparse.Namespace) -> int:
     """Look for leaked credentials. Read-only, offline, and it never prints them."""
     from . import secretscan
@@ -1539,6 +1565,11 @@ def build_parser() -> argparse.ArgumentParser:
     briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
     briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
     briefing_parser.set_defaults(func=cmd_briefing)
+
+    review_parser = sub.add_parser("review", help="review code: structural mistakes and risky diffs")
+    review_parser.add_argument("path", nargs="?", default=".", help="file or folder (default: here)")
+    review_parser.add_argument("--diff", action="store_true", help="also review the change against HEAD")
+    review_parser.set_defaults(func=cmd_review)
 
     secrets_parser = sub.add_parser("secrets", help="scan for leaked credentials (read-only, offline)")
     secrets_parser.add_argument("path", nargs="?", default=".", help="folder to scan (default: here)")

@@ -1,0 +1,29 @@
+{
+  "name": "code_review",
+  "description": "Read code the way a careful reviewer does: structural mistakes the parser can prove, a diff that is too big to read, and guards that disappeared without replacement. Every finding has a file, a line, and one sentence saying why it matters. No score, no adjectives.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "przejrzyj kod",
+    "zrob code review",
+    "sprawdz jakosc kodu",
+    "code review",
+    "review this change",
+    "co jest nie tak z tym kodem"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "path": {"type": "STRING", "description": "File or folder to review; current folder when empty."},
+      "diff": {"type": "BOOLEAN", "description": "Also review the working-tree change against HEAD."}
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": true
+  },
+  "tags": ["development", "builtin", "read-only"],
+  "author": "ultron-builtin"
+}
