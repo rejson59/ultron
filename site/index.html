@@ -29,6 +29,7 @@
       <a class="navlink" href="#compare" data-en="vs. Brahma" data-pl="vs. Brahma">vs. Brahma</a>
       <a class="navlink" href="#demo" data-en="Try it" data-pl="Wypróbuj">Try it</a>
       <a class="navlink" href="#briefing" data-en="The morning" data-pl="Poranek">The morning</a>
+      <a class="navlink" href="#review" data-en="The review" data-pl="Przegląd">The review</a>
       <a class="navlink" href="#commands" data-en="Command book" data-pl="Komendy">Command book</a>
       <a class="navlink" href="#install" data-en="Download" data-pl="Pobierz">Download</a>
       <a class="navlink" href="#talk" data-en="Community" data-pl="Społeczność">Community</a>
@@ -1106,12 +1107,89 @@ ultron gui
   </div>
 </section>
 
+<!-- ── the review ───────────────────────────────────────────────────────── -->
+<section id="review">
+  <div class="wrap">
+    <div class="sec-head split">
+      <div>
+        <p class="eyebrow"><b class="num">14</b><span data-en="The review" data-pl="Przegląd">The review</span></p>
+        <h2 data-html="1"
+            data-en="A reviewer that <em>points at a line</em> or says nothing"
+            data-pl="Recenzent, który <em>wskazuje linię</em> albo milczy">A reviewer that <em>points at a line</em> or says nothing</h2>
+      </div>
+      <p class="sec-lede"
+         data-en="`ultron review` reads code and reports three kinds of things: mistakes the parser makes unambiguous, the shape of a change that is too large to read, and guards that disappeared without replacement. Every finding has a file, a line and one sentence. No score out of ten, no adjective that cannot be pointed at."
+         data-pl="`ultron review` czyta kod i zgłasza trzy rodzaje rzeczy: błędy, co do których parser nie ma wątpliwości; kształt zmiany, której nie da się przeczytać; i zabezpieczenia, które zniknęły bez zastępstwa. Każde ustalenie ma plik, linię i jedno zdanie. Żadnej oceny na dziesięć, żadnego przymiotnika, w który nie da się wskazać palcem.">`ultron review` reads code and reports three kinds of things: mistakes the parser makes unambiguous, the shape of a change that is too large to read, and guards that disappeared without replacement. Every finding has a file, a line and one sentence. No score out of ten, no adjective that cannot be pointed at.</p>
+    </div>
+
+    <div class="grid c3">
+      <div class="card reveal">
+        <div class="glyph">⌖</div>
+        <h3 data-en="The silent write" data-pl="Cichy zapis">The silent write</h3>
+        <p data-en="The finding worth the whole tool: a `try` around a save, with `except Exception: pass`. The process exits zero, the tests pass, and the file on disk is yesterday's. Nothing else in a normal toolchain mentions it, because the toolchain only knows what ran, not what failed to."
+           data-pl="Ustalenie, dla którego warto mieć całe narzędzie: `try` wokół zapisu i `except Exception: pass`. Proces kończy się zerem, testy przechodzą, a plik na dysku jest z wczoraj. Nic innego w zwykłym łańcuchu narzędzi o tym nie wspomina, bo łańcuch wie, co się wykonało, a nie co się nie udało.">The finding worth the whole tool: a `try` around a save, with `except Exception: pass`. The process exits zero, the tests pass, and the file on disk is yesterday's. Nothing else in a normal toolchain mentions it, because the toolchain only knows what ran, not what failed to.</p>
+      </div>
+      <div class="card reveal">
+        <div class="glyph">⊥</div>
+        <h3 data-en="What disappeared" data-pl="Co zniknęło">What disappeared</h3>
+        <p data-en="A diff that removes a `finally`, a `with`, an assertion or a test is the most dangerous kind: the code that would have complained went with it. The reviewer reads the minus lines and asks why."
+           data-pl="Diff, który usuwa `finally`, `with`, asercję albo test, jest najgroźniejszy: kod, który by zaprotestował, zniknął razem z nim. Recenzent czyta linie z minusem i pyta dlaczego.">A diff that removes a `finally`, a `with`, an assertion or a test is the most dangerous kind: the code that would have complained went with it. The reviewer reads the minus lines and asks why.</p>
+      </div>
+      <div class="card reveal">
+        <div class="glyph">◎</div>
+        <h3 data-en="A comment is a decision" data-pl="Komentarz to decyzja">A comment is a decision</h3>
+        <p data-en="`pass  # never block startup on a convenience feature` is not the same as `pass`. The AST throws comments away, so the rule reads the source line: silence that explains itself is engineering, silence that does not is how a bug hides."
+           data-pl="`pass  # nigdy nie blokuj startu z powodu wygody` to nie to samo co `pass`. AST wyrzuca komentarze, więc reguła czyta linię źródła: cisza, która się tłumaczy, jest inżynierią; cisza, która nie — to sposób, w jaki ukrywa się błąd.">`pass  # never block startup on a convenience feature` is not the same as `pass`. The AST throws comments away, so the rule reads the source line: silence that explains itself is engineering, silence that does not is how a bug hides.</p>
+      </div>
+    </div>
+
+    <div class="tune reveal">
+      <p class="tune-head">
+        <span data-en="What tuning looked like, honestly" data-pl="Jak wyglądało strojenie, uczciwie">What tuning looked like, honestly</span>
+      </p>
+      <table class="tune-table">
+        <thead>
+          <tr>
+            <th data-en="Rule" data-pl="Reguła">Rule</th>
+            <th data-en="First run" data-pl="Pierwszy przebieg">First run</th>
+            <th data-en="Why that was wrong" data-pl="Dlaczego to było złe">Why that was wrong</th>
+            <th data-en="This repo now" data-pl="To repo teraz">This repo now</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>broad-except</code></td>
+            <td>171</td>
+            <td data-en="It counted handlers that log the error — the correct pattern." data-pl="Liczyła handlery, które logują błąd — czyli poprawny wzorzec.">It counted handlers that log the error — the correct pattern.</td>
+            <td>29 <span class="dim" data-en="(only silent ones)" data-pl="(tylko ciche)">(only silent ones)</span></td>
+          </tr>
+          <tr>
+            <td><code>silent-write</code></td>
+            <td>84</td>
+            <td data-en="`ast.walk` descends into nested `try` blocks, so an inner logger satisfied the outer handler." data-pl="`ast.walk` wchodzi w zagnieżdżone bloki `try`, więc wewnętrzny logger zaliczał zewnętrzny handler.">`ast.walk` descends into nested `try` blocks, so an inner logger satisfied the outer handler.</td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>long-line</code></td>
+            <td>64</td>
+            <td data-en="URLs and docstrings are long on purpose. Data is not a style problem." data-pl="URL-e i docstringi są długie celowo. Dane to nie problem stylu.">URLs and docstrings are long on purpose. Data is not a style problem.</td>
+            <td>63</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="tune-foot"
+         data-en="The two findings that survived tuning in this repository were real: an audit writer and a crash logger that both dropped their errors without a word. Both are fixed. The table is on the page because a reviewer that hides its own false positives is asking for trust it has not earned."
+         data-pl="Dwa ustalenia, które przetrwały strojenie w tym repozytorium, były prawdziwe: zapis dziennika audytu i logger awarii startowej — oba po cichu gubiły błędy. Oba są naprawione. Tabela jest na stronie, bo recenzent, który ukrywa własne fałszywe alarmy, prosi o zaufanie, na które nie zapracował.">The two findings that survived tuning in this repository were real: an audit writer and a crash logger that both dropped their errors without a word. Both are fixed. The table is on the page because a reviewer that hides its own false positives is asking for trust it has not earned.</p>
+    </div>
+  </div>
+</section>
+
 <!-- ── roadmap ─────────────────────────────────────────────────────── -->
 <section id="roadmap">
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">14</b><span data-en="Status" data-pl="Status">Status</span></p>
+        <p class="eyebrow"><b class="num">15</b><span data-en="Status" data-pl="Status">Status</span></p>
         <h2 data-html="1"
             data-en="What exists, <em>what is next</em>"
             data-pl="Co jest, <em>co dalej</em>">What exists, <em>what is next</em></h2>
@@ -1158,7 +1236,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">15</b><span data-en="Where to find us" data-pl="Gdzie nas znaleźć">Where to find us</span></p>
+        <p class="eyebrow"><b class="num">16</b><span data-en="Where to find us" data-pl="Gdzie nas znaleźć">Where to find us</span></p>
         <h2 data-html="1"
             data-en="One author, one repository, <em>no support theatre</em>"
             data-pl="Jeden autor, jedno repozytorium, <em>bez teatru wsparcia</em>">One author, one repository, <em>no support theatre</em></h2>

@@ -958,3 +958,62 @@ nav a.navlink { position: relative; }
 }
 .brief-spoken span { text-transform: uppercase; letter-spacing: .12em; font-size: 10px; }
 .brief-spoken em { color: var(--ink); font-style: normal; }
+
+/* ── the honest tuning table ────────────────────────────────────────────
+   A table of the tool's own mistakes is unusual on a landing page, which is
+   why it works: it is the only claim in the section that could embarrass
+   us, so it is the one a reader believes. Numbers are monospace so they
+   line up and can be compared at a glance. */
+.tune {
+  margin-top: 26px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px 22px;
+  background: rgba(0,0,0,.16);
+  overflow-x: auto;
+}
+.tune-head {
+  margin: 0 0 14px;
+  text-transform: uppercase;
+  letter-spacing: .14em;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.tune-table { width: 100%; border-collapse: collapse; min-width: 560px; }
+.tune-table th {
+  text-align: left;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--muted);
+  font-weight: 500;
+  padding: 0 12px 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tune-table td {
+  padding: 11px 12px 11px 0;
+  font-size: 13px;
+  vertical-align: top;
+  border-bottom: 1px solid rgba(255,255,255,.05);
+}
+.tune-table tr:last-child td { border-bottom: 0; }
+.tune-table td:first-child code {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+.tune-table td:nth-child(2),
+.tune-table td:nth-child(4) {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tune-table td:nth-child(3) { color: var(--muted); }
+.tune .dim { font-size: 10.5px; color: var(--muted); }
+.tune-foot {
+  margin: 16px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  border-top: 1px dashed var(--line);
+  padding-top: 12px;
+}
