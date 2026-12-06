@@ -106,6 +106,156 @@ def _clean_target(raw: str) -> str:
     return raw.strip(" .!?\"'")
 
 
+# ── the everyday three ──────────────────────────────────────────────────
+# "pogoda w Krakowie" -> Krakowie. Folding removes the capital that would
+# otherwise help tell a place from an ordinary word, so the boundary has to be
+# punctuation or a known preposition instead of letter case.
+_LETTER = "a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
+_PLACE_AFTER = re.compile(
+    # Matched against the original (not the folded copy) so the captured city
+    # keeps its diacritics: "we Wrocławiu" must not become "we wroclawiu", and
+    # a slice across a fold is how it once became "wroc".
+    rf"(?:pogoda|pogodę|pogode|weather|forecast)\s+(?:w|we|in|na|dla|for)\s+"
+    rf"([{_LETTER}][{_LETTER}\-]{{1,30}}(?:\s+[{_LETTER}][{_LETTER}\-]{{1,30}})?)",
+    re.IGNORECASE,
+)
+#: Words that are time or grammar, not a place name. Without this list "pogoda
+#: na jutro" reaches the weather skill with a city called "jutro".
+_NOT_A_PLACE = {
+    "jutro", "dzis", "dzisiaj", "dzien", "dni", "tydzien", "weekend", "rano",
+    "wieczor", "poludnie", "teraz", "dzien", "today", "tomorrow", "tonight",
+    "week", "weekend", "morning", "evening", "here", "tutaj", "mnie", "niego",
+    "pogode", "pogoda", "weather", "forecast", "prognoze", "prognoza", "jaka",
+    "jaki", "jak", "jest", "bedzie", "the", "my", "miejscu", "okolicy",
+}
+
+# "wyszukaj w sieci X" / "co to jest X" -> X
+_SEARCH_HEAD = re.compile(
+    r"^(?:(?:wyszukaj|poszukaj|sprawdz|znajdz)\b(?:\s+(?:w|na)\s+(?:sieci|internecie|necie|wikipedii|online))?|"
+    r"(?:search|look up|check)\b(?:\s+(?:the web|online|the internet|wikipedia))?(?:\s+for)?)\s*",
+    re.I,
+)
+_QUESTION_HEAD = re.compile(
+    r"^(?:co to (?:jest|bylo|sa)\s+|kto to (?:jest|byl|byla|sa)\s+|co to za\s+|"
+    r"kiedy (?:sie )?(?:urodzil|urodzila|zmarl|zmarla|powstal|powstala)(?:a|y|o)?(?: sie)?\s+|"
+    r"what (?:is|was) (?:a |an |the )?|who (?:is|was) (?:a |an |the )?)",
+    re.I,
+)
+
+def _percent(text: str) -> Optional[int]:
+    """The number in "ustaw głośność na 30%", or None when there is none."""
+    match = re.search(r"(\d{1,3})\s*(?:%|procent|percent)?", _strip(text))
+    if not match:
+        return None
+    value = int(match.group(1))
+    return max(0, min(100, value))
+
+
+_CALENDAR_TITLE = re.compile(r"^[^:]{0,40}:\s*(.{2,120})$")
+
+
+def _search_query(text: str) -> str:
+    """The thing to look up, without the words that asked for the lookup.
+
+    Strip the question form first: "co to jest X" and "wyszukaj w sieci X" both
+    end in X, but only one of them has the verb in front of the subject.
+    """
+    raw = text.strip(" .!?")
+    for pattern in (_QUESTION_HEAD, _SEARCH_HEAD):
+        rest = pattern.sub("", text).strip(" .!?")
+        if rest != raw:
+            return rest
+    # The heads are written folded, but arguments arrive un-folded: "kto to
+    # był" has a diacritic the pattern does not. Fold only to *find* the head,
+    # then strip the same number of characters from the original.
+    folded = _strip(text)
+    for pattern in (_QUESTION_HEAD, _SEARCH_HEAD):
+        match = pattern.match(folded)
+        if not match:
+            continue
+        cut = len(folded) - len(folded[match.end():])
+        return text.strip()[cut:].strip(" .!?")
+    return raw
+
+
+_SEARCH_QUESTION = re.compile(
+    r"^(?:co to jest\s+|kto to jest\s+|kto to byl\s+|co to za\s+|"
+    r"kiedy (?:sie )?(?:urodzil|urodzila|zmarl|zmarla|powstal|powstala)(?:a|y|o)?(?: sie)?\s+|"
+    r"what is\s+|who (?:is|was)\s+|"
+    r"(?:when|where) (?:was|is) .{2,60} (?:born|built|founded)\s*)"
+)
+_SEARCH_VERB = re.compile(
+    r"^(?:(?:wyszukaj|poszukaj|znajdz)\b(?:\s+(?:w|na)\s+(?:sieci|internecie|necie|wikipedii|online))?|"
+    r"sprawdz\b(?:\s+(?:w|na)\s+(?:sieci|internecie|necie|wikipedii))|"
+    r"(?:search|look up)\b(?:\s+(?:the web|online|the internet|wikipedia))?(?:\s+for)?)"
+)
+
+def _weather_place(text: str) -> str:
+    """The city in a weather question, or empty when the match caught a time.
+
+    "pogoda na jutro" matches the place pattern with "jutro" in the slot; the
+    list below is what tells a place from a day. Without it the skill would ask
+    open-meteo for the weather in a city called Tomorrow, get a 400, and report
+    a network failure that reads like the user's fault.
+    """
+    folded = _strip(text)
+    match = _PLACE_AFTER.search(text) or _PLACE_AFTER.search(folded)
+    if not match:
+        return ""
+    candidate = match.group(1).strip(" .!?")
+    first = _strip(candidate).split()[0] if candidate.split() else ""
+    return "" if first in _NOT_A_PLACE else candidate
+
+
+#: The verbs that mean "put this in the calendar". One list, used two ways: to
+#: find the rule and to strip the verb before splitting — two copies would
+#: drift and the strip would silently stop matching the rule.
+_CALENDAR_ADD = re.compile(
+    r"^(?:zaplanuj|dodaj do kalendarza|zapisz w kalendarzu|umow(?: mnie)?|"
+    r"add (?:an? )?event|schedule)\s+",
+    re.I,
+)
+_TIME_TAIL = re.compile(
+    r"(?:jutro|dzis|dzisiaj|tomorrow|today|w (?:piatek|poniedzialek|wtorek|srode|czwartek|sobote|niedziele)|"
+    r"o (?:[0-9]{1,2}[:.][0-9]{2})|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}[:.][0-9]{2})",
+    re.I,
+)
+
+
+def _calendar_add_args(text: str) -> Dict[str, Any]:
+    """Split "zaplanuj Dentysta jutro 15:00" into a title and a time.
+
+    Conservative on purpose: no recognisable time means an empty ``when`` and
+    the skill asks again with an example. Guessing an hour for someone else's
+    dentist appointment is worse than one more question.
+
+    The verb is removed from the *original* text (by matching its folded form
+    and cutting the same span), so "umów mnie na kawę" is stored with its ó and
+    its capital K rather than as the search key it happens to fold into.
+    """
+    folded = _strip(text)
+    match = _CALENDAR_ADD.match(folded)
+    body = text[match.end():] if match else text
+    # "umów mnie na kawę" -> the on/to is part of the request, not the title.
+    body = re.sub(r"^na\s+", "", body.strip(), flags=re.I)
+    # "umów mnie na kawę" -> the verb swallows "mnie" but not "na"; anything
+    # still starting with a bare "na" after a previous strip is the same word.
+    body = re.sub(r"^na\s+", "", body, flags=re.I)
+    body = body.strip(" .!?")
+    if not body:
+        return {"action": "add", "title": "", "when": ""}
+
+    folded_body = _strip(body)
+    found = _TIME_TAIL.search(folded_body)
+    if not found:
+        return {"action": "add", "title": body, "when": ""}
+    title = body[: found.start()].strip(" ,.:-")
+    when = body[found.start():].strip(" ,.:-")
+    if not title:
+        return {"action": "add", "title": "", "when": when}
+    return {"action": "add", "title": title, "when": when}
+
+
 # ── the rules ────────────────────────────────────────────────────────────
 RULES: List[Route] = [
     # Undo first: "cofnij to" must never be routed anywhere else, and it is the
@@ -193,7 +343,13 @@ RULES: List[Route] = [
     ),
     Route(
         skill="file_search",
-        pattern=re.compile(r"^(?:znajdz|wyszukaj|poszukaj|find|search for|look for)\s+(?!na ekranie)"),
+        # A named network ("w sieci", "online") is never a local file, so the
+        # explicit web forms are excluded here and reach the search rule below.
+        pattern=re.compile(
+            r"^(?:znajdz|wyszukaj|poszukaj|find|search for|look for)"
+            r"(?!\s+(?:w|na)\s+(?:sieci|internecie|necie|wikipedii|online))"
+            r"(?!\s+(?:the )?(?:web|internet)\b)\s+(?!na ekranie)"
+        ),
         args=lambda text: {"query": _first(_AFTER["query"], text)},
         description="find a file",
         requires=["files.read"],
@@ -246,6 +402,108 @@ RULES: List[Route] = [
         description="phone telemetry",
         requires=["system.read"],
     ),
+    # ── the chips on the welcome screen ─────────────────────────────────
+    # Every chip that ships on the first screen must reach a rule. Four of them
+    # did not: "sprawdź komputer", "co zajmuje dysk", "co potrafisz" and "ustaw
+    # głośność" were buttons that filled the input and then did nothing, on the
+    # one screen a new user sees before anything else works. A button that
+    # looks clickable and does nothing is worse than no button, so the rule is
+    # now tested against the chip list itself.
+    Route(
+        skill="system_control",
+        pattern=re.compile(r"(?:sprawdz|pokaz|co z).{0,12}(?:komputer|maszyn|system)|system health|check (?:the )?(?:machine|system)|diagnostyka"),
+        args=lambda text: {"action": "snapshot"},
+        description="machine health check",
+        requires=["system.read"],
+    ),
+    Route(
+        skill="space",
+        pattern=re.compile(r"co (?:zajmuje|zapelnia|wazy) (?:dysk|miejsce|dysk twardy)|what is filling (?:my )?(?:disk|space)|ile miejsca (?:zajmuje|zostalo)"),
+        args=lambda text: {"path": "", "files": False, "limit": 10},
+        description="what is filling the disk",
+        requires=["files.read"],
+    ),
+    Route(
+        skill="capabilities",
+        pattern=re.compile(r"co potrafisz|czego potrafisz|what can you do|jakie masz umiejetnosci|twoje mozliwosci"),
+        args=lambda text: {},
+        description="what it can do",
+    ),
+    Route(
+        skill="sound_and_screen",
+        pattern=re.compile(r"(?:ustaw|zmien|podglos|scisz|wycisz).{0,14}(?:glosnosc|volume)|volume (?:up|down)|glosnosc na|scisz|wycisz"),
+        args=lambda text: {
+            "target": "mute" if re.search(r"wycisz|scisz|mute", _strip(text)) else "volume",
+            "action": "mute" if re.search(r"wycisz|scisz|mute", _strip(text)) else "set",
+            "percent": _percent(text) if _percent(text) is not None else 30,
+        },
+        description="change the volume",
+        requires=["apps.control"],
+    ),
+    # ── the everyday three: weather, calendar, search ───────────────────
+    # These are the questions an assistant gets every day, so they must not
+    # wait on a model: no model is faster than a rule, and a rule still answers
+    # when the model is unreachable or the key is missing.
+    #
+    # Note the spelling: matching runs on the *folded* text (lowercased, no
+    # diacritics), so every pattern here is written the way "pogoda" looks after
+    # folding, never "pogodą".
+    Route(
+        skill="weather",
+        pattern=re.compile(
+            r"(?:jaka (?:jest |bedzie )?pogoda|co z pogoda|(?:^|[.!?]\s*)pogoda(?:\s|$)|"
+            r"czy (?:bedzie |ma )?(?:padac|pada|deszcz)|bedzie padac|prognoza|"
+            r"what(?:'s| is) the weather|weather (?:today|tomorrow|in)|will it rain|forecast)"
+        ),
+        args=lambda text: {
+            "place": _weather_place(text),
+            "days": 3 if re.search(r"prognoz|forecast|(?:na|on) (?:kilka )?(?:dni|next days)|3 dni|trzy dni", _strip(text)) else 1,
+        },
+        description="weather question",
+        requires=["network.read"],
+    ),
+    Route(
+        skill="calendar",
+        pattern=re.compile(
+            r"(?:co mam .{0,12}(?:plan|planach|kalendarz|najblizsz)|co jest w kalendarzu|"
+            r"pokaz (?:mi )?(?:kalendarz|plan)|plan na (?:dzis|dzisiaj|jutro|tydzien)|"
+            r"what(?:'s| is) on my calendar|my (?:calendar|schedule|agenda))"
+        ),
+        args=lambda text: {"action": "list", "days": 1 if re.search(r"dzis|today", _strip(text)) else 7},
+        description="calendar question",
+        requires=["files.read"],
+    ),
+    Route(
+        skill="calendar",
+        # Adding an event needs a title *and* a time. Requiring both here keeps
+        # "zaplanuj wakacje" (a conversation) from being filed as an appointment.
+        pattern=re.compile(
+            r"^(?:zaplanuj|dodaj do kalendarza|zapisz w kalendarzu|umow(?: mnie)?|"
+            r"add (?:an? )?event|schedule)\s+.{2,120}"
+            r"(?:\s+(?:jutro|dzis|dzisiaj|tomorrow|today)\b|[0-9]{1,2}[:.][0-9]{2})"
+        ),
+        args=_calendar_add_args,
+        description="add a calendar event",
+        requires=["files.write"],
+    ),
+    # The question form comes before the "wyszukaj" verb form: "wyszukaj X"
+    # would otherwise be caught by the file-search rule, and an explicit
+    # question ("kto to byl X") is never a file.
+    Route(
+        skill="web_search",
+        pattern=_SEARCH_QUESTION,
+        args=lambda text: {"query": _search_query(text)},
+        description="answer a factual question",
+        requires=["network.read"],
+    ),
+    Route(
+        skill="web_search",
+        pattern=_SEARCH_VERB,
+        args=lambda text: {"query": _search_query(text)},
+        description="look something up",
+        requires=["network.read"],
+    ),
+
 ]
 
 
@@ -263,7 +521,11 @@ def route(message: str) -> Optional[Hit]:
         args = rule.args(_strip_for_args(message))
         # An extractor that produced nothing usable means the phrasing was not
         # what the pattern hoped for: fall through rather than call with junk.
-        if any(isinstance(v, str) and not v.strip() for k, v in args.items() if k in ("target", "path", "query")):
+        # An empty target or query means the sentence did not contain the thing
+        # the rule hoped for. An empty path is different: "what is filling the
+        # disk" deliberately scans the default folder, and rejecting it made a
+        # chip on the welcome screen a button that did nothing.
+        if any(isinstance(v, str) and not v.strip() for k, v in args.items() if k in ("target", "query")):
             continue
         target = args.get("target") or ""
         if target and _strip(target).split()[0] in ("otworz", "uruchom", "odpal", "wlacz", "open", "launch", "start"):

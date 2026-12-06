@@ -1,0 +1,30 @@
+{
+  "name": "test_triage",
+  "description": "Run the test suite, then say what broke and why: failures grouped by cause rather than by file, each with one next step. Separates a broken test from a flaky one by rerunning, because 'fixed' and 'passed this time' are different claims.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "uruchom testy",
+    "co sie zepsulo",
+    "dlaczego testy padaja",
+    "testy nie przechodza",
+    "run the tests",
+    "why did the build fail",
+    "diagnoza testow"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "command": {"type": "STRING", "description": "Test command; defaults to this interpreter's pytest -q."},
+      "rerun": {"type": "BOOLEAN", "description": "Run twice and mark tests that only pass the second time."}
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": true
+  },
+  "tags": ["development", "builtin"],
+  "author": "ultron-builtin"
+}

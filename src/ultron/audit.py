@@ -9,11 +9,14 @@ self-modifying system quietly mutating its own behaviour.
 from __future__ import annotations
 
 import json
+import logging
 import time
 from pathlib import Path
 from typing import Any, Dict, List
 
 from .paths import audit_log_path
+
+logger = logging.getLogger(__name__)
 
 _MAX_LIST = 500
 
@@ -26,8 +29,13 @@ def record(event: str, **fields: Any) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
-    except Exception:
-        pass
+    except Exception as exc:
+        # An audit log that drops an entry without a word is worse than no audit
+        # log: the absence of a record then means "nothing happened" and
+        # "the disk was full" at the same time. Writing is best-effort — it must
+        # never break the operation being audited — so the failure goes to the
+        # process log and to stderr, which is where a person will see it.
+        logger.warning("audit entry dropped (%s): %s", event, exc)
 
 
 def tail(limit: int = 50) -> List[Dict[str, Any]]:

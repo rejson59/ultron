@@ -92,12 +92,21 @@ Optional extras, if you want a smaller install: `gui` (PyQt6), `office`
 
 ### What it can do before you teach it anything
 
-Thirteen skills ship with the package — `file_search`, `file_read`,
-`file_write`, `file_organize`, `app_launch`, `window_control`,
-`system_control`, `net_scan`, `clipboard`, `screen_look`, `notebook`,
-`notes_search`, `android_control`. They are ordinary skills: a manifest, a
-`skill.py`, declared permissions, and tests. Read them, fork them, delete them.
-The forge is for the fourteenth.
+Nineteen skills ship with the package. Three of them answer the questions a
+person asks every day and need no API key and no account:
+
+| skill | what it answers | why it is built this way |
+|---|---|---|
+| `weather` | "jaka pogoda w Krakowie" | open-meteo, keyless. **No network is an answer, never a guessed temperature.** |
+| `calendar` | "co mam w planach", "zaplanuj dentysta jutro 15:00" | A JSON file in your home folder. No Google account, works offline, cancel returns what it removed. |
+| `web_search` | "kto to był Kopernik" | Wikipedia/Wikidata, and **the source URL comes back with the answer**. It would rather say it could not check than answer from memory. |
+
+The other sixteen are `file_search`, `file_read`, `file_write`, `file_organize`,
+`app_launch`, `window_control`, `system_control`, `net_scan`, `clipboard`,
+`screen_look`, `notebook`, `notes_search`, `android_control`, and the
+screen/sound helpers. They are ordinary skills: a manifest, a `skill.py`,
+declared permissions, and tests. Read them, fork them, delete them. The forge is
+for the twentieth.
 
 ```bash
 ultron init                # one consent screen, then a health check
@@ -125,8 +134,9 @@ first so you see what is being looked at.
 
 ### Most questions never reach a model
 
-Twelve rules answer the mechanical ones locally — memory, battery, IP, "open
-Spotify", "what is on screen", "tidy Downloads", "add a note" — in about two
+Sixteen rules answer the mechanical ones locally — memory, battery, IP, "open
+Spotify", "what is on screen", "tidy Downloads", "add a note", and the three
+everyday questions (weather, calendar, a fact to look up) — in about two
 milliseconds instead of a round-trip. Anything the rules are not sure about
 falls through to the model exactly as before, and eight tests exist to assert
 what the router *refuses*, because a wrong match performs an action nobody
@@ -134,7 +144,12 @@ asked for.
 
 ```bash
 ultron routes                          # what is answered locally
-ultron routes --try "ile jest wolnego ramu"
+ultron routes --try "jaka pogoda we Wrocławiu"
+
+ultron weather [CITY] --days 3         # no key, no browser tab
+ultron calendar --add "Dentysta|jutro 15:00"
+ultron calendar --days 14
+ultron search kto to był Kopernik      # the answer, with its source
 ```
 
 ### It starts talking before it has finished thinking
@@ -293,6 +308,16 @@ ultron system network             interfaces + connectivity
 ultron system kill PID [--force]  guarded: refuses PID<=1 and itself
 ultron system open PATH
 
+ultron weather [CITY] [--days N]  today and the next few days; keyless, and honest when offline
+ultron calendar [--add T|WHEN]    a local JSON calendar: list, add, cancel
+ultron search QUERY...            Wikipedia/Wikidata, with the source printed
+ultron briefing [--spoken]        today from six local sources; no model, no network
+ultron secrets [PATH]             scan for leaked credentials; offline, read-only,
+                                  never prints the key, exit code 1 on a critical find
+ultron review [PATH] [--diff]     review code: silent excepts, mutable defaults,
+                                  oversized diffs, guards that disappeared
+ultron triage [--rerun]           run the tests, then diagnose by cause; --rerun
+                                  separates a broken test from a flaky one
 ultron space [PATH] [--files]     what is filling the disk; deletes nothing
 ultron network [--probe]          who is on the network; scans only with --probe
 ultron desk save NAME             record the apps, folders and tabs you have open

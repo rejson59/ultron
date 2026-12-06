@@ -1,0 +1,38 @@
+{
+  "name": "daily_briefing",
+  "description": "One briefing assembled from local truth: today's calendar, disk, battery, what needs attention, undecided permissions, scheduled habits. Reads six sources and names each one. A source that fails is reported as failed, never as silence. Works with no model and no network.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "dzien dobry",
+    "co sie dzisiaj dzieje",
+    "podsumowanie dnia",
+    "briefing",
+    "co nowego",
+    "daily briefing",
+    "what's the plan",
+    "status dnia",
+    "raport poranny"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "spoken": {
+        "type": "BOOLEAN",
+        "description": "Return the shorter form that reads well aloud."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": false
+  },
+  "tags": [
+    "everyday",
+    "builtin",
+    "offline"
+  ],
+  "author": "ultron-builtin"
+}

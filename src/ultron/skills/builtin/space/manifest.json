@@ -1,0 +1,44 @@
+{
+  "name": "space",
+  "description": "What is filling the disk, by folder, with real sizes. Read-only: it reports and deletes nothing. The report is what makes any later deletion a decision instead of a guess.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "co zajmuje dysk",
+    "ile miejsca",
+    "wolne miejsce",
+    "duzo miejsca",
+    "what is filling my disk",
+    "free space",
+    "dysk"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "path": {
+        "type": "STRING",
+        "description": "Folder to scan; the home folder when empty."
+      },
+      "files": {
+        "type": "BOOLEAN",
+        "description": "List the largest individual files instead of folders."
+      },
+      "limit": {
+        "type": "INTEGER",
+        "description": "Rows to return. Default 10."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": false
+  },
+  "tags": [
+    "device",
+    "builtin",
+    "read-only"
+  ],
+  "author": "ultron-builtin"
+}

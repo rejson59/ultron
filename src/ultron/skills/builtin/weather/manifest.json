@@ -1,0 +1,45 @@
+{
+  "name": "weather",
+  "description": "Current weather and a short forecast for a city. No API key, no account. When there is no network it says so instead of inventing a temperature. Also remembers which city you ask about.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "weather",
+    "forecast",
+    "pogoda",
+    "temperatura",
+    "czy będzie padać",
+    "will it rain",
+    "jaka pogoda",
+    "temperature outside"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "place": {
+        "type": "STRING",
+        "description": "City name, e.g. 'Kraków' or 'Warszawa'. Leave empty to use the remembered city."
+      },
+      "days": {
+        "type": "INTEGER",
+        "description": "How many days of outlook, 1-7. Default 1."
+      },
+      "remember": {
+        "type": "BOOLEAN",
+        "description": "Save this city as the default for later questions."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": true,
+    "files": "write",
+    "subprocess": false
+  },
+  "tags": [
+    "network",
+    "builtin",
+    "everyday"
+  ],
+  "author": "ultron-builtin"
+}

@@ -170,6 +170,17 @@ def _classify(path: str, name: str) -> str:
     return "user"
 
 
+#: Pseudo-filesystems whose "sizes" are fiction. /proc/kcore alone claims 128 TB
+#: on a machine with a 20 GB disk, and a report containing that number is worse
+#: than no report: it buries the folder that is actually full. Skipped by name,
+#: at the top level only, because a user folder may legitimately contain a
+#: directory called "proc".
+VIRTUAL_ROOTS = {
+    "/proc", "/sys", "/dev", "/run", "/snap",
+    "/System/Volumes", "/private/var/vm",
+}
+
+
 def _dir_size(path: str, deadline: float, max_entries: int, counter: List[int]) -> tuple:
     """Size of everything under one folder, with a shared deadline.
 
@@ -260,6 +271,8 @@ def scan(
         return report
 
     for child in children:
+        if os.path.abspath(child.path) in VIRTUAL_ROOTS:
+            continue
         if counter[0] > max_entries or time.monotonic() > deadline:
             report.complete = False
             report.stop_reason = "limit czasu lub liczby wpisów"

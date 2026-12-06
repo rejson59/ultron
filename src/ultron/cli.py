@@ -501,6 +501,169 @@ def cmd_routes(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_weather(args: argparse.Namespace) -> int:
+    """Today's weather, without opening a browser and without a key."""
+    from . import weather
+
+    try:
+        data = weather.forecast(args.place or None, days=args.days)
+    except weather.WeatherError as exc:
+        # A failure here is a sentence a person can act on, so it is printed as
+        # one and the exit code carries the bad news.
+        print(f"  {exc}")
+        return 1
+    current = data["current"]
+    print(f"  {data['place']}: {current.get('temperature_c')}°C, {current.get('condition')}")
+    print(f"  odczuwalna {current.get('feels_like_c')}°C · wiatr {current.get('wind_kmh')} km/h · wilgotność {current.get('humidity')}%")
+    print(f"  {data['advice']}.")
+    for day in data["days"][1:]:
+        print(f"    {day['date']}  {day['low_c']}–{day['high_c']}°C  {day['condition']}  deszcz {day['rain_chance']}%")
+    return 0
+
+
+def cmd_calendar(args: argparse.Namespace) -> int:
+    """Add, list or cancel — the three things a calendar is for."""
+    from . import calendar_store as cal
+
+    try:
+        if args.add:
+            title, _, when = args.add.partition("|")
+            if not when:
+                print("  podaj tytuł i czas rozdzielone pionową kreską, np. --add \"Dentysta|jutro 15:00\"")
+                return 2
+            added = cal.add(title.strip(), when.strip(), duration_min=args.duration)
+            event = added["event"]
+            print(f"  zapisane: {event['start']} — {event['title']} (id {event['id']})")
+            print(f"  w kalendarzu jest {added['total']} wydarzeń")
+            return 0
+        if args.cancel:
+            removed = cal.cancel(args.cancel)["removed"]
+            print(f"  usunięte: {removed['start']} — {removed['title']}")
+            return 0
+        text = cal.agenda(days=args.days)
+        print(text)
+        return 0
+    except cal.CalendarError as exc:
+        print(f"  {exc}")
+        return 1
+
+
+def cmd_search(args: argparse.Namespace) -> int:
+    """Look something up and print the answer with its source."""
+    from . import web_search
+
+    try:
+        result = web_search.search(" ".join(args.query), language=args.language, mode=args.mode)
+    except web_search.SearchError as exc:
+        print(f"  {exc}")
+        return 1
+    print(web_search.answer_text(result))
+    return 0
+
+
+def cmd_briefing(args: argparse.Namespace) -> int:
+    """One screen, assembled from this machine. No model required."""
+    from . import briefing
+
+    built = briefing.build()
+    print(BANNER)
+    if args.spoken:
+        print(f"  {briefing.spoken(built)}\n")
+    else:
+        print(built.text())
+        print()
+    if not built.complete:
+        failed = [s.title for s in built.sections if s.failed]
+        print(f"  (niekompletny: {', '.join(failed)})")
+    # A briefing with a failed source is a real answer with a hole in it, not a
+    # crash — so the exit code stays 0 and the hole is named on screen.
+    return 0
+
+
+def cmd_triage(args: argparse.Namespace) -> int:
+    """Run the tests, then say what broke and why — grouped by cause."""
+    import subprocess
+    import sys as _sys
+
+    from . import triage
+
+    command = args.command or f"{_sys.executable} -m pytest -q"
+    print(BANNER)
+    print(f"  $ {command}\n")
+    first = subprocess.run(command, shell=True, capture_output=True, text=True)
+    report = triage.parse(first.stdout + first.stderr, first.returncode)
+    if args.rerun and report.failures:
+        # One rerun is the cheapest way to tell "broken" from "flaky", and the
+        # two need completely different work.
+        second = subprocess.run(command, shell=True, capture_output=True, text=True)
+        report = triage.merge_first_and_second(
+            triage.parse(first.stdout + first.stderr, first.returncode),
+            triage.parse(second.stdout + second.stderr, second.returncode),
+        )
+
+    print(f"  {report.summary()}\n")
+    for cause, failures in report.by_cause().items():
+        print(f"  {cause} ({len(failures)})")
+        for failure in failures[:5]:
+            print(f"    • {failure.test}")
+            if failure.detail:
+                print(f"      {failure.detail}")
+        if len(failures) > 5:
+            print(f"    … i {len(failures) - 5} więcej")
+        print()
+    if report.flaky:
+        print(f"  niestabilne ({len(report.flaky)}): {', '.join(report.flaky[:5])}\n")
+    for step in triage.advise(report):
+        print(f"  → {step}")
+    return 0 if not report.failures and not report.flaky else 1
+
+
+def cmd_review(args: argparse.Namespace) -> int:
+    """Review code the way a careful reader does: point at lines, name the risk."""
+    from . import codereview
+
+    review = codereview.review_paths([args.path])
+    if args.diff:
+        change = codereview.review_change(args.path)
+        review.findings.extend(change.findings)
+        review.skipped.extend(change.skipped)
+
+    print(BANNER)
+    print(f"  {review.summary()}\n")
+    for finding in review.sorted_findings():
+        marker = {"error": "!!", "warning": "! ", "note": "· "}[finding.severity]
+        where = f"{finding.path}:{finding.line}" if finding.line else finding.path
+        print(f"  {marker} {where}")
+        print(f"     {finding.message}")
+        if finding.excerpt:
+            print(f"     > {finding.excerpt}")
+    if review.skipped:
+        print(f"\n  pominięte: {', '.join(review.skipped[:5])}")
+    # Errors fail the run so this can gate a commit; warnings and notes do not,
+    # because a review that blocks on taste gets disabled within a week.
+    return 1 if review.errors else 0
+
+
+def cmd_secrets(args: argparse.Namespace) -> int:
+    """Look for leaked credentials. Read-only, offline, and it never prints them."""
+    from . import secretscan
+
+    report = secretscan.scan(args.path, max_files=args.max_files)
+    print(BANNER)
+    print(f"  {report.summary()}\n")
+    for finding in report.findings:
+        marker = {"confirmed": "!!", "fixture": "test ", "suspected": "?  "}[finding.confidence]
+        print(f"  {marker} {finding.path}:{finding.line}  {finding.kind}  {finding.excerpt}")
+    if report.findings:
+        print()
+        for step in secretscan.advise(report):
+            print(f"  {step}")
+    if args.path != ".":
+        print(f"\n  zeskanowane: {report.root}")
+    # Exit code carries the verdict, so this can gate a commit or a CI job.
+    return 1 if report.critical else 0
+
+
 def cmd_pair(args: argparse.Namespace) -> int:
     """Pair this device with another so each can hand work to the other."""
     from . import companion
@@ -1418,6 +1581,43 @@ def build_parser() -> argparse.ArgumentParser:
     routes = sub.add_parser("routes", help="what is answered locally, without a model")
     routes.add_argument("--try", dest="try_", default="", metavar="TEXT", help="show how one sentence would be routed")
     routes.set_defaults(func=cmd_routes)
+
+    weather_parser = sub.add_parser("weather", help="today's weather and a short forecast (no API key)")
+    weather_parser.add_argument("place", nargs="?", default="", help="city; the remembered one if omitted")
+    weather_parser.add_argument("--days", type=int, default=3, help="1-7 days of outlook (default 3)")
+    weather_parser.set_defaults(func=cmd_weather)
+
+    cal_parser = sub.add_parser("calendar", help="local calendar in a plain JSON file")
+    cal_parser.add_argument("--add", default="", metavar="TITLE|WHEN", help='e.g. --add "Dentysta|jutro 15:00"')
+    cal_parser.add_argument("--cancel", default="", metavar="ID", help="remove one event by id")
+    cal_parser.add_argument("--days", type=int, default=7, help="how far ahead to list (default 7)")
+    cal_parser.add_argument("--duration", type=int, default=60, help="minutes, for --add (default 60)")
+    cal_parser.set_defaults(func=cmd_calendar)
+
+    search_parser = sub.add_parser("search", help="look something up and print the source with the answer")
+    search_parser.add_argument("query", nargs="+", help="what to look up")
+    search_parser.add_argument("--mode", default="auto", choices=["auto", "wiki", "facts"])
+    search_parser.add_argument("--language", default="pl", help="Wikipedia language (default pl)")
+    search_parser.set_defaults(func=cmd_search)
+
+    briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
+    briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
+    briefing_parser.set_defaults(func=cmd_briefing)
+
+    triage_parser = sub.add_parser("triage", help="run the tests and diagnose what broke, by cause")
+    triage_parser.add_argument("--command", default="", help="test command (default: this interpreter's pytest -q)")
+    triage_parser.add_argument("--rerun", action="store_true", help="run twice and mark what is flaky, not fixed")
+    triage_parser.set_defaults(func=cmd_triage)
+
+    review_parser = sub.add_parser("review", help="review code: structural mistakes and risky diffs")
+    review_parser.add_argument("path", nargs="?", default=".", help="file or folder (default: here)")
+    review_parser.add_argument("--diff", action="store_true", help="also review the change against HEAD")
+    review_parser.set_defaults(func=cmd_review)
+
+    secrets_parser = sub.add_parser("secrets", help="scan for leaked credentials (read-only, offline)")
+    secrets_parser.add_argument("path", nargs="?", default=".", help="folder to scan (default: here)")
+    secrets_parser.add_argument("--max-files", type=int, default=4000, help="stop after N files")
+    secrets_parser.set_defaults(func=cmd_secrets)
 
     pair = sub.add_parser("pair", help="pair this device with a phone or computer")
     pair.add_argument("--connect", nargs="?", const="", metavar="CODE", help="join using the code shown on the other device")

@@ -1,0 +1,41 @@
+{
+  "name": "secret_scan",
+  "description": "Look for leaked credentials before they are committed: provider key shapes, hardcoded assignments, private key blocks, high-entropy strings. Offline, read-only, and it never prints the secret it found. Separates confirmed findings from test fixtures and from suspicion.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "zeskanuj sekrety",
+    "szukaj kluczy",
+    "wyciekly klucz",
+    "sprawdz czy nie ma kluczy",
+    "scan for secrets",
+    "find leaked keys",
+    "security audit",
+    "audyt bezpieczenstwa"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "path": {
+        "type": "STRING",
+        "description": "Folder to scan; current folder when empty."
+      },
+      "max_files": {
+        "type": "INTEGER",
+        "description": "Stop after this many files. Default 4000."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": false
+  },
+  "tags": [
+    "security",
+    "builtin",
+    "read-only"
+  ],
+  "author": "ultron-builtin"
+}
