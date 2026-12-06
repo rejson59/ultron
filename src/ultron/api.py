@@ -356,6 +356,11 @@ class _Handler(BaseHTTPRequestHandler):
             return self._deny()
         if path in ("/", "/index.html"):
             return self._serve_static("index.html")
+        if path in ("/dashboard", "/dashboard.html"):
+            # A separate page from the phone PWA: this one is for a desktop
+            # browser and shows state rather than conversation. Serving it from
+            # the same origin is what makes the token check work unchanged.
+            return self._serve_static("dashboard.html")
         if path in ("/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png"):
             return self._serve_static(path.lstrip("/"))
         if path == "/api/undo":
