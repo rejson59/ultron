@@ -28,7 +28,6 @@ without a record of what it was.
 from __future__ import annotations
 
 import json
-import time
 import uuid
 from datetime import datetime, timedelta
 from typing import Any, Dict, Iterable, List, Optional
