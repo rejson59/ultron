@@ -1,0 +1,31 @@
+{
+  "name": "git_workflow",
+  "description": "Read a git history the way a reviewer does: messages that say 'fix' without an object, commits too large to review, and work that disappeared — a removed test, a deleted finally. Read-only: it never rewrites, amends or resets.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "przejrzyj historie git",
+    "sprawdz commity",
+    "git log",
+    "historia commitow",
+    "review the git history",
+    "commit messages",
+    "higiena gita"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "count": {"type": "INTEGER", "description": "How many commits. Default 20."},
+      "commit": {"type": "STRING", "description": "Check one commit instead, e.g. HEAD."},
+      "range": {"type": "STRING", "description": "A git revision range, e.g. main..HEAD."}
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": true
+  },
+  "tags": ["development", "builtin", "read-only"],
+  "author": "ultron-builtin"
+}
