@@ -10,10 +10,12 @@ from typing import Any, Dict, List, Optional
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QFrame,
+    QGridLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QProgressBar,
+    QSizePolicy,
     QTextEdit,
     QHBoxLayout,
     QPushButton,
@@ -279,19 +281,222 @@ class MalfunctionBanner(QFrame):
         self.title.setText("SELF-REPAIR COMPLETE")
 
 
+class SkillRow(QWidget):
+    """One skill in the sidebar: name, a one-line description, its origin.
+
+    This replaced a flat string in a ``QListWidget``. That version rendered
+    ``"name  ·  v1.0.0"`` into a fixed-width row, so a description never
+    appeared at all — and the empty state was one clipped sentence
+    ("no skills yet — ask Ultron to forge on…") that told a new user nothing
+    about the sixteen capabilities already installed.
+    """
+
+    def __init__(self, name: str, description: str = "", *, forged: bool = False,
+                 parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.skill_name = name
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 7, 10, 7)
+        layout.setSpacing(1)
+
+        top = QHBoxLayout()
+        top.setSpacing(6)
+        dot = QLabel("●")
+        dot.setStyleSheet(f"color:{theme.GREEN if forged else theme.CYAN_DIM}; font-size:8px;")
+        top.addWidget(dot)
+        title = QLabel(name.replace("_", " "))
+        title.setStyleSheet(f"color:{theme.TEXT}; font-size:12px; font-weight:600;")
+        top.addWidget(title, 1)
+        layout.addLayout(top)
+
+        if description:
+            desc = QLabel(description)
+            desc.setWordWrap(True)
+            desc.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+            layout.addWidget(desc)
+
+
 class SkillList(QListWidget):
-    """Flat list used in the sidebar for quick access to forged skills."""
+    """The skill list in the sidebar, built from real widgets.
+
+    It shows what the program can do *now*: the built-in skills that ship with
+    it plus anything forged. Showing only forged skills made a fresh install
+    look empty and broken — a list of zeros above a list with one clipped line
+    of text, which is exactly what a new user saw.
+    """
 
     def populate(self, skills: List[Any]) -> None:
         self.clear()
         if not skills:
-            item = QListWidgetItem("no skills yet — ask Ultron to forge one")
+            item = QListWidgetItem("Nothing installed — try `ultron doctor`")
             item.setForeground(Qt.GlobalColor.gray)
             self.addItem(item)
             return
+        # Wrapping a description into a 220 px column produces horizontal
+        # overflow, and Qt answers that with a horizontal scrollbar under a
+        # vertical one — the sidebar on a fresh install had both. Wrapping is
+        # right; the extra bar is what needed turning off.
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setWordWrap(False)
         for skill in skills:
             manifest = skill.manifest
-            item = QListWidgetItem(f"{manifest.name}  ·  v{manifest.version}")
-            item.setToolTip(manifest.description)
+            row = SkillRow(
+                manifest.name,
+                getattr(manifest, "description", "") or "",
+                forged=not getattr(skill, "builtin", False),
+            )
+            item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, manifest.name)
+            item.setToolTip(getattr(manifest, "description", "") or manifest.name)
+            item.setSizeHint(row.sizeHint())
             self.addItem(item)
+            self.setItemWidget(item, row)
+
+
+class WelcomePanel(QFrame):
+    """What a new user sees instead of an empty chat box.
+
+    The first window used to open on a transcript containing one grey sentence
+    and an empty sidebar, which reads as "this program does nothing yet". The
+    truth is the opposite: sixteen skills, twenty-five tools, and a list of
+    things it will refuse to do without permission.
+
+    Three columns, because someone opening a strange program has three
+    questions: what can you do, how do I start, what will you not do.
+    """
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("card")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setSpacing(14)
+
+        heading = QLabel("Napisz, co ma zrobić. Albo wybierz jeden z startów.")
+        heading.setStyleSheet(f"color:{theme.TEXT}; font-size:15px; font-weight:600;")
+        layout.addWidget(heading)
+        sub = QLabel(
+            "Każde polecenie przechodzi przez ten sam audyt, plan i weryfikację — "
+            "tak samo jak w terminalu."
+        )
+        sub.setWordWrap(True)
+        sub.setStyleSheet(f"color:{theme.MUTED}; font-size:11px;")
+        layout.addWidget(sub)
+
+        # Fixed height on purpose: the panel has a fixed amount of content, and
+        # letting it stretch turned a third of the window into empty black
+        # space between the columns and the input row.
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+
+        columns = QHBoxLayout()
+        columns.setSpacing(18)
+        columns.addWidget(self._column(
+            "CO POTRAFI",
+            [("16 umiejętności", "pliki, sieć, ekran, schowek, system"),
+             ("25 narzędzi", "dla modelu, z prawami i audytem"),
+             ("Kucie i leczenie", "pisze nowe umiejętności, naprawia własne błędy")],
+            theme.CYAN,
+        ), 1)
+        columns.addWidget(self._column(
+            "OD CZEGO ZACZĄĆ",
+            [("Sprawdź maszynę", "„sprawdź komputer”"),
+             ("Zobacz, co zajmuje dysk", "„co zajmuje dysk”"),
+             ("Napisz nową umiejętność", "„uczę się czytać CSV”")],
+            theme.GREEN,
+        ), 1)
+        columns.addWidget(self._column(
+            "CZEGO NIE ZROBI",
+            [("Nie usunie plików", "bez pytania i bez cofnięcia"),
+             ("Nie wyjdzie do sieci", "bez twojej zgody"),
+             ("Nie zadziała po cichu", "każdy krok trafia do dziennika")],
+            theme.AMBER,
+        ), 1)
+        layout.addLayout(columns)
+
+        self.readiness = QLabel("")
+        self.readiness.setWordWrap(True)
+        self.readiness.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+        layout.addWidget(self.readiness)
+
+    def set_readiness(self, *, provider: str, gui: bool, can_online: bool) -> None:
+        """One honest line about what is switched on right now.
+
+        Two states looked identical before: an assistant that is ready and
+        waiting, and one that cannot answer because no model is configured.
+        A green dot with a sentence beats a user asking a question and getting
+        silence.
+        """
+        parts = []
+        parts.append(f"<span style='color:{theme.GREEN}'>●</span> model: {html.escape(provider or 'brak')}")
+        parts.append(
+            f"<span style='color:{theme.GREEN if gui else theme.AMBER}'>●</span> okno: "
+            + ("działa" if gui else "brak")
+        )
+        parts.append(
+            f"<span style='color:{theme.GREEN if can_online else theme.MUTED}'>●</span> sieć: "
+            + ("dozwolona" if can_online else "zablokowana")
+        )
+        self.readiness.setText("   ·   ".join(parts))
+
+    def _column(self, title: str, items: list, accent: str) -> QWidget:
+        box = QWidget()
+        box_layout = QVBoxLayout(box)
+        box_layout.setContentsMargins(0, 0, 0, 0)
+        box_layout.setSpacing(6)
+        head = QLabel(title)
+        head.setStyleSheet(
+            f"color:{accent}; font-size:9px; font-weight:700; letter-spacing:2px;"
+        )
+        box_layout.addWidget(head)
+        for name, detail in items:
+            row = QLabel(f"<b>{html.escape(name)}</b><br>{html.escape(detail)}")
+            row.setWordWrap(True)
+            row.setStyleSheet(f"color:{theme.MUTED}; font-size:10px; margin-bottom:4px;")
+            box_layout.addWidget(row)
+        box_layout.addStretch(1)
+        return box
+
+
+class StarterGrid(QWidget):
+    """Chips that fill the empty space under the welcome panel.
+
+    A fixed-height welcome panel left four hundred pixels of nothing beneath
+    it. Stretching the panel instead just moved the emptiness inside it. The
+    honest answer is content: the six things a person actually types first,
+    each one a click away from being asked.
+    """
+
+    def __init__(self, on_pick, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._on_pick = on_pick
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(8)
+
+        head = QLabel("ALBO ZACZNIJ OD TEGO")
+        head.setStyleSheet(f"color:{theme.MUTED}; font-size:9px; letter-spacing:2px;")
+        outer.addWidget(head)
+
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        starters = [
+            ("Sprawdź maszynę", "sprawdź komputer"),
+            ("Co zajmuje dysk", "co zajmuje dysk"),
+            ("Kto jest w sieci", "kto jest w sieci"),
+            ("Zapisz stan pracy", "zapisz stan pracy"),
+            ("Co potrafisz", "co potrafisz"),
+            ("Ustaw głośność", "ustaw głośność na 30%"),
+        ]
+        for index, (label, command) in enumerate(starters):
+            chip = QPushButton(label)
+            chip.setCursor(Qt.CursorShape.PointingHandCursor)
+            chip.setToolTip(command)
+            chip.setStyleSheet(
+                f"QPushButton {{ background:{theme.PANEL}; color:{theme.TEXT}; "
+                f"border:1px solid {theme.BORDER}; border-radius:8px; padding:9px 12px; "
+                f"font-size:11px; text-align:left; }}"
+                f"QPushButton:hover {{ border-color:{theme.CYAN_DIM}; color:{theme.CYAN}; }}"
+            )
+            chip.clicked.connect(lambda _=False, text=command: self._on_pick(text))
+            grid.addWidget(chip, index // 3, index % 3)
+        outer.addLayout(grid)

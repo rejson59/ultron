@@ -98,7 +98,7 @@ def _load_bar():
                  "QLineEdit", "QSplitter", "QTabWidget", "QDialog",
                  "QMessageBox", "QProgressBar", "QListWidget",
                  "QListWidgetItem", "QTextEdit", "QScrollArea", "QHBoxLayout",
-                 "QVBoxLayout", "QGridLayout"):
+                 "QVBoxLayout", "QGridLayout", "QSizePolicy"):
         cls = _Layout if "Layout" in name else QWidget
         setattr(qt_w, name, type(name, (cls,), {}))
     qt_w.QApplication = QWidget
@@ -383,7 +383,7 @@ def _install_stand_in():
                  "QLineEdit", "QSplitter", "QTabWidget", "QDialog",
                  "QMessageBox", "QProgressBar", "QListWidget",
                  "QListWidgetItem", "QTextEdit", "QScrollArea", "QHBoxLayout",
-                 "QVBoxLayout", "QGridLayout"):
+                 "QVBoxLayout", "QGridLayout", "QSizePolicy"):
         cls = _Layout if "Layout" in name else QWidget
         setattr(qt_w, name, type(name, (cls,), {}))
 
