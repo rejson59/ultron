@@ -49,8 +49,21 @@ from ..selfheal.healer import Healer
 from ..skills.forge import Forge
 from ..skills.registry import SkillRegistry
 from . import theme
-from .widgets import ActivityTrace, MalfunctionBanner, SkillList, StatTile, Transcript
+from .widgets import (
+    ActivityTrace,
+    AttentionBar,
+    MalfunctionBanner,
+    SkillList,
+    StatTile,
+    Transcript,
+)
 from .worker import BackgroundTask, TurnWorker
+
+
+#: How often the window asks the watcher what it has noticed. Long enough
+#: that a psutil snapshot is nothing, short enough that a disk filling
+#: up is noticed while the tab is still open.
+ATTENTION_POLL_MS = 60_000
 
 
 class Heartbeat(QWidget):
@@ -189,6 +202,79 @@ class UltronWindow(QMainWindow):
         self._build_ui()
         self._refresh_skills()
         self._refresh_stats()
+
+        #: Rules the user dismissed, so the bar does not re-ask about the same
+        #: thing every tick. The watcher's own cooldown is the second line of
+        #: defence; this is the first, because a bar that pops back is worse
+        #: than one that never appeared.
+        self._dismissed_rules: set[str] = set()
+        self._attention_timer = QTimer(self)
+        self._attention_timer.timeout.connect(self._poll_attention)
+        self._attention_timer.start(ATTENTION_POLL_MS)
+
+    # ── what it notices on its own ──────────────────────────────────────
+    def _poll_attention(self) -> None:
+        """Ask the watcher, off the UI thread, and show at most one thing.
+
+        Running this on the GUI thread would freeze the window for the length
+        of a psutil snapshot every few seconds. A background task costs a
+        thread and keeps the window responsive, which is the whole point of the
+        window.
+        """
+        if getattr(self, "_attention_busy", False):
+            return  # a slow snapshot must not queue up behind itself
+        self._attention_busy = True
+
+        def work() -> list:
+            from .. import system, watcher as watcher_module
+
+            state = watcher_module.state_from_snapshot(system.snapshot())
+            return watcher_module.Watcher().observe(state)
+
+        task = BackgroundTask(work)
+        self._workers.append(task)
+
+        def done(observations: Any) -> None:
+            self._attention_busy = False
+            try:
+                heard = [o for o in (observations or []) if o.rule not in self._dismissed_rules]
+            except Exception:
+                return
+            if heard:
+                # Urgent first: one slot, so the loudest thing gets it.
+                heard.sort(key=lambda o: {"urgent": 0, "warning": 1}.get(o.severity, 2))
+                self.attention_bar.show_observation(heard[0], on_run=self._run_suggested)
+
+        def failed(message: str) -> None:
+            self._attention_busy = False
+
+        task.done.connect(done)
+        if hasattr(task, "failed"):
+            task.failed.connect(failed)
+        task.start()
+
+    def _dismiss_attention(self) -> None:
+        rule = self.attention_bar.rule
+        if rule:
+            self._dismissed_rules.add(rule)
+        self.attention_bar.clear()
+
+    def _run_suggested(self, observation: Any) -> None:
+        """Run the command the observation suggested, after making it a plan.
+
+        The suggestion is a shell command in some rules and a skill call in
+        others. Rather than guessing which, it is handed to the agent as a
+        request — the agent has the planner, the permissions and the audit
+        trail, and the bar does not become a second, less careful way to run
+        things.
+        """
+        command = getattr(observation, "action", "") or ""
+        if not command:
+            return
+        self.attention_bar.clear()
+        self.tabs.setCurrentIndex(0)
+        self.input.setText(f"Chcę to zrobić: {command}")
+        self._send()
 
     # ── UI ──────────────────────────────────────────────────────────────
     def _build_ui(self) -> None:
@@ -343,6 +429,13 @@ class UltronWindow(QMainWindow):
 
         self.malfunction = MalfunctionBanner()
         layout.addWidget(self.malfunction)
+
+        # What the watcher has noticed, where a person using the window can
+        # actually see it. Before this, observations existed in the terminal
+        # and in /api/attention/check, and the window showed a chat box.
+        self.attention_bar = AttentionBar()
+        self.attention_bar.dismiss.clicked.connect(self._dismiss_attention)
+        layout.addWidget(self.attention_bar)
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_console_tab(), "CONSOLE")
