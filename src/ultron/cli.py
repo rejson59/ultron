@@ -1012,6 +1012,20 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:  # psutil absent
         print(f"system:    unavailable ({type(exc).__name__})")
 
+    # The three newest readers, each answering one cheap question. A module
+    # that imports fine but blows up the first time it looks at the machine is
+    # the failure this line exists to catch, and it costs a few milliseconds.
+    from . import deskstate, netwatch, space as _space
+
+    try:
+        disk = _space.scan(None, max_entries=2_000, budget_s=1.0)
+        net = netwatch.report()
+        print(f"sentinels: disk={len(disk.entries)} folder(s) · "
+              f"network={len(net.neighbours)} device(s) · "
+              f"deskstates={len(deskstate.stored())}")
+    except Exception as exc:
+        print(f"sentinels: unavailable ({type(exc).__name__}: {exc})")
+
     mcp = MCPManager()
     servers = mcp.servers()
     active = [s["name"] for s in servers if s["enabled"]]
