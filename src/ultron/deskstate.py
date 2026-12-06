@@ -369,6 +369,20 @@ def _copy_if_locked(path: Path) -> Optional[Path]:
         return None
 
 
+def _chrome_profile_dirs() -> List[Path]:
+    """Directories a Chromium session file could be in, for the browser asked.
+
+    Kept apart from the parser so the parser can be tested on one machine and
+    the bookkeeping stays where the platform differences actually live.
+    """
+    home = Path.home()
+    if os.name == "nt":
+        return [Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local"))]
+    if sys.platform == "darwin":
+        return [home / "Library" / "Application Support"]
+    return [home / ".config"]
+
+
 def _read_chromium_tabs(browser: str) -> List[str]:
     """URLs from a Chromium session file.
 
@@ -381,20 +395,14 @@ def _read_chromium_tabs(browser: str) -> List[str]:
     brand, folder = _BROWSERS.get(browser, ("", ""))
     if not folder:
         return []
-    home = Path.home()
 
-    if os.name == "nt":
-        base = Path(os.environ.get("LOCALAPPDATA", home / "AppData" / "Local")) / brand / folder
-    elif sys.platform == "darwin":
-        base = home / "Library" / "Application Support" / brand / folder
-    else:
-        base = home / ".config" / (folder.lower())
-
-    candidates = [
-        base / "Default" / "Sessions" / "Current Session",
-        base / "Default" / "Current Session",
-        base / "Sessions" / "Current Session",
-    ]
+    candidates: List[Path] = []
+    for root in _chrome_profile_dirs():
+        base = root / brand / folder
+        candidates += [
+            base / "Default" / "Sessions" / "Current Session",
+            base / "Default" / "Current Session",
+        ]
     urls: List[str] = []
     for candidate in candidates:
         source = _copy_if_locked(candidate)

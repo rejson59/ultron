@@ -223,18 +223,44 @@ def test_junk_urls_are_not_tabs():
 
 
 def test_tabs_are_read_from_a_session_file_and_cleaned(monkeypatch, tmp_path):
-    fake_home = tmp_path / "user"
-    sessions = fake_home / ".config" / "chrome" / "Default" / "Sessions"
+    """Drive the parser, not the platform lookup.
+
+    The first version of this test set HOME and patched Path.home, which works
+    on Linux and on nothing else: the reader picks its base directory from
+    LOCALAPPDATA on Windows. A test that only passes where it was written is
+    not a test of the reader.
+    """
+    sessions = tmp_path / "Google" / "Chrome" / "Default" / "Sessions"
     sessions.mkdir(parents=True)
     (sessions / "Current Session").write_bytes(
         b"\x00\x00https://example.com/a\x00garbage\x00https://example.com/b\x00"
     )
-    monkeypatch.setenv("HOME", str(fake_home))
-    monkeypatch.setattr(deskstate.Path, "home", classmethod(lambda cls: fake_home))
+    monkeypatch.setattr(deskstate, "_chrome_profile_dirs", lambda: [tmp_path])
     tabs = deskstate._read_chromium_tabs("chrome")
     assert "https://example.com/a" in tabs
     assert "https://example.com/b" in tabs
     assert all(t.startswith("http") for t in tabs)
+
+
+def test_a_locked_session_file_is_read_from_a_copy(monkeypatch, tmp_path):
+    """Chromium holds its session open while running — exactly when a snapshot
+    is worth taking."""
+    sessions = tmp_path / "Google" / "Chrome" / "Default" / "Sessions"
+    sessions.mkdir(parents=True)
+    (sessions / "Current Session").write_bytes(b"\x00https://locked.example/x\x00")
+    real_copy = deskstate._copy_if_locked
+    copied = []
+
+    def spy(path):
+        result = real_copy(path)
+        copied.append(result)
+        return result
+
+    monkeypatch.setattr(deskstate, "_copy_if_locked", spy)
+    monkeypatch.setattr(deskstate, "_chrome_profile_dirs", lambda: [tmp_path])
+    tabs = deskstate._read_chromium_tabs("chrome")
+    assert "https://locked.example/x" in tabs
+    assert copied
 
 
 def test_a_missing_session_file_returns_nothing_rather_than_raising(monkeypatch, tmp_path):

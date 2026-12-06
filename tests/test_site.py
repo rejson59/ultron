@@ -126,7 +126,13 @@ def test_the_test_count_is_counted_not_typed():
 
 
 def test_the_stamper_replaces_every_placeholder_and_nothing_else(tmp_path):
-    from tools import stamp_site
+    import importlib.util
+
+    module_path = Path(__file__).resolve().parent.parent / "tools" / "stamp_site.py"
+    spec = importlib.util.spec_from_file_location("stamp_site", module_path)
+    assert spec and spec.loader
+    stamp_site = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(stamp_site)
 
     page = tmp_path / "index.html"
     page.write_text("a @@TESTS@@ b @@TESTS@@ c", encoding="utf-8")
