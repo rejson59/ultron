@@ -93,8 +93,21 @@ setTimeout(() => {
   check("the progress rail exists", !!d.querySelector(".rail i"));
   check("a nav link is marked as the current section",
     d.querySelectorAll("nav a.navlink.here").length >= 1);
-  check("the tool list has twenty-four rows", d.querySelectorAll("#tools .tool").length === 24,
-    d.querySelectorAll("#tools .tool").length);
+  // Counted, not remembered: the heading already states the number in prose and
+  // a test that hard-codes it turns every added tool into a failing build with
+  // nothing to say about the tool.
+  // The heading spells the number out ("Twenty-seven"), so the check is on the
+  // spelled form both languages use. Counting keeps it honest when a tool is
+  // added: the heading is what the reader trusts, and a test that hard-codes a
+  // digit would not notice.
+  const toolRows = d.querySelectorAll("#tools .tool").length;
+  const toolsHeading = d.querySelector("#tools h2").textContent;
+  const spelled = { 20: "Twenty", 21: "Twenty-one", 22: "Twenty-two", 23: "Twenty-three",
+    24: "Twenty-four", 25: "Twenty-five", 26: "Twenty-six", 27: "Twenty-seven",
+    28: "Twenty-eight", 29: "Twenty-nine" };
+  check("the tool list matches the number in its heading",
+    toolsHeading.startsWith(spelled[toolRows] || "\u0000"),
+    `${toolRows} rows, heading: ${toolsHeading}`);
 
   const nums = [...d.querySelectorAll(".num")].map((n) => Number(n.textContent));
   check("sections are numbered from one without gaps",
@@ -132,6 +145,40 @@ setTimeout(() => {
     plLabels.join(" | "));
   check("switching language keeps every link", menu.querySelectorAll("a").length === desktopLinks,
     menu.querySelectorAll("a").length);
+
+  // ── the demo ───────────────────────────────────────────────────────────
+  // The section claims a visitor can type their own sentence and see the real
+  // decision. That claim is only true if the widget answers a sentence that is
+  // not in the examples, so that is what is checked.
+  const demoInput = d.getElementById("demo-ask");
+  const demoOut = d.getElementById("demo-out");
+  check("the demo has an input and an output", !!demoInput && !!demoOut);
+
+  if (demoInput && demoOut) {
+    check("the demo is empty before anything is asked", !demoOut.classList.contains("on"));
+
+    demoInput.value = "jaka pogoda we Wrocławiu";
+    click(d.getElementById("demo-go"));
+    check("a typed sentence names the skill that would run",
+      demoOut.querySelector(".demo-verdict").textContent === "weather",
+      demoOut.textContent.slice(0, 80));
+    check("the output shows the arguments the skill would receive",
+      (demoOut.querySelector(".demo-args") || {}).textContent?.includes("wrocławiu"),
+      (demoOut.querySelector(".demo-args") || {}).textContent);
+
+    demoInput.value = "opowiedz mi bajkę";
+    demoInput.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    check("a sentence no rule matches says it goes to the model",
+      demoOut.querySelector(".demo-verdict").textContent === "(model)" ||
+        demoOut.textContent.includes("model"),
+      demoOut.textContent.slice(0, 90));
+
+    const chip = d.querySelector(".demo-run");
+    click(chip);
+    check("an example chip fills the input and runs it",
+      demoInput.value === chip.dataset.text && demoOut.classList.contains("on"),
+      demoInput.value);
+  }
 
   // ── report ─────────────────────────────────────────────────────────────
   for (const r of results) {

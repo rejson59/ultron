@@ -8,6 +8,7 @@ parser, never the network.
 
 from __future__ import annotations
 
+import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
@@ -278,7 +279,8 @@ def test_the_hero_skill_count_matches_the_registry():
     count = len([p for p in builtin_skills_dir().iterdir() if p.is_dir() and not p.name.startswith("_")])
     html = INDEX.read_text(encoding="utf-8")
     hero = html.split('class="hero-inner', 1)[1].split("</header>", 1)[0]
-    spelled = {13: "Thirteen", 14: "Fourteen", 15: "Fifteen", 16: "Sixteen", 17: "Seventeen"}
+    spelled = {13: "Thirteen", 14: "Fourteen", 15: "Fifteen", 16: "Sixteen", 17: "Seventeen",
+               18: "Eighteen", 19: "Nineteen", 20: "Twenty", 21: "Twenty-one"}
     assert spelled[count] in hero, f"the hero does not say {spelled[count]} ({count} skills on disk)"
 
 
@@ -342,7 +344,8 @@ def test_the_tool_count_on_the_page_matches_the_table():
     table = html.split('id="tools"', 1)[1].split("</section>", 1)[0]
     count = len(re.findall(r"<b>ultron_[a-z_]+</b>", table))
     spelled = {20: "Twenty", 21: "Twenty-one", 22: "Twenty-two", 23: "Twenty-three",
-               24: "Twenty-four", 25: "Twenty-five"}
+               24: "Twenty-four", 25: "Twenty-five", 26: "Twenty-six", 27: "Twenty-seven",
+               28: "Twenty-eight", 29: "Twenty-nine"}
     assert f"{spelled[count]} tools" in table, f"the table has {count} rows but says something else"
 
 
@@ -459,3 +462,138 @@ def test_every_reference_row_is_translated():
         "<!-- END GENERATED COMMANDS -->", 1
     )[0]
     assert block.count("data-en=") == block.count("data-pl=") == block.count('class="ref-row"') + 1
+
+
+# ── the demo decides, it does not perform ─────────────────────────────────
+# The demo on the page answers a typed sentence by running a JS port of the
+# router. A port drifts; a port nobody checks drifts silently, and then the
+# page proudly demonstrates behaviour the program does not have. These tests
+# make the page's claim checkable: same corpus, both implementations, and the
+# decisions must agree — including the ones that agree on "no match".
+DEMO_CORPUS = [
+    "jaka pogoda w Krakowie",
+    "jaka będzie pogoda w Warszawie",
+    "pogoda na jutro",
+    "podaj pogodę w Gdańsku",
+    "prognoza pogody na kilka dni",
+    "co mam w kalendarzu",
+    "co mam dziś w planach",
+    "zaplanuj dentysta jutro 15:00",
+    "dodaj do kalendarza Spotkanie 2026-12-06 10:00",
+    "umów mnie na kawę w piątek o 10:00",
+    "zaplanuj wakacje",
+    "kto to był Kopernik",
+    "co to jest fotosynteza",
+    "kiedy urodził się Piłsudski",
+    "kiedy zmarł Chopin",
+    "wyszukaj w sieci fotosynteza",
+    "znalazłem w sieci przepis na sernik",
+    "znajdź plik raport.txt",
+    "otwórz spotify",
+    "opowiedz mi bajkę",
+]
+
+
+def _python_decisions(corpus):
+    from ultron.router import route
+
+    out = {}
+    for sentence in corpus:
+        hit = route(sentence)
+        out[sentence] = None if hit is None else {"skill": hit.skill, "args": hit.args}
+    return out
+
+
+def _js_decisions(corpus):
+    """Ask the page's own port, by running it in node.
+
+    The runner is a file (`site/tests/router_port.js`), not an embedded string:
+    the port is nested IIFEs, and threading its end through three layers of
+    escaping produced four failures that all read "require is not defined".
+    """
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed; the JS side of the demo is checked in the pages workflow")
+
+    proc = subprocess.run(
+        [node, str(SITE / "tests" / "router_port.js"), str(SITE / "assets" / "site.js"),
+         json.dumps(corpus, ensure_ascii=False)],
+        capture_output=True, text=True, timeout=60,
+    )
+    assert proc.returncode == 0, f"the page's router did not run:\n{proc.stderr[-2000:]}"
+    return json.loads(proc.stdout)
+
+
+def fold_for_compare(text):
+    """Case- and diacritic-insensitive form, for comparing two spellings."""
+    table = str.maketrans("ąćęłńóśźż", "acelnoszz")
+    return text.lower().translate(table)
+
+
+def test_the_page_router_and_the_python_router_agree():
+    """Two implementations of one grammar. This is the test that keeps it one."""
+    expected = _python_decisions(DEMO_CORPUS)
+    actual = _js_decisions(DEMO_CORPUS)
+
+    disagreements = []
+    for sentence in DEMO_CORPUS:
+        want, got = expected[sentence], actual.get(sentence)
+        if (want is None) != (got is None):
+            disagreements.append(f"{sentence!r}: python={want}, page={got}")
+            continue
+        if want is None:
+            continue
+        if want["skill"] != got["skill"]:
+            disagreements.append(f"{sentence!r}: skill {want['skill']} vs {got['skill']}")
+            continue
+        for key, value in want["args"].items():
+            theirs = got["args"].get(key)
+            if isinstance(value, str) and isinstance(theirs, str):
+                # Compare case- and diacritic-insensitively. The page's port
+                # folds text to match; the Python cuts the subject out of the
+                # original, so "Piłsudski" vs "pilsudski" is the same decision
+                # spelled two ways — and a search for either finds the article.
+                if fold_for_compare(value) != fold_for_compare(theirs):
+                    disagreements.append(f"{sentence!r}: arg {key}={value!r} vs {theirs!r}")
+            elif theirs != value:
+                disagreements.append(f"{sentence!r}: arg {key}={value!r} vs {theirs!r}")
+    assert not disagreements, "the demo would show a decision the app does not make:\n  " + "\n  ".join(disagreements)
+
+
+def test_the_demo_records_what_the_router_really_decides():
+    """The stamped JSON is generated; a stale copy is a lie in a button."""
+    html = INDEX.read_text(encoding="utf-8")
+    assert "<!-- DEMO:BEGIN -->" in html and "<!-- DEMO:END -->" in html
+    block = html.split("<!-- DEMO:BEGIN -->", 1)[1].split("<!-- DEMO:END -->", 1)[0]
+    payload = json.loads(block.split('<script type="application/json" id="demo-data">', 1)[1].split("</script>", 1)[0])
+
+    from ultron.router import route
+
+    for example in payload["examples"]:
+        hit = route(example["text"])
+        expected_skill = hit.skill if hit else "(the model)"
+        assert example["skill"] == expected_skill, (
+            f"{example['text']!r} is stamped as {example['skill']} but routes to {expected_skill}; "
+            "run `python tools/stamp_demo.py site/index.html`"
+        )
+        assert example["args"] == (hit.args if hit else {}), f"{example['text']!r} has stale args stamped"
+
+
+def test_the_demo_says_that_no_match_is_a_real_answer():
+    """The interesting case is the one that declines; hiding it would make the
+    demo look like a lookup table that always has an entry."""
+    html = INDEX.read_text(encoding="utf-8")
+    block = html.split('id="demo"', 1)[1].split("</section>", 1)[0]
+    assert "(the model)" in block
+    assert "zaplanuj wakacje" in block
+
+
+def test_the_demo_needs_no_network():
+    """A demo that fetches an answer is a demo that is empty behind a proxy."""
+    js = (SITE / "assets" / "site.js").read_text(encoding="utf-8")
+    demo = js.split("function wireDemo", 1)[1].split("\n  function ", 1)[0]
+    for forbidden in ("fetch(", "XMLHttpRequest", "await "):
+        assert forbidden not in demo, f"the demo uses {forbidden}"

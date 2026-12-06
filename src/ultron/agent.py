@@ -658,6 +658,69 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_weather",
+                    "description": (
+                        "Current weather and a short forecast from open-meteo, with no API key. "
+                        "It names the city it answered for and refuses to invent a temperature "
+                        "when there is no network — report that sentence, do not fill the gap."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "place": {"type": "STRING", "description": "City, e.g. 'Kraków'. Empty uses the remembered one."},
+                            "days": {"type": "INTEGER", "description": "1-7 days of outlook. Default 1."},
+                            "remember": {"type": "BOOLEAN", "description": "Save this city as the default."},
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_calendar",
+                    "description": (
+                        "A calendar stored as plain JSON in the user's home folder — no Google "
+                        "account, works offline. Actions: list what is coming up, add an event "
+                        "(give a title and a when in the user's own words), or cancel by id. "
+                        "Cancel returns the removed event; repeat it, so the user can see what went."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "action": {"type": "STRING", "description": "list (default), add, cancel or agenda"},
+                            "title": {"type": "STRING", "description": "Event title, for add."},
+                            "when": {"type": "STRING", "description": "'jutro 15:00', '2026-12-06 09:00', '06.12'."},
+                            "duration_min": {"type": "INTEGER", "description": "Minutes. Default 60."},
+                            "event_id": {"type": "STRING", "description": "Id to cancel."},
+                            "days": {"type": "INTEGER", "description": "How far ahead to look. Default 7."},
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_search",
+                    "description": (
+                        "Answer a factual or definition-shaped question from Wikipedia or "
+                        "Wikidata and return the source URL with it. Use this instead of "
+                        "answering from memory about a person, date, place or definition. "
+                        "If it reports it could not check, say so — do not supply the answer anyway."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "query": {"type": "STRING", "description": "What to look up."},
+                            "mode": {"type": "STRING", "description": "auto (default), wiki or facts"},
+                            "language": {"type": "STRING", "description": "Wikipedia language, default pl."},
+                        },
+                        "required": ["query"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_plan",
                     "description": (
                         "Run a multi-step task as an explicit plan of dependent tool calls. Each step "
@@ -911,6 +974,56 @@ class Agent:
             if action == "set_brightness":
                 return hardware.set_brightness(float(args.get("percent", 50)))
             return hardware.capabilities()
+        if name == "ultron_weather":
+            from . import weather
+
+            note("tool", tool=name, action="weather")
+            try:
+                data = weather.forecast(args.get("place") or None, days=int(args.get("days") or 1))
+            except weather.WeatherError as exc:
+                return {"error": str(exc), "guessed": False}
+            if args.get("place") and args.get("remember"):
+                try:
+                    weather.set_place(str(args["place"]))
+                except weather.WeatherError as exc:
+                    data["remember_failed"] = str(exc)
+            return data
+        if name == "ultron_calendar":
+            from . import calendar_store as cal
+
+            action = str(args.get("action") or "list").strip().lower()
+            note("tool", tool=name, action=action)
+            try:
+                if action == "add":
+                    added = cal.add(
+                        str(args.get("title") or ""),
+                        str(args.get("when") or ""),
+                        duration_min=int(args.get("duration_min") or 60),
+                    )
+                    return {**added, "upcoming": cal.list_events(days=7)["events"]}
+                if action == "cancel":
+                    return cal.cancel(str(args.get("event_id") or ""))
+                if action == "agenda":
+                    return {"text": cal.agenda(days=int(args.get("days") or 7))}
+                listing = cal.list_events(days=int(args.get("days") or 7))
+                listing["text"] = cal.agenda(days=int(args.get("days") or 7))
+                return listing
+            except cal.CalendarError as exc:
+                return {"error": str(exc)}
+        if name == "ultron_search":
+            from . import web_search
+
+            note("tool", tool=name, action="search")
+            try:
+                result = web_search.search(
+                    str(args.get("query") or ""),
+                    language=str(args.get("language") or "pl"),
+                    mode=str(args.get("mode") or "auto"),
+                )
+            except web_search.SearchError as exc:
+                return {"error": str(exc), "guessed": False}
+            result["answer"] = web_search.answer_text(result)
+            return result
         if name == "ultron_list_skills":
             return [
                 {"name": s.manifest.name, "version": s.manifest.version, "description": s.manifest.description}

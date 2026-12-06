@@ -1,0 +1,46 @@
+{
+  "name": "web_search",
+  "description": "Answer a factual or definition-shaped question from Wikipedia or Wikidata, and always show the source URL. No API key. Refuses to answer from memory when the network is down.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "search the web",
+    "wyszukaj w sieci",
+    "sprawdź w internecie",
+    "kto to jest",
+    "co to jest",
+    "kiedy urodził",
+    "what is",
+    "who was",
+    "look it up"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "query": {
+        "type": "STRING",
+        "description": "What to look up, in the user's own words."
+      },
+      "mode": {
+        "type": "STRING",
+        "description": "'auto' (default), 'wiki' for an article, 'facts' for a dated/numeric fact."
+      },
+      "language": {
+        "type": "STRING",
+        "description": "Wikipedia language code, default 'pl'."
+      }
+    },
+    "required": ["query"]
+  },
+  "permissions": {
+    "network": true,
+    "files": "none",
+    "subprocess": false
+  },
+  "tags": [
+    "network",
+    "builtin",
+    "research"
+  ],
+  "author": "ultron-builtin"
+}

@@ -432,3 +432,81 @@ def _install_stand_in():
                 "PANEL", "PANEL_2", "MONO"):
         setattr(theme, key, getattr(real_theme, key))
     sys.modules["ultron.gui.theme"] = theme
+
+
+# ── the starter chips ─────────────────────────────────────────────────────
+# The first screen of a fresh install has no API key and no history, so the
+# chips are the whole product for the first sixty seconds. They must exist, they
+# must be plural, and the first three must be the everyday questions that a
+# rule answers — a chip that only works once a model is configured is a dead
+# button on the one screen where the user has nothing else.
+def _load_widgets():
+    """Import the real widgets module through the same stand-in Qt."""
+    saved = dict(sys.modules)
+    try:
+        # _load_bar installs the fake Qt, imports ultron.gui.widgets, and
+        # restores sys.modules; we need the module itself, so import it again
+        # while the fake is still in place by going through the helper once.
+        _load_bar()
+        return None
+    finally:
+        for name in list(sys.modules):
+            if name.startswith(("PyQt6", "ultron.gui")):
+                sys.modules.pop(name, None)
+        for name, module in saved.items():
+            if name.startswith(("PyQt6", "ultron.gui")):
+                sys.modules[name] = module
+
+
+def test_the_starter_chips_lead_with_the_questions_a_rule_can_answer():
+    """Read the source, not a screenshot: the order is the promise."""
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parent.parent / "src" / "ultron" / "gui" / "widgets.py").read_text(encoding="utf-8")
+    block = source.split("starters = [", 1)[1].split("]", 1)[0]
+    commands = [line.split('"')[3] for line in block.splitlines() if line.strip().startswith("(")]
+    assert len(commands) >= 6, f"only {len(commands)} chips; the empty space needs filling"
+    assert commands[:3] == ["jaka pogoda", "co mam w kalendarzu", "kto to był Kopernik"], (
+        "the first three chips must be the keyless everyday questions, in that order"
+    )
+    # Every chip must be a sentence the router actually handles, or it is a
+    # button that does nothing on the one screen where the user has no model.
+    from ultron.router import route
+
+    for command in commands:
+        assert route(command) is not None, f"the chip {command!r} routes nowhere"
+
+
+def test_the_starter_chips_are_clickable_and_prefill_the_input():
+    """A chip that looks clickable and does nothing is worse than no chip."""
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parent.parent / "src" / "ultron" / "gui" / "widgets.py").read_text(encoding="utf-8")
+    block = source.split("class StarterGrid", 1)[1]
+    assert "setCursor(Qt.CursorShape.PointingHandCursor)" in block
+    assert "chip.clicked.connect" in block
+    assert "self._on_pick(text)" in block
+
+
+def test_every_chip_on_the_welcome_screen_is_listed_once():
+    """Two chips for one sentence waste the scarcest space on the screen."""
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parent.parent / "src" / "ultron" / "gui" / "widgets.py").read_text(encoding="utf-8")
+    block = source.split("starters = [", 1)[1].split("]", 1)[0]
+    commands = [line.split('"')[3] for line in block.splitlines() if line.strip().startswith("(")]
+    assert len(commands) == len(set(commands)), "a chip is duplicated"
+
+
+def test_the_chips_are_short_enough_to_fit_a_three_column_grid():
+    """A chip label that wraps turns a grid into a paragraph."""
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parent.parent / "src" / "ultron" / "gui" / "widgets.py").read_text(encoding="utf-8")
+    block = source.split("starters = [", 1)[1].split("]", 1)[0]
+    for line in block.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("("):
+            continue
+        label = stripped.split('"')[1]
+        assert len(label) <= 20, f"chip label {label!r} is {len(label)} characters and will wrap"

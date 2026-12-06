@@ -1,0 +1,59 @@
+{
+  "name": "calendar",
+  "description": "A local calendar in a plain JSON file: add one-off events in the way people say them ('jutro 15:00'), list what is coming up, and cancel an event by id. No Google account, no OAuth, works offline.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "calendar",
+    "kalendarz",
+    "spotkanie",
+    "umów",
+    "co mam w",
+    "w najbliższych dniach",
+    "what's on my calendar",
+    "schedule",
+    "jutro o",
+    "przypomnij"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "action": {
+        "type": "STRING",
+        "description": "'add', 'list' (default), 'cancel' or 'agenda'."
+      },
+      "title": {
+        "type": "STRING",
+        "description": "Event title, for action='add'."
+      },
+      "when": {
+        "type": "STRING",
+        "description": "When, in the user's own words: 'jutro 15:00', '2026-12-06 09:00', '06.12'."
+      },
+      "duration_min": {
+        "type": "INTEGER",
+        "description": "Length in minutes. Default 60."
+      },
+      "event_id": {
+        "type": "STRING",
+        "description": "Id of the event to cancel."
+      },
+      "days": {
+        "type": "INTEGER",
+        "description": "How many days ahead to look. Default 7."
+      }
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "write",
+    "subprocess": false
+  },
+  "tags": [
+    "productivity",
+    "builtin",
+    "offline"
+  ],
+  "author": "ultron-builtin"
+}

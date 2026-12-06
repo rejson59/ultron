@@ -479,7 +479,15 @@ class StarterGrid(QWidget):
 
         grid = QGridLayout()
         grid.setSpacing(8)
+        # The first three are the questions people ask a desktop assistant
+        # every day, and they are answered by rules, without a model. Putting
+        # them first means a fresh install with no API key still does something
+        # useful on the first click — which is the whole argument for the
+        # everyday skills existing at all.
         starters = [
+            ("Jaka pogoda?", "jaka pogoda"),
+            ("Co mam w planach?", "co mam w kalendarzu"),
+            ("Sprawdź w sieci", "kto to był Kopernik"),
             ("Sprawdź maszynę", "sprawdź komputer"),
             ("Co zajmuje dysk", "co zajmuje dysk"),
             ("Kto jest w sieci", "kto jest w sieci"),
