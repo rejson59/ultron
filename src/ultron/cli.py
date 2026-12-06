@@ -580,6 +580,28 @@ def cmd_briefing(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_git(args: argparse.Namespace) -> int:
+    """Read the history: messages, sizes, and what was removed without a note."""
+    from . import githistory
+
+    if args.commit:
+        history = githistory.check_commit(".", args.commit)
+    else:
+        history = githistory.read_history(".", count=args.count, rev_range=args.range or "")
+
+    print(BANNER)
+    print(f"  {history.summary()}\n")
+    for note in history.notes:
+        where = f"{note.sha[:8]}  " if note.sha else ""
+        print(f"  [{note.severity}] {where}{note.rule}")
+        print(f"     {note.message}")
+    if history.notes:
+        print()
+        for step in githistory.advise(history):
+            print(f"  → {step}")
+    return 0 if not any(n.severity == "error" for n in history.notes) else 1
+
+
 def cmd_perf(args: argparse.Namespace) -> int:
     """Measure a piece of this program. Offline, and it changes nothing."""
     from . import perf
@@ -1653,6 +1675,12 @@ def build_parser() -> argparse.ArgumentParser:
     briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
     briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
     briefing_parser.set_defaults(func=cmd_briefing)
+
+    git_parser = sub.add_parser("git", help="read the history: messages, size, lost work")
+    git_parser.add_argument("--count", type=int, default=20, help="how many commits")
+    git_parser.add_argument("--range", default="", help="a git revision range, e.g. main..HEAD")
+    git_parser.add_argument("--commit", default="", help="check one commit, e.g. HEAD")
+    git_parser.set_defaults(func=cmd_git)
 
     perf_parser = sub.add_parser("perf", help="measure: hotspots, memory, and how it scales")
     perf_parser.add_argument("message", nargs="?", default="co zajmuje dysk", help="sentence to route, as the workload")
