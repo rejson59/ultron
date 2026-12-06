@@ -893,3 +893,68 @@ nav a.navlink { position: relative; }
 @media (prefers-reduced-motion: reduce) {
   .demo-out.on { animation: none; }
 }
+
+/* ── the morning briefing ───────────────────────────────────────────────
+   The cards are deliberately plain: this is a thing you read half-awake,
+   so the structure has to do the work and the decoration has to get out of
+   the way. The monospace source label is the point of the section, not a
+   footnote — it is what separates a fact from a claim. */
+.brief {
+  margin-top: 26px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 26px 26px 20px;
+  background: linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,.012));
+}
+.brief-greeting {
+  font-family: var(--display);
+  font-size: clamp(20px, 3vw, 27px);
+  margin: 0 0 18px;
+  letter-spacing: -.01em;
+}
+.brief-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+.brief-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 13px 15px;
+  background: rgba(0,0,0,.18);
+  min-width: 0;
+}
+.brief-card.failed { border-color: rgba(239,120,96,.5); }
+.brief-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.brief-head b { font-size: 13px; letter-spacing: .02em; }
+.brief-head code {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  background: rgba(255,255,255,.05);
+  padding: 1px 6px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.brief-card ul { margin: 0; padding-left: 15px; }
+.brief-card li {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.brief-spoken {
+  margin: 16px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  border-top: 1px dashed var(--line);
+  padding-top: 12px;
+}
+.brief-spoken span { text-transform: uppercase; letter-spacing: .12em; font-size: 10px; }
+.brief-spoken em { color: var(--ink); font-style: normal; }

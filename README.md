@@ -311,6 +311,9 @@ ultron system open PATH
 ultron weather [CITY] [--days N]  today and the next few days; keyless, and honest when offline
 ultron calendar [--add T|WHEN]    a local JSON calendar: list, add, cancel
 ultron search QUERY...            Wikipedia/Wikidata, with the source printed
+ultron briefing [--spoken]        today from six local sources; no model, no network
+ultron secrets [PATH]             scan for leaked credentials; offline, read-only,
+                                  never prints the key, exit code 1 on a critical find
 ultron space [PATH] [--files]     what is filling the disk; deletes nothing
 ultron network [--probe]          who is on the network; scans only with --probe
 ultron desk save NAME             record the apps, folders and tabs you have open

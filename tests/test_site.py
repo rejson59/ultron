@@ -280,7 +280,9 @@ def test_the_hero_skill_count_matches_the_registry():
     html = INDEX.read_text(encoding="utf-8")
     hero = html.split('class="hero-inner', 1)[1].split("</header>", 1)[0]
     spelled = {13: "Thirteen", 14: "Fourteen", 15: "Fifteen", 16: "Sixteen", 17: "Seventeen",
-               18: "Eighteen", 19: "Nineteen", 20: "Twenty", 21: "Twenty-one"}
+               18: "Eighteen", 19: "Nineteen", 20: "Twenty", 21: "Twenty-one",
+               22: "Twenty-two", 23: "Twenty-three", 24: "Twenty-four", 25: "Twenty-five",
+               26: "Twenty-six", 27: "Twenty-seven", 28: "Twenty-eight", 29: "Twenty-nine"}
     assert spelled[count] in hero, f"the hero does not say {spelled[count]} ({count} skills on disk)"
 
 
@@ -597,3 +599,38 @@ def test_the_demo_needs_no_network():
     demo = js.split("function wireDemo", 1)[1].split("\n  function ", 1)[0]
     for forbidden in ("fetch(", "XMLHttpRequest", "await "):
         assert forbidden not in demo, f"the demo uses {forbidden}"
+
+
+# ── the briefing on the page must be the briefing the code produces ───────
+def test_the_briefing_on_the_page_matches_a_fresh_build():
+    """A hand-written sample would keep saying "za 2 h" after the feature broke.
+
+    The page section is stamped by `tools/stamp_briefing.py`, which runs the
+    real builder. This test compares the two, so the only way the page can be
+    wrong is for the code to be wrong with it.
+    """
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    try:
+        import stamp_briefing
+    finally:
+        sys.path.pop(0)
+
+    html = INDEX.read_text(encoding="utf-8")
+    start = html.index(stamp_briefing.MARKER_START) + len(stamp_briefing.MARKER_START)
+    end = html.index(stamp_briefing.MARKER_END)
+    stamped = html[start:end].strip()
+
+    fresh = stamp_briefing.render(stamp_briefing.build_payload()).strip()
+    fresh_body = fresh.split(stamp_briefing.MARKER_START, 1)[1].split(stamp_briefing.MARKER_END, 1)[0].strip()
+    assert stamped == fresh_body, "run: .venv/bin/python tools/stamp_briefing.py site/index.html"
+
+
+def test_the_briefing_section_names_every_source_it_claims():
+    """Six sources, six labels — the section's whole argument is traceability."""
+    html = INDEX.read_text(encoding="utf-8")
+    block = html.split('id="briefing"', 1)[1].split("</section>", 1)[0]
+    for source in ("calendar.json", "disk_usage", "system snapshot", "watcher rules", "permissions.json", "patterns.sqlite"):
+        assert source in block, f"no source label for {source}"

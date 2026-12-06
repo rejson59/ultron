@@ -561,6 +561,45 @@ def cmd_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_briefing(args: argparse.Namespace) -> int:
+    """One screen, assembled from this machine. No model required."""
+    from . import briefing
+
+    built = briefing.build()
+    print(BANNER)
+    if args.spoken:
+        print(f"  {briefing.spoken(built)}\n")
+    else:
+        print(built.text())
+        print()
+    if not built.complete:
+        failed = [s.title for s in built.sections if s.failed]
+        print(f"  (niekompletny: {', '.join(failed)})")
+    # A briefing with a failed source is a real answer with a hole in it, not a
+    # crash — so the exit code stays 0 and the hole is named on screen.
+    return 0
+
+
+def cmd_secrets(args: argparse.Namespace) -> int:
+    """Look for leaked credentials. Read-only, offline, and it never prints them."""
+    from . import secretscan
+
+    report = secretscan.scan(args.path, max_files=args.max_files)
+    print(BANNER)
+    print(f"  {report.summary()}\n")
+    for finding in report.findings:
+        marker = {"confirmed": "!!", "fixture": "test ", "suspected": "?  "}[finding.confidence]
+        print(f"  {marker} {finding.path}:{finding.line}  {finding.kind}  {finding.excerpt}")
+    if report.findings:
+        print()
+        for step in secretscan.advise(report):
+            print(f"  {step}")
+    if args.path != ".":
+        print(f"\n  zeskanowane: {report.root}")
+    # Exit code carries the verdict, so this can gate a commit or a CI job.
+    return 1 if report.critical else 0
+
+
 def cmd_pair(args: argparse.Namespace) -> int:
     """Pair this device with another so each can hand work to the other."""
     from . import companion
@@ -1496,6 +1535,15 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.add_argument("--mode", default="auto", choices=["auto", "wiki", "facts"])
     search_parser.add_argument("--language", default="pl", help="Wikipedia language (default pl)")
     search_parser.set_defaults(func=cmd_search)
+
+    briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
+    briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
+    briefing_parser.set_defaults(func=cmd_briefing)
+
+    secrets_parser = sub.add_parser("secrets", help="scan for leaked credentials (read-only, offline)")
+    secrets_parser.add_argument("path", nargs="?", default=".", help="folder to scan (default: here)")
+    secrets_parser.add_argument("--max-files", type=int, default=4000, help="stop after N files")
+    secrets_parser.set_defaults(func=cmd_secrets)
 
     pair = sub.add_parser("pair", help="pair this device with a phone or computer")
     pair.add_argument("--connect", nargs="?", const="", metavar="CODE", help="join using the code shown on the other device")

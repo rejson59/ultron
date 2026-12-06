@@ -235,8 +235,8 @@ class Agent:
             "## Calling a tool\n"
             "To act, reply with one JSON object and nothing else:\n"
             '{\"tool\": \"<name>\", \"args\": { ... }}\n'
-            "You will receive the result and may act again. When the request is "
-            "answered, reply in plain text with no JSON. Use only these names:\n"
+            "You get the result back and may act again; when done, answer in plain "
+            "text. Only these names:\n"
             + "\n".join(lines)
         )
 
@@ -721,6 +721,23 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_briefing",
+                    "description": (
+                        "Today at a glance — calendar, disk, battery, attention, permissions, habits. "
+                        "Each line names its local source; a failed source says so. Prefer it over "
+                        "six separate calls."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "spoken": {"type": "BOOLEAN", "description": "The shorter form, for reading aloud."},
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_plan",
                     "description": (
                         "Run a multi-step task as an explicit plan of dependent tool calls. Each step "
@@ -974,6 +991,14 @@ class Agent:
             if action == "set_brightness":
                 return hardware.set_brightness(float(args.get("percent", 50)))
             return hardware.capabilities()
+        if name == "ultron_briefing":
+            from . import briefing
+
+            note("tool", tool=name, action="briefing")
+            built = briefing.build()
+            payload = built.to_dict()
+            payload["spoken"] = briefing.spoken(built)
+            return payload
         if name == "ultron_weather":
             from . import weather
 
