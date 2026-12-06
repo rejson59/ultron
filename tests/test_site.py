@@ -389,3 +389,73 @@ def test_the_filter_placeholder_translates():
     html = INDEX.read_text(encoding="utf-8")
     assert "data-en-ph" in html
     assert "data-en-ph" in js and "setAttribute(\"placeholder\"" in js
+
+
+# ── the generated CLI reference ───────────────────────────────────────────
+# The command book was eighteen hand-picked commands while the CLI had
+# thirty-eight. The eighteen were real (a test runs each one), but the page
+# never said it was a selection, so twenty commands were undiscoverable.
+# The reference table is generated from the parser, and this is what keeps it
+# generated: a stale checked-in copy is a red build, not a quiet lie.
+def test_the_cli_reference_lists_every_subcommand():
+    from ultron import cli
+
+    html = INDEX.read_text(encoding="utf-8")
+    block = html.split("<!-- BEGIN GENERATED COMMANDS -->", 1)[1].split(
+        "<!-- END GENERATED COMMANDS -->", 1
+    )[0]
+    on_page = set(re.findall(r"<code>([a-z]+)</code>", block))
+
+    parser = cli.build_parser()
+    in_cli = set()
+    for action in parser._subparsers._group_actions:  # type: ignore[attr-defined]
+        in_cli.update(choice.dest for choice in action._choices_actions)  # type: ignore[attr-defined]
+
+    assert on_page == in_cli, (
+        f"missing from the page: {sorted(in_cli - on_page)}; "
+        f"on the page but not in the CLI: {sorted(on_page - in_cli)}"
+    )
+
+
+def test_the_cli_reference_is_up_to_date():
+    """Run `python tools/stamp_commands.py --write` after adding a command."""
+    import importlib.util
+
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location(
+        "stamp_commands", root / "tools" / "stamp_commands.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    html = INDEX.read_text(encoding="utf-8")
+    current = module.render()
+    pattern = re.compile(
+        re.escape(module.BEGIN) + r".*?" + re.escape(module.END), re.DOTALL
+    )
+    match = pattern.search(html)
+    assert match is not None, "the generated block is missing from the page"
+    assert match.group(0) == current, (
+        "the reference table is stale; run python tools/stamp_commands.py --write"
+    )
+
+
+def test_the_reference_count_matches_the_rows():
+    html = INDEX.read_text(encoding="utf-8")
+    block = html.split("<!-- BEGIN GENERATED COMMANDS -->", 1)[1].split(
+        "<!-- END GENERATED COMMANDS -->", 1
+    )[0]
+    rows = block.count('class="ref-row"')
+    counted = re.search(r"(\d+) commands, generated", block)
+    assert counted is not None
+    assert int(counted.group(1)) == rows
+
+
+def test_every_reference_row_is_translated():
+    """A row that exists in English only turns into an English sentence in the
+    middle of a Polish page, which is worse than not translating the section."""
+    html = INDEX.read_text(encoding="utf-8")
+    block = html.split("<!-- BEGIN GENERATED COMMANDS -->", 1)[1].split(
+        "<!-- END GENERATED COMMANDS -->", 1
+    )[0]
+    assert block.count("data-en=") == block.count("data-pl=") == block.count('class="ref-row"') + 1
