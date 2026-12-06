@@ -15,6 +15,7 @@ import types
 
 def _load_bar():
     """Import the real AttentionBar, with a stand-in Qt in front of it."""
+    saved = dict(sys.modules)
     qt = types.ModuleType("PyQt6")
     qt_c = types.ModuleType("PyQt6.QtCore")
     qt_w = types.ModuleType("PyQt6.QtWidgets")
@@ -127,29 +128,43 @@ def _load_bar():
     import importlib
 
     module = importlib.import_module("ultron.gui.widgets")
-    return module.AttentionBar
+    bar_class = module.AttentionBar
+    # Restore the moment the class exists. The class does not need Qt any more;
+    # keeping the fake around only gives the *next* import something wrong to
+    # find, and the next import may be the real application.
+    _restore(saved)
+    return bar_class
 
 
 import pytest
 
 
-@pytest.fixture(autouse=True)
-def _restore_modules():
-    """Put sys.modules back the way it was.
+_PREFIXES = ("PyQt6", "ultron.gui")
 
-    The stand-in Qt has to be installed before the import, and leaving it there
-    poisons every later test that wants the real one — `test_gui_colours` read
-    a fake `ultron.gui.widgets` and failed in the full suite while passing on
-    its own. A test that breaks its neighbours is a bug in the test.
+
+def _restore(saved):
+    """Put sys.modules back exactly as it was.
+
+    The stand-in has to be installed before the import, and leaving it behind
+    poisons every later test that wants the real one. Worse than a wrong
+    assertion: on Windows, where Qt actually loads, the leftover fake made
+    `ultron.gui.app` fail to import `QTimer` — during collection, before pytest
+    printed a single test name. The whole job looked like a hang.
     """
-    saved = dict(sys.modules)
-    yield
     for name in list(sys.modules):
-        if name.startswith("PyQt6") or name == "ultron.gui" or name.startswith("ultron.gui."):
+        if name.startswith(_PREFIXES):
             sys.modules.pop(name, None)
     for name, module in saved.items():
-        if name.startswith("PyQt6") or name.startswith("ultron.gui"):
+        if name.startswith(_PREFIXES):
             sys.modules[name] = module
+
+
+@pytest.fixture(autouse=True)
+def _clean_modules():
+    """A safety net for the assertion path; `_load_bar` restores eagerly."""
+    saved = dict(sys.modules)
+    yield
+    _restore(saved)
 
 
 def test_the_bar_shows_an_observation_and_its_command():
@@ -200,3 +215,24 @@ def test_closing_the_bar_hides_it():
                          on_run=lambda o: None)
     bar.clear()
     assert not bar.isVisible()
+
+
+def test_loading_the_stand_in_leaves_no_trace_in_sys_modules():
+    """The bug that made Windows CI look like a hang.
+
+    The stand-in was left installed after the import. On Linux that was
+    invisible — the real Qt cannot load at all, so every GUI test skips. On
+    Windows Qt does load, and `ultron.gui.app` met a fake `PyQt6.QtCore`
+    without `QTimer`, raised ImportError during pytest's collection, and
+    pytest printed no test names at all. The job looked hung, not failed.
+
+    A stand-in that outlives its test is not a stand-in; it is a monkeypatch
+    of every test that follows.
+    """
+    before = set(sys.modules)
+    _load_bar()
+    leaked = {
+        name for name in set(sys.modules) - before
+        if name.startswith(("PyQt6", "ultron.gui"))
+    }
+    assert not leaked, f"the stand-in leaked {sorted(leaked)}"
