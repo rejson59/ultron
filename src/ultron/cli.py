@@ -580,6 +580,36 @@ def cmd_briefing(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_perf(args: argparse.Namespace) -> int:
+    """Measure a piece of this program. Offline, and it changes nothing."""
+    from . import perf
+    from . import router
+
+    print(BANNER)
+    text = args.message or "co zajmuje dysk"
+    print(f'  mierzę: router.route("{text}")\n')
+
+    profile = perf.profile_callable(router.route, text, top=args.top)
+    print(f"  {profile.summary()}\n")
+    for hot in profile.hotspots[: args.top]:
+        print(f"    {hot.function:32s} {hot.own_time:8.5f}s  x{hot.calls}")
+    print()
+
+    if args.scaling:
+        def many(n: int) -> None:
+            for _ in range(n):
+                router.route(text)
+
+        result = perf.scaling(many, 200, 800, repeat=2)
+        print(f"  {result.summary()}\n")
+
+    memory = perf.memory_of(router.route, text)
+    print(f"  pamięć: {memory.summary()}\n")
+    for step in perf.advise(profile):
+        print(f"  → {step}")
+    return 0
+
+
 def cmd_triage(args: argparse.Namespace) -> int:
     """Run the tests, then say what broke and why — grouped by cause."""
     import subprocess
@@ -1180,11 +1210,27 @@ def cmd_memory(args: argparse.Namespace) -> int:
 
 
 def cmd_network(args: argparse.Namespace) -> int:
-    """Who is on this network. Reads; does not scan unless asked."""
-    from . import netwatch
+    """Who is on this network — and, with --watch, what changed since last time."""
+    from . import netsentinel, netwatch
 
     report = netwatch.report(probe_ports=args.probe)
     print(netwatch.summary(report))
+
+    # getattr with defaults: this function is called by tests and by the agent
+    # with a hand-built namespace, and a new flag must not be a breaking change
+    # for callers that predate it.
+    if getattr(args, "watch", False):
+        comparison = netsentinel.scan_and_compare(report)
+        print(f"\n  {comparison.summary()}\n")
+        for change in comparison.changes:
+            print(f"  • {change.sentence()}")
+        if comparison.changes:
+            print()
+        for step in netsentinel.advise(comparison):
+            print(f"  → {step}")
+    elif getattr(args, "forget", False):
+        removed = netsentinel.forget_baseline()
+        print("  zapomniany obraz sieci" if removed else "  nie było czego zapomnieć")
     return 0
 
 
@@ -1461,6 +1507,10 @@ def build_parser() -> argparse.ArgumentParser:
     np = sub.add_parser("network", help="who is on this network (read-only)")
     np.add_argument("--probe", action="store_true",
                     help="also check which management ports answer (sends traffic)")
+    np.add_argument("--watch", action="store_true",
+                    help="compare with the last scan and report what changed")
+    np.add_argument("--forget", action="store_true",
+                    help="drop the remembered network and start over")
     np.set_defaults(func=cmd_network)
 
     mp = sub.add_parser("memory", help="free memory, or report how much is free")
@@ -1603,6 +1653,12 @@ def build_parser() -> argparse.ArgumentParser:
     briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
     briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
     briefing_parser.set_defaults(func=cmd_briefing)
+
+    perf_parser = sub.add_parser("perf", help="measure: hotspots, memory, and how it scales")
+    perf_parser.add_argument("message", nargs="?", default="co zajmuje dysk", help="sentence to route, as the workload")
+    perf_parser.add_argument("--top", type=int, default=8, help="how many hotspots to show")
+    perf_parser.add_argument("--scaling", action="store_true", help="also measure how it grows with the workload")
+    perf_parser.set_defaults(func=cmd_perf)
 
     triage_parser = sub.add_parser("triage", help="run the tests and diagnose what broke, by cause")
     triage_parser.add_argument("--command", default="", help="test command (default: this interpreter's pytest -q)")

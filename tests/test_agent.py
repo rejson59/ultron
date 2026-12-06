@@ -350,11 +350,24 @@ def test_the_prompt_states_the_json_action_protocol(agent):
 
 
 def test_the_catalogue_stays_small_enough_to_send_every_turn(agent):
-    """Sixteen full JSON Schemas would be thousands of tokens, every turn."""
+    """Thirty-one full JSON Schemas would be thousands of tokens, every turn.
+
+    The catalogue is two-tier on purpose: core tools get a line each, the rest
+    are names only. The size ceiling is what keeps the second tier from becoming
+    the first — raising it every time a tool is added would make it a log of
+    past decisions rather than a constraint.
+    """
     catalogue = agent._tool_catalogue()
     assert len(catalogue) < 3500, len(catalogue)
-    # One line per tool, not a schema dump.
-    assert catalogue.count("\n- ") == len(agent.tools)
+    assert catalogue.count("\n- ") == len(agent.CORE_TOOLS & {t["function"]["name"] for t in agent.tools})
+
+
+def test_every_tool_is_at_least_named_in_the_catalogue(agent):
+    """A model that has not seen a name invents a plausible one, and every
+    invented name comes back as "unknown tool"."""
+    catalogue = agent._tool_catalogue()
+    for tool in agent.tools:
+        assert tool["function"]["name"] in catalogue
 
 
 def test_a_tool_with_required_arguments_shows_them(agent):
