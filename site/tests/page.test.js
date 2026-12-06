@@ -141,3 +141,58 @@ setTimeout(() => {
   console.log(`\n${results.length - failed}/${results.length} passed`);
   process.exit(failed ? 1 : 0);
 }, 10);
+
+// ── the command filter ──────────────────────────────────────────────────────
+// A filter that shows nothing when it should show everything is worse than no
+// filter: the reader concludes the command does not exist. The first version of
+// this block ran site.js with `new Function`, outside jsdom's window, so the
+// DOMContentLoaded listener never fired and every assertion failed while the
+// page was fine. It boots the same way the rest of the file does.
+(() => {
+  const dom = new JSDOM(html, {
+    runScripts: "outside-only",
+    url: "https://example.test/",
+    pretendToBeVisual: true,
+  });
+  const { window } = dom;
+  const d = window.document;
+  window.IntersectionObserver = class {
+    constructor(cb) { this.cb = cb; }
+    observe(el) { this.cb([{ isIntersecting: true, target: el }], this); }
+    unobserve() {}
+    disconnect() {}
+  };
+  window.requestAnimationFrame = (fn) => fn();
+  window.eval(site);
+  d.dispatchEvent(new window.Event("DOMContentLoaded"));
+
+  const input = d.getElementById("cmd-search");
+  const list = d.getElementById("cmd-list");
+  const count = d.getElementById("cmd-count");
+  check("the command book has a filter", !!input && !!list);
+  if (input && list) {
+    const cards = Array.from(list.querySelectorAll(".cmd-card"));
+    const total = cards.length;
+    check("the filter has cards to filter", total > 10, total);
+
+    input.value = "desk";
+    input.dispatchEvent(new window.Event("input"));
+    const shown = cards.filter((c) => !c.classList.contains("hidden")).length;
+    check("typing narrows the list", shown > 0 && shown < total, `${shown}/${total}`);
+    check("the count says how many are shown",
+      count.textContent.includes(String(shown)), count.textContent);
+
+    input.value = "zzzz-nothing";
+    input.dispatchEvent(new window.Event("input"));
+    check("nonsense shows the empty state",
+      d.getElementById("cmd-empty").classList.contains("show"));
+    check("nonsense hides every card", cards.every((c) => c.classList.contains("hidden")));
+
+    input.value = "";
+    input.dispatchEvent(new window.Event("input"));
+    check("clearing brings everything back",
+      cards.every((c) => !c.classList.contains("hidden")));
+    check("the empty state goes away",
+      !d.getElementById("cmd-empty").classList.contains("show"));
+  }
+})();

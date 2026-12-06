@@ -344,3 +344,48 @@ def test_the_tool_count_on_the_page_matches_the_table():
     spelled = {20: "Twenty", 21: "Twenty-one", 22: "Twenty-two", 23: "Twenty-three",
                24: "Twenty-four", 25: "Twenty-five"}
     assert f"{spelled[count]} tools" in table, f"the table has {count} rows but says something else"
+
+
+# ── the command filter ────────────────────────────────────────────────────
+def test_the_command_book_has_a_filter_wired_to_a_list():
+    html = INDEX.read_text(encoding="utf-8")
+    assert 'id="cmd-search"' in html
+    assert 'id="cmd-list"' in html
+    # The count is what tells the reader the filter did something; without it
+    # a narrow result looks like a short section.
+    assert 'id="cmd-count"' in html
+    assert 'id="cmd-empty"' in html
+
+
+def test_every_command_card_is_inside_the_filtered_list():
+    """A card outside #cmd-list is a command the filter cannot find, so
+    searching for it hides the one thing the reader wanted."""
+    html = INDEX.read_text(encoding="utf-8")
+    section = html.split('id="commands"', 1)[1].split("</section>", 1)[0]
+    in_list = section.split('id="cmd-list"', 1)[1]
+    assert in_list.count('class="cmd-card') == section.count('class="cmd-card'), (
+        "some command cards sit outside the filtered list"
+    )
+
+
+def test_the_filter_does_not_need_a_server():
+    """The cards are already in the page; a filter that asks the network is a
+    filter that breaks when the network does."""
+    js = (SITE / "assets" / "site.js").read_text(encoding="utf-8")
+    block = js.split("function wireCommandFilter", 1)[1].split("\n  function ", 1)[0]
+    for forbidden in ("fetch(", "XMLHttpRequest", "await "):
+        assert forbidden not in block, f"the filter uses {forbidden}"
+
+
+def test_the_filter_announces_its_result_to_a_screen_reader():
+    html = INDEX.read_text(encoding="utf-8")
+    assert 'aria-live="polite"' in html, "a count that changes silently is invisible to a reader"
+
+
+def test_the_filter_placeholder_translates():
+    """The language switch rewrites text content. A placeholder is an
+    attribute, so it needs its own pass in site.js — and its own test."""
+    js = (SITE / "assets" / "site.js").read_text(encoding="utf-8")
+    html = INDEX.read_text(encoding="utf-8")
+    assert "data-en-ph" in html
+    assert "data-en-ph" in js and "setAttribute(\"placeholder\"" in js

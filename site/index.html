@@ -845,7 +845,15 @@ ultron gui
          data-en="Run from any terminal after installation. Click a command to copy it. Every line below is executed by the test suite on three operating systems, so a broken command is a red build rather than a surprise."
          data-pl="Uruchamiane z dowolnego terminala po instalacji. Kliknij komendę, żeby ją skopiować. Każda linia jest wykonywana przez testy na trzech systemach, więc zepsuta komenda to czerwony build, a nie niespodzianka.">Run from any terminal after installation. Click a command to copy it. Every line below is executed by the test suite on three operating systems, so a broken command is a red build rather than a surprise.</p>
     </div>
-    <div class="cmds">
+    <div class="cmd-filter reveal">
+      <label for="cmd-search" class="sr">Filter commands</label>
+      <input id="cmd-search" type="search" autocomplete="off" spellcheck="false"
+             placeholder="Filter 18 commands — type to narrow"
+             data-en-ph="Filter 18 commands — type to narrow"
+             data-pl-ph="Filtruj 18 komend — wpisz, żeby zawęzić">
+      <span class="cmd-count" id="cmd-count" aria-live="polite"></span>
+    </div>
+    <div class="cmds" id="cmd-list">
       <div class="cmd-card reveal">
         <code data-copy="ultron init"><span class="t">ultron init</span><span class="copied">COPIED</span></code>
         <p data-en="First run: asks for permissions once, in plain language, then checks the machine and says what works." data-pl="Pierwsze uruchomienie: pyta raz o zgody, po ludzku, potem sprawdza maszynę i mówi, co działa.">First run: asks for permissions once, in plain language, then checks the machine and says what works.</p>
@@ -918,6 +926,7 @@ ultron gui
         <code data-copy="ultron pair"><span class="t">ultron pair</span><span class="copied">COPIED</span></code>
         <p data-en="Six-digit code that binds a phone to this desktop. Revocable from either side." data-pl="Sześciocyfrowy kod wiążący telefon z tym komputerem. Odwoływalny z obu stron.">Six-digit code that binds a phone to this desktop. Revocable from either side.</p>
       </div>
+      <p class="cmd-empty" id="cmd-empty" data-en="Nothing matches. Try a shorter word, or run ultron --help for the whole CLI." data-pl="Nic nie pasuje. Spróbuj krótszego słowa albo uruchom ultron --help, żeby zobaczyć całe CLI.">Nothing matches. Try a shorter word, or run ultron --help for the whole CLI.</p>
     </div>
   </div>
 </section>
