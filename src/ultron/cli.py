@@ -860,6 +860,116 @@ def cmd_desk(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_whoami(args: argparse.Namespace) -> int:
+    """What the assistant knows about you — and what it has promised not to guess."""
+    from . import owner as owner_module
+
+    owner = owner_module.load()
+
+    if args.whoami_action == "set":
+        if not args.key:
+            print("whoami set needs a field: " + ", ".join(owner_module.FIELDS))
+            return 2
+        if args.key not in owner_module.FIELDS:
+            print(f"whoami: unknown field {args.key!r}. Known: {', '.join(owner_module.FIELDS)}")
+            return 2
+        owner.tell(args.key, " ".join(args.value or []))
+        owner_module.save(owner)
+        print(f"remembered: {args.key} = {owner.get(args.key) or '(cleared)'}")
+        return 0
+
+    if args.whoami_action == "forget":
+        removed = owner.forget(args.key)
+        owner_module.save(owner)
+        if removed:
+            print("forgotten: " + ", ".join(removed))
+        else:
+            print("nothing to forget")
+        return 0
+
+    if owner.is_empty():
+        print("I do not know anything about you yet, and I will not guess.")
+        for key, purpose in owner_module.FIELDS.items():
+            print(f"  {key:10} {purpose}")
+        print("\nTell me with: ultron whoami set name '...'")
+        return 0
+
+    print(owner.describe())
+    for key, value in owner.fields.items():
+        if value.value:
+            print(f"  {key:10} {value.value}   [{value.source}]")
+    unknown = [k for k, f in owner.fields.items() if not f.value]
+    if unknown:
+        print(f"  not said:  {', '.join(unknown)}")
+    print("\nThis block, and only this block, goes into the prompt. `ultron whoami forget` clears it.")
+    return 0
+
+
+def cmd_clipboard(args: argparse.Namespace) -> int:
+    """What is on the clipboard — and, with --watch, when it becomes askable."""
+    from . import clipboard_watch
+
+    try:
+        from .permissions import require
+
+        require("clipboard")
+    except Exception as exc:
+        print(f"clipboard: {exc}")
+        print("Run `ultron permissions` to grant it. Nothing was read.")
+        return 1
+
+    from .skills.builtin.clipboard.skill import _read as read_clipboard
+
+    if not args.watch:
+        text = read_clipboard() or ""
+        if not text.strip():
+            print("clipboard: empty")
+            return 0
+        kind = clipboard_watch.classify(text)
+        line = clipboard_watch._excerpt(text, limit=200)
+        print(f"clipboard: {len(text)} characters, looks like {kind}")
+        print(f"  {line}")
+        print("Add --watch to be told when you copy something worth asking about.")
+        return 0
+
+    import time as _time
+
+    print("Watching the clipboard. Ctrl+C stops it.")
+    for reason in clipboard_watch.reasons_to_decline():
+        print(f"  · {reason}")
+    watcher = clipboard_watch.Watcher()
+    print()
+    try:
+        while True:
+            notice = watcher.observe(read_clipboard())
+            if notice is not None:
+                print(f"  ⚠ {notice.describe()}")
+                print("    → ultron chat 'wyjaśnij, co skopiowałem'")
+            _time.sleep(args.interval)
+    except KeyboardInterrupt:
+        print("\nStopped. Nothing was written to disk.")
+    return 0
+
+
+def cmd_memory(args: argparse.Namespace) -> int:
+    """How much memory is free, and optionally what releasing some of it did."""
+    from . import memory_release, system
+
+    if not args.release:
+        mem = system.snapshot().memory
+        total = float(mem.get("total_mb") or 0)
+        available = float(mem.get("available_mb") or 0)
+        percent = mem.get("percent")
+        print(f"memory: {available:.0f} MB free of {total:.0f} MB"
+              + (f" ({percent:.0f}% used)" if isinstance(percent, (int, float)) else ""))
+        print("Add --release to trim what can be trimmed, and measure the difference.")
+        return 0
+
+    result = memory_release.release()
+    print(memory_release.summary(result))
+    return 0
+
+
 def cmd_network(args: argparse.Namespace) -> int:
     """Who is on this network. Reads; does not scan unless asked."""
     from . import netwatch
@@ -1115,6 +1225,24 @@ def build_parser() -> argparse.ArgumentParser:
     np.add_argument("--probe", action="store_true",
                     help="also check which management ports answer (sends traffic)")
     np.set_defaults(func=cmd_network)
+
+    mp = sub.add_parser("memory", help="free memory, or report how much is free")
+    mp.add_argument("--release", action="store_true",
+                    help="trim working sets and measure the difference")
+    mp.set_defaults(func=cmd_memory)
+
+    wp = sub.add_parser("whoami", help="what the assistant knows about you, and what it will not guess")
+    wp.add_argument("whoami_action", choices=["show", "set", "forget"], nargs="?", default="show")
+    wp.add_argument("key", nargs="?", default=None)
+    wp.add_argument("value", nargs="*")
+    wp.set_defaults(func=cmd_whoami)
+
+    cp = sub.add_parser("clipboard", help="what is on the clipboard, or watch it")
+    cp.add_argument("--watch", action="store_true",
+                    help="notice when you copy a traceback, JSON, SQL or code")
+    cp.add_argument("--interval", type=float, default=1.5,
+                    help="seconds between polls in --watch mode (default: 1.5)")
+    cp.set_defaults(func=cmd_clipboard)
 
     dp = sub.add_parser("desk", help="save or restore the desktop (restore is a plan first)")
     dp.add_argument("desk_action", choices=["save", "restore", "list", "forget"], nargs="?", default="list")

@@ -18,6 +18,7 @@ from __future__ import annotations
 import ast
 import difflib
 import json
+import logging
 import os
 import shutil
 import tempfile
@@ -28,6 +29,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .. import audit
 from ..paths import patch_backups_dir, patch_history_path, project_root
+
+logger = logging.getLogger(__name__)
 
 # Files the healer must never modify, even if it "knows better".
 PROTECTED_FILES = {
@@ -143,6 +146,23 @@ class PatchEngine:
             raise RuntimeError("Target changed on disk since the patch was generated; refusing to apply.")
         backup = self.backups_dir / f"{proposal.target.stem}.{proposal.patch_id}.bak"
         shutil.copy2(proposal.target, backup)
+
+        # Record the intent *before* the patched code lands on disk. If the
+        # patch breaks the import graph, the process dies on the next start
+        # before it could write anything down — so the note has to be written
+        # by the process that is still alive, which is this one.
+        try:
+            from .. import bootsentry
+
+            bootsentry.note_patch_applied(
+                proposal.patch_id,
+                target_file=str(proposal.target),
+                backup_path=str(backup),
+            )
+        except Exception:
+            # The sentry is a rescue, not a dependency. A patch is not refused
+            # because the rescue could not be arranged.
+            logger.debug("boot sentry could not record the patch", exc_info=True)
 
         fd, tmp_name = tempfile.mkstemp(prefix=".ultron_patch_", suffix=".py", dir=str(proposal.target.parent))
         try:

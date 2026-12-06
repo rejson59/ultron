@@ -83,8 +83,13 @@ def test_every_command_in_the_book_is_a_real_subcommand(page):
     if parser is None:
         pytest.skip("cli has no build_parser(); command book checked elsewhere")
     known = set(parser._subparsers._group_actions[0].choices)
-    for cmd in page.copies:
-        word = cmd.split()[0] if cmd.split()[0] != "ultron" else cmd.split()[1]
+    # data-copy covers the command book (all `ultron ...`) and the quickstart,
+    # which legitimately copies git and pip. Only the ultron lines are ours to
+    # verify; asserting on `git clone` is a test that will always be wrong.
+    ours = [c for c in page.copies if c.strip().startswith("ultron ")]
+    assert ours, "no ultron commands found in the book"
+    for cmd in ours:
+        word = cmd.split()[1]
         assert word in known, f"{cmd!r}: no such subcommand {word!r}"
 
 
@@ -202,3 +207,140 @@ def test_the_demo_does_not_pretend_a_network_scan_ran():
     html = INDEX.read_text(encoding="utf-8")
     demo = html.split('class="term-body"', 1)[1].split("</div>\n    </div>", 1)[0]
     assert "Ports were not probed" in demo
+
+
+# ── the quickstart, and the scene ─────────────────────────────────────────
+def test_the_quickstart_has_the_six_steps_a_newcomer_needs(page):
+    html = INDEX.read_text(encoding="utf-8")
+    steps = html.count('class="quick-step"')
+    assert steps == 6, f"{steps} steps; six is the number the page promises"
+    assert 'href="#quickstart"' in html or '#quickstart' in html
+
+
+def test_every_ultron_command_in_the_quickstart_exists():
+    """A first-run instruction that fails is the worst place for a typo."""
+    from ultron import cli
+
+    known = set(cli.build_parser()._subparsers._group_actions[0].choices)
+    html = INDEX.read_text(encoding="utf-8")
+    quick = html.split('class="quick"', 1)[1].split("</section>", 1)[0]
+    commands = re.findall(r'data-copy="([^"]+)"', quick)
+    assert commands, "no commands in the quickstart"
+    for command in commands:
+        cleaned = command.replace("&quot;", '"').replace("&amp;", "&")
+        for line in cleaned.splitlines():
+            line = line.split("#", 1)[0].strip()
+            if not line.startswith("ultron "):
+                continue
+            sub = line.split()[1]
+            assert sub in known, f"quickstart runs `{line}`, which the CLI does not have"
+
+
+def test_the_quickstart_mentions_both_activation_paths():
+    """The Windows path is the one most readers need, and the one a Linux
+    author forgets to write down."""
+    html = INDEX.read_text(encoding="utf-8")
+    quick = html.split('class="quick"', 1)[1].split("</section>", 1)[0]
+    assert ".venv/bin/activate" in quick
+    assert "Scripts" in quick
+
+
+def test_the_scene_has_four_states():
+    html = INDEX.read_text(encoding="utf-8")
+    scene = html.split('id="scene"', 1)[1].split('id="scene-track"', 1)[0]
+    assert scene.count('class="scene-state"') == 4
+
+
+def test_the_first_scene_state_is_visible_without_javascript():
+    """The 'on' class comes from site.js, so the CSS has to make state 0 the
+    one that lays out normally. Otherwise a reader with JS off sees an empty
+    box where the hero's only explanation was going to be."""
+    css = (SITE / "assets" / "site.css").read_text(encoding="utf-8")
+    block = css.split("/* ── the hero scene", 1)[1].split("/* ── quickstart", 1)[0]
+    assert ".scene-state:first-child" in block
+    assert "position: relative" in block
+
+
+def test_the_scene_is_not_driven_by_a_timer():
+    """Motion the reader did not ask for is what reduced-motion exists to stop.
+    The scene steps on scroll, so its movement is always the reader's own."""
+    js = (SITE / "assets" / "site.js").read_text(encoding="utf-8")
+    block = js.split("function wireScene", 1)[1].split("\n  function ", 1)[0]
+    assert "setInterval" not in block
+    assert "prefers-reduced-motion" in block
+    assert "scroll" in block
+
+
+def test_the_hero_skill_count_matches_the_registry():
+    """It said thirteen while there were sixteen."""
+    from ultron.paths import builtin_skills_dir
+
+    count = len([p for p in builtin_skills_dir().iterdir() if p.is_dir() and not p.name.startswith("_")])
+    html = INDEX.read_text(encoding="utf-8")
+    hero = html.split('class="hero-inner', 1)[1].split("</header>", 1)[0]
+    spelled = {13: "Thirteen", 14: "Fourteen", 15: "Fifteen", 16: "Sixteen", 17: "Seventeen"}
+    assert spelled[count] in hero, f"the hero does not say {spelled[count]} ({count} skills on disk)"
+
+
+# ── every command the program suggests to the user must exist ─────────────
+# The previous guard scanned `command="..."` and missed `action="..."`, so two
+# watcher rules went on suggesting `ultron ask` for an entire release while the
+# test reported green. Both fields are user-facing: one is shown as a sentence,
+# the other is meant to be run. Both are checked now, and the check lives here
+# because the page and the watcher are both "text the user is told to trust".
+def test_every_suggested_ultron_command_exists_in_the_watcher():
+    from ultron import cli, watcher
+
+    known = set(cli.build_parser()._subparsers._group_actions[0].choices)
+    source = Path(watcher.__file__).read_text(encoding="utf-8")
+    suggestions = re.findall(r'(?:action|command)="(ultron [^"]+)"', source)
+    assert suggestions, "no suggestions found; the pattern is wrong, not the code"
+    for suggestion in suggestions:
+        parts = suggestion.split()
+        assert parts[1] in known, (
+            f"the watcher suggests `{suggestion}`, but `{parts[1]}` is not a subcommand"
+        )
+
+
+def test_the_disk_rule_points_at_the_read_only_report():
+    """It used to say `ultron ask 'co zajmuje miejsce'`. The right answer is
+    `ultron space`, which exists and deletes nothing."""
+    from ultron import watcher
+
+    source = Path(watcher.__file__).read_text(encoding="utf-8")
+    assert "ultron space" in source
+    assert "ask 'co zajmuje" not in source
+
+
+# ── the tool table is written by hand, so it has to be checked ────────────
+def test_the_tool_table_matches_the_tools_the_agent_actually_has():
+    """The page's claim to honesty is "this is the whole list". A hand-written
+    table drifts the moment a tool is added, and it drifts silently — the page
+    keeps saying "twenty-three" with a straight face. This is the check that
+    makes the sentence true rather than merely written."""
+    import inspect
+
+    from ultron.agent import Agent
+
+    in_code = set(re.findall(r'name[\"\']?\s*:\s*[\"\'](ultron_[a-z_]+)', inspect.getsource(Agent._build_tools)))
+    assert len(in_code) >= 20, f"only found {len(in_code)} tools; the regex is wrong"
+
+    html = INDEX.read_text(encoding="utf-8")
+    table = html.split('id="tools"', 1)[1].split("</section>", 1)[0]
+    on_page = set(re.findall(r"<b>(ultron_[a-z_]+)</b>", table))
+
+    assert on_page == in_code, (
+        f"missing from the page: {sorted(in_code - on_page)}; "
+        f"on the page but not in the code: {sorted(on_page - in_code)}"
+    )
+
+
+def test_the_tool_count_on_the_page_matches_the_table():
+    """Both numbers are prose. They have to agree with the table, which has to
+    agree with the code (above)."""
+    html = INDEX.read_text(encoding="utf-8")
+    table = html.split('id="tools"', 1)[1].split("</section>", 1)[0]
+    count = len(re.findall(r"<b>ultron_[a-z_]+</b>", table))
+    spelled = {20: "Twenty", 21: "Twenty-one", 22: "Twenty-two", 23: "Twenty-three",
+               24: "Twenty-four", 25: "Twenty-five"}
+    assert f"{spelled[count]} tools" in table, f"the table has {count} rows but says something else"

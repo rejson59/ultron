@@ -232,6 +232,15 @@ class Memory:
     def build_context(self, query: str) -> str:
         """A compact context block for the system prompt."""
         parts: List[str] = []
+        # The person comes first. Everything below is about the work; this is
+        # about who the work is for, and it is the only block that is allowed
+        # to say "nothing is known" instead of being omitted.
+        try:
+            from . import owner as owner_module
+
+            parts.append(owner_module.load().prompt_block())
+        except Exception:
+            pass
         rules = self.rules()
         if rules:
             parts.append("LEARNED RULES (follow these):\n" + "\n".join(f"- {r['rule']}" for r in rules))

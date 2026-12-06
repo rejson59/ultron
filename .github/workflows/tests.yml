@@ -68,13 +68,41 @@ jobs:
         # runner lacks; it skips itself, and we do not install X just to please it.
         # -rf prints a one-line reason per failure, which is what we can read
         # back from the uploaded report when the raw log is unavailable.
+        #
+        # `|| true` with an explicit exit below, so the diagnosis step that
+        # follows runs on failure too. Without it, a failure stops the job and
+        # the one thing we need — which subset of tests is broken — never runs.
         shell: bash
-        # -v so the last line of pytest.log names the test that was running if
-        # the job timeout kills us mid-test. -x is deliberately NOT set: one
-        # failure should not hide the rest.
         run: |
           set -o pipefail
-          pytest -rf -v 2>&1 | tee pytest.log
+          pytest -rf -v 2>&1 | tee pytest.log || true
+          if grep -qE "^(FAILED|ERROR)|[0-9]+ (failed|error)" pytest.log; then
+            echo "::error title=pytest::testy nie przeszły (szczegóły niżej)"
+            exit 1
+          fi
+
+      - name: Diagnose a collection failure
+        # Only when pytest printed no results at all — which is what a broken
+        # import at collection looks like, and what made the Windows job read
+        # as hung with no usable log. Each file is collected on its own; the
+        # first one that fails names the culprit in an annotation, where it
+        # survives even when job logs are unreachable.
+        if: failure()
+        shell: bash
+        run: |
+          count=$(grep -cE "^[^ ]+::[^ ]+ (PASSED|FAILED|ERROR|SKIPPED)" pytest.log || true)
+          if [ "${count:-0}" -gt 0 ]; then
+            echo "::notice title=pytest::pytest wypisał $count wyników — to nie zbiórka"
+            exit 0
+          fi
+          echo "::warning title=pytest::zero wyników — sprawdzam pliki po kolei"
+          for f in tests/test_*.py; do
+            out=$(python -m pytest "$f" --collect-only -q 2>&1 | tail -3 || true)
+            if echo "$out" | grep -qiE "error|exception|Traceback"; then
+              echo "::error title=zbieranie::${f} — $(echo "$out" | tr '\n' ' ' | cut -c1-400)"
+            fi
+          done
+          python -m pytest --collect-only -q 2>&1 | tail -20 || true
 
       - name: Which test was running
         # Runs when the *job* times out, where no later step would otherwise

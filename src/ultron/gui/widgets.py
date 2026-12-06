@@ -15,6 +15,8 @@ from PyQt6.QtWidgets import (
     QListWidgetItem,
     QProgressBar,
     QTextEdit,
+    QHBoxLayout,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -143,6 +145,94 @@ def _code_blocks(text: str) -> str:
         else:
             out.append(part)
     return "".join(out)
+
+
+class AttentionBar(QFrame):
+    """One unprompted observation, shown without interrupting the conversation.
+
+    The watcher has been able to notice things for several releases and the
+    GUI has never asked it anything: the observations existed in the terminal
+    and in the heartbeat API, and a person using the window saw a chat box. A
+    feature nobody can see is a feature that is not there.
+
+    This is deliberately not a popup. An assistant that interrupts is an
+    assistant people close. The bar sits above the transcript, says one thing,
+    offers the command that addresses it, and can be dismissed — and after a
+    dismissal it does not ask again about the same rule until the cooldown the
+    watcher already enforces has passed.
+    """
+
+    def __init__(self, parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        self.setObjectName("card")
+        self.setVisible(False)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(12, 8, 10, 8)
+        layout.setSpacing(10)
+
+        self.dot = QLabel("●")
+        self.dot.setStyleSheet(f"color:{theme.CYAN}; font-size:11px;")
+        layout.addWidget(self.dot)
+
+        self.message = QLabel("")
+        self.message.setWordWrap(True)
+        self.message.setStyleSheet(f"color:{theme.TEXT}; font-size:12px;")
+        layout.addWidget(self.message, 1)
+
+        self.action = QPushButton("")
+        self.action.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.action.setStyleSheet(
+            f"QPushButton {{ background:{theme.PANEL_2}; color:{theme.CYAN}; border:1px solid "
+            f"{theme.BORDER}; border-radius:6px; padding:4px 10px; font-size:11px; }}"
+            f"QPushButton:hover {{ border-color:{theme.CYAN}; }}"
+        )
+        self.action.setVisible(False)
+        layout.addWidget(self.action)
+
+        self.dismiss = QPushButton("×")
+        self.dismiss.setFixedSize(20, 20)
+        self.dismiss.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.dismiss.setStyleSheet(
+            f"QPushButton {{ background:transparent; color:{theme.MUTED}; border:none; font-size:14px; }}"
+            f"QPushButton:hover {{ color:{theme.TEXT}; }}"
+        )
+        layout.addWidget(self.dismiss)
+
+        #: The rule currently on screen, so a dismissal can be remembered.
+        self.rule = ""
+        self._on_run: Optional[Any] = None
+
+    def show_observation(self, observation: Any, on_run: Optional[Any] = None) -> None:
+        """Put one observation on the bar. Called from the GUI's polling timer."""
+        self.rule = getattr(observation, "rule", "")
+        severity = getattr(observation, "severity", "note")
+        colour = {"urgent": theme.RED, "warning": theme.YELLOW}.get(severity, theme.CYAN)
+        self.dot.setStyleSheet(f"color:{colour}; font-size:11px;")
+        self.message.setText(getattr(observation, "message", ""))
+        self.setStyleSheet(
+            f"QFrame#card {{ background:{theme.PANEL}; border:1px solid {colour}; "
+            f"border-radius:8px; }}"
+        )
+        action = getattr(observation, "action", "") or ""
+        self.action.setVisible(bool(action))
+        self.action.setText(action.split()[0] + " " + " ".join(action.split()[1:2]) if action else "")
+        self._on_run = on_run
+
+        # The connection is rebuilt each time rather than connected once, so a
+        # stale closure cannot run the previous observation's command.
+        try:
+            self.action.clicked.disconnect()
+        except (RuntimeError, TypeError):
+            pass
+        if on_run is not None:
+            self.action.clicked.connect(lambda: on_run(observation))
+
+        self.setVisible(True)
+
+    def clear(self) -> None:
+        self.setVisible(False)
+        self.rule = ""
+        self.message.setText("")
 
 
 class MalfunctionBanner(QFrame):

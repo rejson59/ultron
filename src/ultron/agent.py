@@ -379,6 +379,64 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_whoami",
+                    "description": (
+                        "What the user has told you about themselves, and what they "
+                        "have not. Never returns a guess: an inferred value is listed "
+                        "as unknown. Use `set` only when the user explicitly asks you "
+                        "to remember something about them."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "action": {"type": "STRING", "enum": ["show", "set", "forget"]},
+                            "field": {"type": "STRING", "enum": ["name", "pronouns", "language", "context"]},
+                            "value": {"type": "STRING"},
+                        },
+                        "required": ["action"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_clipboard",
+                    "description": (
+                        "What is on the clipboard, and whether it looks like a "
+                        "traceback, JSON, SQL or code worth asking about. Redacts "
+                        "anything that looks like a credential. Reads only when the "
+                        "clipboard permission is granted."
+                    ),
+                    "parameters": {"type": "OBJECT", "properties": {}},
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_memory",
+                    "description": (
+                        "How much memory is free, and optionally what releasing some "
+                        "of it actually did. Releasing is measured before and after, "
+                        "and reported with the number — never claim it worked without one."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "release": {
+                                "type": "BOOLEAN",
+                                "description": (
+                                    "Trim working sets and measure the difference. Only "
+                                    "true when the user asked for memory to be freed, not "
+                                    "when they asked how much is in use."
+                                ),
+                            },
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_desk",
                     "description": (
                         "Save or restore the desktop: which applications were open, "
@@ -738,6 +796,57 @@ class Agent:
             if action == "files":
                 return {"files": space_mod.biggest_files(root)}
             return space_mod.scan(root).to_dict()
+        if name == "ultron_whoami":
+            from . import owner as owner_module
+
+            note("tool", tool=name, action="whoami")
+            owner = owner_module.load()
+            action = (args.get("action") or "show").lower()
+            if action == "forget":
+                removed = owner.forget(args.get("field"))
+                owner_module.save(owner)
+                return {"forgotten": removed}
+            if action == "set":
+                field = (args.get("field") or "").strip()
+                if field not in owner_module.FIELDS:
+                    return {"error": f"unknown field {field!r}",
+                            "known": list(owner_module.FIELDS)}
+                owner.tell(field, args.get("value") or "")
+                owner_module.save(owner)
+            return {"known": owner.known(), "unknown": [
+                k for k, f in owner.fields.items() if not f.value]}
+        if name == "ultron_clipboard":
+            from . import clipboard_watch
+            from .permissions import require
+            from .skills.builtin.clipboard.skill import _read as read_clipboard
+
+            note("tool", tool=name, action="clipboard")
+            try:
+                require("clipboard")
+            except Exception as exc:
+                return {"available": False, "reason": str(exc),
+                        "note": "nothing was read"}
+            text = read_clipboard() or ""
+            if not text.strip():
+                return {"available": True, "empty": True}
+            kind = clipboard_watch.classify(text)
+            return {
+                "available": True,
+                "empty": False,
+                "kind": kind,
+                "length": len(text),
+                "excerpt": clipboard_watch._excerpt(text, limit=200),
+                "worth_asking_about": kind not in ("text", "empty", "large"),
+            }
+        if name == "ultron_memory":
+            from . import memory_release, system as system_mod
+
+            note("tool", tool=name, action="memory")
+            if args.get("release"):
+                return memory_release.release().to_dict()
+            mem = system_mod.snapshot().memory
+            return {"available_mb": mem.get("available_mb"), "total_mb": mem.get("total_mb"),
+                    "percent": mem.get("percent"), "released": False}
         if name == "ultron_desk":
             from . import deskstate as desk
 

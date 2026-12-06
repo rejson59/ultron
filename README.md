@@ -284,6 +284,9 @@ ultron desk save NAME             record the apps, folders and tabs you have ope
 ultron desk restore NAME          print what it would reopen; --apply to do it
 ultron desk list|forget NAME
 
+ultron memory [--release]         how much is free, or trim and measure the difference
+ultron clipboard [--watch]        what you copied, and whether it is worth asking about
+ultron whoami [set|forget]        what it knows about you — and what it will not guess
 ultron volume [PERCENT]           read or set the output level
 ultron mute                       toggle the output mute
 ultron brightness [PERCENT]       read or set the screen brightness
