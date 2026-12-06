@@ -97,8 +97,8 @@ def _load_bar():
     for name in ("QWidget", "QFrame", "QLabel", "QPushButton", "QCheckBox",
                  "QLineEdit", "QSplitter", "QTabWidget", "QDialog",
                  "QMessageBox", "QProgressBar", "QListWidget",
-                 "QListWidgetItem", "QTextEdit", "QHBoxLayout", "QVBoxLayout",
-                 "QGridLayout"):
+                 "QListWidgetItem", "QTextEdit", "QScrollArea", "QHBoxLayout",
+                 "QVBoxLayout", "QGridLayout"):
         cls = _Layout if "Layout" in name else QWidget
         setattr(qt_w, name, type(name, (cls,), {}))
     qt_w.QApplication = QWidget
@@ -129,10 +129,17 @@ def _load_bar():
         "PyQt6": qt, "PyQt6.QtCore": qt_c, "PyQt6.QtWidgets": qt_w,
         "PyQt6.QtGui": qt_g, "ultron.gui": pkg,
     })
+    # The palette the stand-in exposes must match the real one, because a
+    # stand-in that invents a colour name hides a bug instead of finding it.
+    # It did exactly that: this module provided `YELLOW`, the real theme defines
+    # `AMBER`, so every "warning" observation crashed the attention bar while
+    # these tests stayed green. The names below are read from the real module.
+    from ultron.gui import theme as real_theme
+
     theme = types.ModuleType("ultron.gui.theme")
-    for key in ("GREEN", "CYAN", "TEXT", "MUTED", "BORDER", "RED",
-                "YELLOW", "PANEL", "PANEL_2", "MONO"):
-        setattr(theme, key, "#fff")
+    for key in ("GREEN", "CYAN", "TEXT", "MUTED", "BORDER", "RED", "AMBER",
+                "PANEL", "PANEL_2", "MONO"):
+        setattr(theme, key, getattr(real_theme, key))
     sys.modules["ultron.gui.theme"] = theme
 
     import importlib
@@ -375,8 +382,8 @@ def _install_stand_in():
     for name in ("QWidget", "QFrame", "QLabel", "QPushButton", "QCheckBox",
                  "QLineEdit", "QSplitter", "QTabWidget", "QDialog",
                  "QMessageBox", "QProgressBar", "QListWidget",
-                 "QListWidgetItem", "QTextEdit", "QHBoxLayout", "QVBoxLayout",
-                 "QGridLayout"):
+                 "QListWidgetItem", "QTextEdit", "QScrollArea", "QHBoxLayout",
+                 "QVBoxLayout", "QGridLayout"):
         cls = _Layout if "Layout" in name else QWidget
         setattr(qt_w, name, type(name, (cls,), {}))
 
@@ -413,8 +420,15 @@ def _install_stand_in():
         "PyQt6": qt, "PyQt6.QtCore": qt_c, "PyQt6.QtWidgets": qt_w,
         "PyQt6.QtGui": qt_g, "ultron.gui": pkg,
     })
+    # The palette the stand-in exposes must match the real one, because a
+    # stand-in that invents a colour name hides a bug instead of finding it.
+    # It did exactly that: this module provided `YELLOW`, the real theme defines
+    # `AMBER`, so every "warning" observation crashed the attention bar while
+    # these tests stayed green. The names below are read from the real module.
+    from ultron.gui import theme as real_theme
+
     theme = types.ModuleType("ultron.gui.theme")
-    for key in ("GREEN", "CYAN", "TEXT", "MUTED", "BORDER", "RED",
-                "YELLOW", "PANEL", "PANEL_2", "MONO"):
-        setattr(theme, key, "#fff")
+    for key in ("GREEN", "CYAN", "TEXT", "MUTED", "BORDER", "RED", "AMBER",
+                "PANEL", "PANEL_2", "MONO"):
+        setattr(theme, key, getattr(real_theme, key))
     sys.modules["ultron.gui.theme"] = theme

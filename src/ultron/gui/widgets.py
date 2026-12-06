@@ -206,7 +206,11 @@ class AttentionBar(QFrame):
         """Put one observation on the bar. Called from the GUI's polling timer."""
         self.rule = getattr(observation, "rule", "")
         severity = getattr(observation, "severity", "note")
-        colour = {"urgent": theme.RED, "warning": theme.YELLOW}.get(severity, theme.CYAN)
+        # `theme` has no YELLOW. It has AMBER, which is what "warning" means in
+        # this palette — the name in the lookup table was wrong, so every disk,
+        # battery and memory warning raised AttributeError inside the bar that
+        # was supposed to show it. The bar raised instead of warning.
+        colour = {"urgent": theme.RED, "warning": theme.AMBER}.get(severity, theme.CYAN)
         self.dot.setStyleSheet(f"color:{colour}; font-size:11px;")
         self.message.setText(getattr(observation, "message", ""))
         self.setStyleSheet(

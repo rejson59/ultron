@@ -53,6 +53,11 @@ test = ["pytest>=8.0"]
 # CI installs exactly this extra.
 dev = [
     "pytest>=8.0",
+    # The GUI is part of the product, so its tests are part of the suite. Without
+    # PyQt6 here they skipped silently on every machine and every CI run, which
+    # is how a consent dialog taller than the screen shipped: eleven tests
+    # existed, none of them ran.
+    "PyQt6>=6.6",
     # One test that never returns used to hang a whole CI job with no
     # conclusion. The timeout plugin turns that into a named failure, and its
     # thread method works on Windows.

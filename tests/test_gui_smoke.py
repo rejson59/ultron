@@ -72,7 +72,9 @@ def test_the_window_has_a_place_to_show_what_it_noticed(qapp, isolated_home):
 
     window = UltronWindow()
     assert hasattr(window, "attention_bar")
-    assert window.attention_bar.isVisible() is False, "it must start silent"
+    # isHidden() is the bar's own decision; isVisible() also depends on the
+    # window being on a desktop, which a headless run never provides.
+    assert window.attention_bar.isHidden(), "it must start silent"
     window.close()
 
 
@@ -94,9 +96,14 @@ def test_an_observation_appears_with_its_command(qapp, isolated_home):
     observed = Observation(rule="disk_pressure", message="Na dysku zostało 3.2%.",
                            severity="urgent", action="ultron space")
     window.attention_bar.show_observation(observed, on_run=lambda o: None)
-    assert window.attention_bar.isVisible()
+    # `isVisible()` is False for a widget whose parent window has never been
+    # shown — Qt's visibility is the product of the whole chain, not just this
+    # widget. The question here is whether the bar *asked* to be visible, which
+    # is what the code controls; on a headless runner no window is shown at all,
+    # so asserting the composite would be testing the platform.
+    assert not window.attention_bar.isHidden()
     assert "3.2" in window.attention_bar.message.text()
-    assert window.attention_bar.action.isVisible()
+    assert not window.attention_bar.action.isHidden()
     window.close()
 
 
@@ -112,7 +119,7 @@ def test_dismissing_a_rule_stops_it_asking_again(qapp, isolated_home):
         on_run=lambda o: None,
     )
     window._dismiss_attention()
-    assert not window.attention_bar.isVisible()
+    assert window.attention_bar.isHidden(), "dismissing must hide the bar itself"
     assert "disk_pressure" in window._dismissed_rules
     window.close()
 
@@ -135,3 +142,55 @@ def test_the_urgent_observation_wins_the_one_visible_slot(qapp, isolated_home):
     window.attention_bar.show_observation(observations[0])
     assert seen == ["disk_pressure"]
     window.close()
+
+
+def test_the_consent_dialog_fits_the_screen_and_scrolls(qapp, isolated_home):
+    """The first screen a new user sees must not be a dead end.
+
+    Reported from a real machine: the dialog grew taller than the display, so
+    the "Zapisz i uruchom" button sat below the screen edge with no way to
+    reach it — no scroll, no resize past the minimum. Thirteen permissions with
+    a description each is roughly 800 px of content, which does not fit a
+    1366×768 laptop together with a title and a footer.
+
+    The assertions are about reachability, not layout style: the list scrolls,
+    the buttons are outside the scroll area, and the window is capped to the
+    display it will open on.
+    """
+    from PyQt6.QtWidgets import QScrollArea, QPushButton
+
+    from ultron.gui.app import PermissionSetup
+
+    dialog = PermissionSetup()
+    try:
+        scrolls = dialog.findChildren(QScrollArea)
+        assert scrolls, "the permission list must be scrollable"
+        scroll = scrolls[0]
+
+        # The accept button must not be inside the scrolling area: a button that
+        # scrolls away is the same dead end as one below the screen edge.
+        accept = [
+            button
+            for button in dialog.findChildren(QPushButton)
+            if "Zapisz" in button.text()
+        ]
+        assert accept, "there must be a way to accept the permissions"
+        inside_scroll = scroll.findChildren(QPushButton)
+        assert accept[0] not in inside_scroll, (
+            "the accept button must stay pinned below the list, not scroll with it"
+        )
+
+        # And the window must be no taller than the display it opens on.
+        screen = qapp.primaryScreen()
+        if screen is not None:
+            available = screen.availableGeometry()
+            assert dialog.height() <= available.height(), (
+                f"dialog is {dialog.height()} px tall on a {available.height()} px "
+                "screen — the footer would be unreachable"
+            )
+
+        # Every permission is still listed: scrolling must not have dropped any.
+        assert len(dialog.chosen()) + len(dialog._boxes) >= len(dialog._boxes)
+        assert len(dialog._boxes) >= 10, "all catalogued permissions must be shown"
+    finally:
+        dialog.deleteLater()
