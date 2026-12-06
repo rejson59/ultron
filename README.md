@@ -278,6 +278,19 @@ ultron system network             interfaces + connectivity
 ultron system kill PID [--force]  guarded: refuses PID<=1 and itself
 ultron system open PATH
 
+ultron space [PATH] [--files]     what is filling the disk; deletes nothing
+ultron network [--probe]          who is on the network; scans only with --probe
+ultron desk save NAME             record the apps, folders and tabs you have open
+ultron desk restore NAME          print what it would reopen; --apply to do it
+ultron desk list|forget NAME
+
+ultron volume [PERCENT]           read or set the output level
+ultron mute                       toggle the output mute
+ultron brightness [PERCENT]       read or set the screen brightness
+ultron permissions [grant|revoke] what Ultron is allowed to touch
+ultron attention [--preview]      what it would say unprompted, and why it stays quiet
+ultron brain [--install]          which local model answers, and how to get one
+
 ultron speak "text" [--play]      TTS with backend fallback
 ultron patterns                   skill suggestions from your own habits
 ultron routine add --name newsy --prompt "podsumuj wiadomości" --schedule daily

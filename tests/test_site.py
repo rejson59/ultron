@@ -140,3 +140,35 @@ def test_the_stamper_replaces_every_placeholder_and_nothing_else(tmp_path):
     assert page.read_text(encoding="utf-8") == "a 599 b 599 c"
     # Idempotent on a file with nothing left to stamp.
     assert stamp_site.stamp(page, 599) is False
+
+
+# ── the README lists the CLI it actually has ──────────────────────────────
+def test_the_readme_does_not_advertise_commands_that_do_not_exist():
+    """The README's CLI block is the page people copy from. A command that is
+    in there and not in the parser is a support ticket with a typo in it."""
+    import re as _re
+
+    from ultron import cli
+
+    readme = (INDEX.parent.parent / "README.md").read_text(encoding="utf-8")
+    parser = cli.build_parser()
+    known = set(parser._subparsers._group_actions[0].choices)
+
+    block = readme.split("## CLI", 1)[1].split("## Safety model", 1)[0]
+    advertised = set(_re.findall(r"^ultron ([a-z]+)", block, _re.M))
+    assert advertised, "no commands found in the README block"
+    unknown = sorted(advertised - known)
+    assert not unknown, f"the README advertises {unknown}, which the CLI does not have"
+
+
+def test_the_readme_mentions_every_top_level_command():
+    """Not every command needs a paragraph, but a reader comparing the two
+    surfaces should not find one missing altogether."""
+    from ultron import cli
+
+    readme = (INDEX.parent.parent / "README.md").read_text(encoding="utf-8")
+    known = set(cli.build_parser()._subparsers._group_actions[0].choices)
+    # Internal/host-only entry points a README has no business documenting.
+    internal = {"re"}
+    missing = sorted(known - internal - {c for c in known if f"ultron {c}" in readme})
+    assert not missing, f"the CLI has {missing}, the README never mentions them"

@@ -213,7 +213,7 @@ class Agent:
         comes back as "unknown tool". The JSON action protocol below also needs
         stating; without it a model answers in prose and never acts at all.
 
-        Kept terse on purpose. Sixteen tools with full JSON Schemas would be
+        Kept terse on purpose. Twenty tools with full JSON Schemas would be
         thousands of tokens on every turn, most of it describing arguments the
         model can infer from the name and description.
         """
