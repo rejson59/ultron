@@ -154,7 +154,11 @@ class PatchEngine:
         try:
             from .. import bootsentry
 
-            bootsentry.note_patch_applied(proposal.patch_id)
+            bootsentry.note_patch_applied(
+                proposal.patch_id,
+                target_file=str(proposal.target),
+                backup_path=str(backup),
+            )
         except Exception:
             # The sentry is a rescue, not a dependency. A patch is not refused
             # because the rescue could not be arranged.

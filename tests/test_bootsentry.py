@@ -15,6 +15,7 @@ the user's disk filled up, and it would do it silently.
 from __future__ import annotations
 
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -45,8 +46,8 @@ def broken_patch(tmp_path):
         "explanation": "test patch",
     }
     (Path(backup.parent)).mkdir(parents=True, exist_ok=True)
-    (bootsentry.paths.ultron_home()).mkdir(parents=True, exist_ok=True)
-    bootsentry.paths.patch_history_path().write_text(json.dumps([history]), encoding="utf-8")
+    (bootsentry._home()).mkdir(parents=True, exist_ok=True)
+    bootsentry._history_path().write_text(json.dumps([history]), encoding="utf-8")
     return target, backup, history
 
 
@@ -90,7 +91,7 @@ def test_a_start_is_recorded_before_anything_can_fail():
 def test_reaching_the_end_clears_the_suspicion():
     bootsentry.note_patch_applied("p1")
     bootsentry.note_patch_applied("p2")
-    assert bootsentry.read_state().patches_since_ok == ["p1", "p2"]
+    assert [e["patch_id"] for e in bootsentry.read_state().patches_since_ok] == ["p1", "p2"]
 
     bootsentry.note_started_ok()
     state = bootsentry.read_state()
@@ -119,7 +120,7 @@ def test_the_patch_history_stops_claiming_the_patch_is_applied(broken_patch):
     _crashed_after_patch(record["patch_id"])
     bootsentry.check_and_recover()
 
-    history = json.loads(bootsentry.paths.patch_history_path().read_text(encoding="utf-8"))
+    history = json.loads(bootsentry._history_path().read_text(encoding="utf-8"))
     assert history[0]["status"] == "rolled_back"
     assert history[0]["rolled_back_by"] == "boot_sentry"
 
@@ -159,7 +160,7 @@ def test_an_old_patch_is_not_blamed(broken_patch):
     """A crash a week after a patch is a crash, not a regression."""
     target, backup, record = broken_patch
     stale = dict(record, applied_at=time.time() - bootsentry.SUSPECT_WINDOW_S - 60)
-    bootsentry.paths.patch_history_path().write_text(json.dumps([stale]), encoding="utf-8")
+    bootsentry._history_path().write_text(json.dumps([stale]), encoding="utf-8")
     _crashed_after_patch(record["patch_id"])
     # The state still lists it, so it is still a candidate — but a run that
     # reached "started_ok" would have cleared that list. Both paths are checked
@@ -197,13 +198,13 @@ def test_a_missing_backup_does_not_claim_a_recovery(tmp_path):
         "backup_path": str(tmp_path / "nowhere.bak"),
         "status": "applied", "applied_at": time.time() - 10,
     }
-    bootsentry.paths.ultron_home().mkdir(parents=True, exist_ok=True)
-    bootsentry.paths.patch_history_path().write_text(json.dumps([record]), encoding="utf-8")
+    bootsentry._home().mkdir(parents=True, exist_ok=True)
+    bootsentry._history_path().write_text(json.dumps([record]), encoding="utf-8")
     _crashed_after_patch("gone")
 
     recovery = bootsentry.check_and_recover()
     assert recovery.rolled_back == []
-    assert "could not be restored" in recovery.reason
+    assert "no usable backup" in recovery.reason
     assert target.read_text(encoding="utf-8") == "broken\n"
 
 
@@ -274,8 +275,8 @@ def test_a_real_broken_patch_is_undone_and_the_module_imports_again(tmp_path, mo
 
     # The patch: syntactically valid, semantically fatal.
     module.write_text("import a_module_that_does_not_exist\n", encoding="utf-8")
-    bootsentry.paths.ultron_home().mkdir(parents=True, exist_ok=True)
-    bootsentry.paths.patch_history_path().write_text(json.dumps([{
+    bootsentry._home().mkdir(parents=True, exist_ok=True)
+    bootsentry._history_path().write_text(json.dumps([{
         "patch_id": "patch1", "target_file": str(module), "backup_path": str(backup),
         "status": "applied", "applied_at": time.time() - 5,
     }]), encoding="utf-8")
@@ -320,3 +321,187 @@ def test_the_entry_point_reports_a_recovery_on_stderr(tmp_path, monkeypatch, cap
                         type("cli", (), {"main": staticmethod(lambda: 0)})())
     assert entry.main() == 0
     assert "boot: Rolled back patch abc123." in capsys.readouterr().err
+
+
+# ── the rescue must not depend on the thing it rescues ────────────────────
+# Every test below was written after a real failure. The install was broken the
+# way a patch breaks it, `python -m ultron` was run, and the recovery did not
+# happen. Each one pins the specific reason it did not.
+
+def test_bootsentry_home_is_the_documented_directory(monkeypatch, tmp_path):
+    """The sentry works out ULTRON_HOME itself instead of importing `paths`,
+    so the copy of the rule is pinned here. `paths` may be frozen by a fixture,
+    so this compares against expectations, not against the other function.
+    """
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path / "a"))
+    assert bootsentry._home() == (tmp_path / "a").resolve()
+
+    monkeypatch.delenv("ULTRON_HOME", raising=False)
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    expected = Path(__file__).resolve().parent.parent / ".ultron"
+    assert bootsentry._home() == expected, "a source checkout keeps state in .ultron"
+
+
+def test_bootsentry_home_under_a_frozen_build_is_in_the_profile(monkeypatch):
+    """An installed build must not write next to the executable: reinstalling
+    or moving the app would destroy the memory, keys and permissions."""
+    monkeypatch.delenv("ULTRON_HOME", raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    home = bootsentry._home()
+    assert home.name == "Ultron"
+    assert "/.ultron" not in str(home)
+
+
+def test_bootsentry_can_be_imported_and_used_when_paths_is_broken(tmp_path, monkeypatch):
+    """The failure that started this: `from . import paths` at the top of the
+    sentry, `paths.py` broken by the patch, and the rescue never ran. A rescue
+    that cannot load when the file it needs to restore is broken is not one.
+    """
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / "src"
+    payload = (
+        "import sys; sys.modules['ultron.paths'] = None\n"
+        "from ultron import bootsentry\n"
+        "print(bootsentry._home().name)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", payload],
+        capture_output=True, text=True, timeout=60,
+        env={**__import__("os").environ, "PYTHONPATH": str(root),
+             "ULTRON_HOME": str(tmp_path / "h")},
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "h"
+
+
+def test_patch_noted_with_its_paths_is_recovered_without_any_history(tmp_path):
+    """The patcher writes its history record *after* os.replace. A crash in
+    between left a patch the history did not know about, and the sentry
+    answered "its backup could not be restored" for a patch it had itself
+    noted. Recovery now carries what it needs."""
+    target = tmp_path / "module.py"
+    backup = tmp_path / "module.py.bak"
+    target.write_text("broken\n", encoding="utf-8")
+    backup.write_text("fine\n", encoding="utf-8")
+
+    bootsentry.note_patch_applied("no-history", target_file=str(target), backup_path=str(backup))
+    # The real sequence: the patch is noted, then a run starts and dies before
+    # it is alive. `note_start` keeps the patch list, which is the whole point.
+    bootsentry.note_start("dead-run")
+    assert not bootsentry._history_path().exists()
+
+    recovery = bootsentry.check_and_recover()
+    assert recovery.rolled_back == ["no-history"]
+    assert target.read_text(encoding="utf-8") == "fine\n"
+
+
+def test_an_old_state_file_with_bare_ids_is_still_read(tmp_path):
+    """The state format changed from a list of ids to a list of dicts. A user
+    upgrading mid-crash must still be rescued, and their state file is not
+    rewritten by hand."""
+    bootsentry._home().mkdir(parents=True, exist_ok=True)
+    bootsentry._state_path().write_text(json.dumps({
+        "last_started_at": time.time() - 30,
+        "last_start_id": "dead",
+        "started_ok": False,
+        "patches_since_ok": ["legacy-id"],
+    }), encoding="utf-8")
+
+    state = bootsentry.read_state()
+    assert [e for e in state.patches_since_ok] == ["legacy-id"]
+    # No backup for it, so nothing is undone — but it must not raise.
+    assert bootsentry.check_and_recover().rolled_back == []
+
+
+def test_the_message_names_the_file_not_the_patch_id():
+    """The first version said "a patch was applied just before it: " and
+    stopped, because the name came from the history record that was missing."""
+    target = Path("/tmp/somewhere/paths.py")
+    backup = Path("/tmp/somewhere/paths.py.bak")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("broken\n", encoding="utf-8")
+    backup.write_text("fine\n", encoding="utf-8")
+    bootsentry.note_patch_applied("p", target_file=str(target), backup_path=str(backup))
+    bootsentry.note_start("dead-run")
+
+    message = bootsentry.check_and_recover().message
+    assert "paths.py" in message
+    assert ": ." not in message, "the file name is missing from the sentence"
+
+
+# ── one start is enough ───────────────────────────────────────────────────
+def test_a_crash_during_start_is_recovered_in_the_same_run(tmp_path, monkeypatch):
+    """It used to take two starts: the first crashed, wrote nothing, and the
+    fix waited for a second start the user had no reason to attempt. The entry
+    point now records the crash and retries once, in the same process."""
+    import importlib
+    import sys
+
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path))
+
+    sys.modules.pop("ultron.__main__", None)
+    entry = importlib.import_module("ultron.__main__")
+
+    attempts = {"n": 0}
+
+    def flaky():
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            raise ImportError("the patch broke the import")
+        return 0
+
+    monkeypatch.setattr(entry, "_run_cli", flaky)
+    # The first attempt crashes, the rescue undoes a patch, the retry succeeds.
+    monkeypatch.setattr(entry, "_recover", lambda: "Rolled back paths.py" if attempts["n"] else "")
+
+    assert entry.main() == 0
+    assert attempts["n"] == 2, "the retry did not happen in the same run"
+
+
+def test_it_retries_only_once(tmp_path, monkeypatch):
+    """Twice is enough. A third attempt would be a loop pretending to be
+    persistence."""
+    import importlib
+    import sys
+
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path))
+    sys.modules.pop("ultron.__main__", None)
+    entry = importlib.import_module("ultron.__main__")
+
+    attempts = {"n": 0}
+
+    def always_broken():
+        attempts["n"] += 1
+        raise ImportError("still broken")
+
+    monkeypatch.setattr(entry, "_run_cli", always_broken)
+    monkeypatch.setattr(entry, "_recover", lambda: "Rolled back something")
+
+    assert entry.main() == 1
+    assert attempts["n"] == 2
+
+
+def test_it_does_not_retry_without_a_recovery(tmp_path, monkeypatch):
+    """Retrying an import error with nothing changed just prints the traceback
+    twice."""
+    import importlib
+    import sys
+
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path))
+    sys.modules.pop("ultron.__main__", None)
+    entry = importlib.import_module("ultron.__main__")
+
+    attempts = {"n": 0}
+
+    def broken():
+        attempts["n"] += 1
+        raise ImportError("nothing to roll back")
+
+    monkeypatch.setattr(entry, "_run_cli", broken)
+    monkeypatch.setattr(entry, "_recover", lambda: "")
+
+    assert entry.main() == 1
+    assert attempts["n"] == 1

@@ -41,12 +41,11 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-
-from . import paths
 
 logger = logging.getLogger(__name__)
 
@@ -62,16 +61,46 @@ SUSPECT_WINDOW_S = 15 * 60
 MAX_CONSECUTIVE_ROLLBACKS = 2
 
 
+def _home() -> Path:
+    """Where Ultron keeps its files, worked out without importing ``paths``.
+
+    This is the one thing this module cannot delegate. ``from . import paths``
+    at the top of a sentry means the sentry cannot load when the file being
+    rescued is ``paths.py`` — which is exactly what happened when a patch was
+    tested against a deliberately broken install: the crash handler printed
+    "Ultron crashed while starting", the recovery never ran, and the file
+    stayed broken. A rescue that depends on the thing it rescues is not one.
+
+    The rules are copied from ``paths.ultron_home`` rather than imported, so
+    they have to stay identical. ``test_bootsentry_home_matches_paths`` pins
+    every branch: two copies of a rule are a bug waiting to happen, and the
+    only defence is a test that fails when they drift.
+    """
+    override = os.environ.get("ULTRON_HOME")
+    if override:
+        return Path(override).expanduser().resolve()
+    if getattr(sys, "frozen", False):
+        if os.name == "nt":
+            base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+        elif sys.platform == "darwin":
+            base = Path.home() / "Library" / "Application Support"
+        else:
+            base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+        return (base / "Ultron").resolve()
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    return (repo_root / ".ultron").resolve()
+
+
 def _state_path() -> Path:
-    return paths.ultron_home() / "boot_state.json"
+    return _home() / "boot_state.json"
 
 
 def _history_path() -> Path:
-    return paths.patch_history_path()
+    return _home() / "patch_history.json"
 
 
 def _crash_log() -> Path:
-    return paths.ultron_home() / "FATAL_CRASH.log"
+    return _home() / "FATAL_CRASH.log"
 
 
 @dataclass
@@ -81,7 +110,9 @@ class BootState:
     last_started_at: float = 0.0
     last_start_id: str = ""
     started_ok: bool = False
-    patches_since_ok: List[str] = field(default_factory=list)
+    #: Either a patch id (written by older versions) or a dict with the
+    #: target and backup, so recovery does not need the history file.
+    patches_since_ok: List[Any] = field(default_factory=list)
     consecutive_rollbacks: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
@@ -99,7 +130,8 @@ class BootState:
             last_started_at=float(data.get("last_started_at", 0.0) or 0.0),
             last_start_id=str(data.get("last_start_id", "") or ""),
             started_ok=bool(data.get("started_ok", False)),
-            patches_since_ok=[str(p) for p in (data.get("patches_since_ok") or [])],
+            patches_since_ok=[p if isinstance(p, dict) else str(p)
+                              for p in (data.get("patches_since_ok") or [])],
             consecutive_rollbacks=int(data.get("consecutive_rollbacks", 0) or 0),
         )
 
@@ -154,16 +186,33 @@ def _write_state(state: BootState) -> None:
 
 
 # ── the record a patch leaves behind ──────────────────────────────────────
-def note_patch_applied(patch_id: str) -> None:
+def note_patch_applied(
+    patch_id: str,
+    target_file: Optional[str] = None,
+    backup_path: Optional[str] = None,
+) -> None:
     """Call *before* writing the patched file.
 
     This is the whole safety story: the note is on disk before the code that
     might be broken is on disk. Writing it afterwards would mean the process
     has to survive to record the thing that killed it.
+
+    ``target_file`` and ``backup_path`` are not optional in spirit, only in
+    signature. The patcher writes its history record *after* ``os.replace`` —
+    so a crash between the rename and the record leaves a patch that the
+    history does not know about, and a sentry that knows a patch happened but
+    not what to do about it. The rescue then declines to rescue, which is the
+    one failure mode a rescue must not have. Passing the paths here means the
+    boot-time recovery has everything it needs without the history.
     """
     state = read_state()
-    if patch_id not in state.patches_since_ok:
-        state.patches_since_ok.append(patch_id)
+    entry = {
+        "patch_id": patch_id,
+        "target_file": str(target_file or ""),
+        "backup_path": str(backup_path or ""),
+        "noted_at": time.time(),
+    }
+    state.patches_since_ok.append(entry)  # type: ignore[arg-type]
     _write_state(state)
 
 
@@ -191,6 +240,17 @@ def note_started_ok() -> None:
 
 
 # ── the check that runs first ─────────────────────────────────────────────
+def _entry(entry: Any) -> Dict[str, str]:
+    """Normalise one ``patches_since_ok`` item to a {patch_id, target, backup} dict."""
+    if isinstance(entry, dict):
+        return {
+            "patch_id": str(entry.get("patch_id") or ""),
+            "target_file": str(entry.get("target_file") or ""),
+            "backup_path": str(entry.get("backup_path") or ""),
+        }
+    return {"patch_id": str(entry), "target_file": "", "backup_path": ""}
+
+
 def _recent_patch_ids(now: float) -> List[str]:
     """Patch ids applied recently, newest last, from the history the healer keeps."""
     try:
@@ -292,36 +352,65 @@ def check_and_recover(now: Optional[float] = None) -> Recovery:
             ),
         )
 
-    suspects = _recent_patch_ids(moment) or list(state.patches_since_ok)
-    if not suspects:
+    noted = [_entry(e) for e in state.patches_since_ok]
+    recent = _recent_patch_ids(moment)
+    ids = [n["patch_id"] for n in noted if n["patch_id"]] or recent
+    if not ids:
         return Recovery(reason="the previous run crashed, but no patch is recent enough to blame")
 
     history = _load_history()
     by_id = {str(r.get("patch_id")): r for r in history}
+    # The patcher writes its history *after* the file is replaced, so a crash
+    # in between leaves the notice without a history record. The notice now
+    # carries the target and the backup, so the record is a convenience, not
+    # a requirement. Falling back to "could not be restored" here was the
+    # reason a real brick survived: the sentry declined to rescue because it
+    # could not find the paperwork for a patch it knew it had made.
+    own_by_id = {n["patch_id"]: n for n in noted if n["patch_id"]}
+
     undone: List[str] = []
     # Newest first: the last patch is the one most likely to be at fault.
-    for patch_id in reversed(suspects):
+    for patch_id in reversed(ids):
         record = by_id.get(patch_id)
-        if not record or record.get("status") != "applied":
+        if record is not None and record.get("status") != "applied":
+            continue
+        if record is None:
+            record = own_by_id.get(patch_id, {})
+        if not record.get("target_file") or not record.get("backup_path"):
             continue
         if _restore(record):
             _mark_rolled_back(patch_id)
             undone.append(patch_id)
 
     state.consecutive_rollbacks = (state.consecutive_rollbacks + 1) if undone else state.consecutive_rollbacks
-    state.patches_since_ok = [p for p in state.patches_since_ok if p not in undone]
+    state.patches_since_ok = [
+        p for p in state.patches_since_ok
+        if (p.get("patch_id") if isinstance(p, dict) else p) not in undone
+    ]
     _write_state(state)
 
     if not undone:
-        return Recovery(reason="a patch was suspected, but its backup could not be restored")
+        return Recovery(
+            reason="a patch was suspected, but it had no usable backup to restore"
+        )
 
-    files = sorted({Path(str(by_id[p].get("target_file", ""))).name for p in undone if p in by_id})
+    # Name the file, not the patch id. The id means something to the healer's
+    # store and nothing to the person reading the terminal. The own-by-id map
+    # is included because a patch recovered without a history record is
+    # exactly the case where this line used to come out blank.
+    files = sorted({
+        Path(str(source.get(p, {}).get("target_file", ""))).name
+        for source in (by_id, own_by_id)
+        for p in undone
+        if source.get(p, {}).get("target_file")
+    })
+    described = ", ".join(files) or "the most recent patch"
     return Recovery(
         rolled_back=undone,
         reason="the previous run crashed before it finished starting, after a patch",
         message=(
             f"The last run did not start, and {'a patch was' if len(undone) == 1 else 'patches were'} "
-            f"applied just before it: {', '.join(files)}. "
+            f"applied just before it: {described}. "
             f"Rolled {'it' if len(undone) == 1 else 'them'} back so the program can run. "
             "The change is still in the patch history if you want to look at it."
         ),

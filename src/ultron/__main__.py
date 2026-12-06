@@ -78,6 +78,14 @@ def _report_crash(exc: BaseException) -> None:
             pass
 
 
+def _run_cli() -> int:
+    """Import and run the CLI, in a place a caller can try twice."""
+    from .cli import main as cli_main
+
+    result = cli_main()
+    return result if isinstance(result, int) else 0
+
+
 def main() -> int:
     notice = _recover()
     if notice:
@@ -86,14 +94,25 @@ def main() -> int:
         print(f"boot: {notice}", file=sys.stderr)
 
     try:
-        from .cli import main as cli_main
-
-        code = cli_main()
-    except SystemExit:
-        raise
+        code = _run_cli()
     except BaseException as exc:  # noqa: BLE001 - a crash here must still be logged
+        # Record the crash *before* deciding whether to try the rescue, because
+        # the rescue reads "the previous run crashed" from that record. Without
+        # this the first start fails, the user sees a traceback, and the fix
+        # waits for a second start that they have no reason to attempt.
         _report_crash(exc)
-        return 1
+        recovered = _recover()
+        if not recovered:
+            return 1
+        print(f"boot: {recovered}", file=sys.stderr)
+        print("boot: restarting once with the patch rolled back.", file=sys.stderr)
+        try:
+            code = _run_cli()
+        except BaseException as again:  # noqa: BLE001
+            # Twice is enough. A third attempt would be a loop pretending to be
+            # persistence.
+            _report_crash(again)
+            return 1
 
     try:
         from . import bootsentry
