@@ -21,5 +21,5 @@ The package is organised as a small organism:
 - :mod:`ultron.shortcut`     — app-list entry for the desktop
 """
 
-__version__ = "0.4.5"
+__version__ = "0.5.0"
 __codename__ = "PROJECT ULTRON"
