@@ -41,6 +41,13 @@ def test_no_stdin_is_not_the_same_as_no_screen(monkeypatch):
 
 
 def test_a_headless_unix_box_has_no_screen(monkeypatch):
+    """Linux without a display. macOS always has one, so it is not tested here.
+
+    The platform branches are patched rather than the environment: on macOS
+    `_has_display()` returns True regardless of DISPLAY, and a test that deleted
+    the variable there was asserting a fact about the wrong operating system.
+    """
+    monkeypatch.setattr(cli.sys, "platform", "linux")
     monkeypatch.delenv("DISPLAY", raising=False)
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     assert cli._has_display() is False

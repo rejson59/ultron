@@ -93,12 +93,16 @@ def test_chat_without_a_console_says_how_to_use_it(no_console, isolated_home, ca
     assert "ultron gui" in printed and "-m" in printed
 
 
-def test_a_frozen_build_without_a_console_does_not_open_the_installer(monkeypatch):
-    """The wizard is a window. Offering it headlessly means waiting forever.
+def test_a_frozen_build_with_no_screen_does_not_open_the_installer(monkeypatch):
+    """The wizard is a window, so a headless machine must not try to show it.
 
     This is what hung the Windows and macOS CI jobs for forty minutes: a test
     ran the real entrypoint, `_offer_install()` saw `sys.frozen`, and a modal
-    tkinter dialog waited for a click that a headless runner can never send.
+    tkinter dialog waited for a click a headless runner can never send.
+
+    Note what the condition is *not*: "no console". A windowed build always has
+    no console and usually has a desktop, and conflating the two is what made a
+    downloaded .exe do nothing at all. The guard asks `_has_display()`.
     """
     import sys
 
@@ -109,6 +113,7 @@ def test_a_frozen_build_without_a_console_does_not_open_the_installer(monkeypatc
     monkeypatch.delenv("ULTRON_NO_ONBOARDING", raising=False)
     monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
     monkeypatch.setattr(installer, "is_installed", lambda: False)
+    monkeypatch.setattr(cli, "_has_display", lambda: False)  # no screen anywhere
 
     called = {"wizard": False}
 
