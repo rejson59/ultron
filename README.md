@@ -287,6 +287,7 @@ ultron desk list|forget NAME
 ultron memory [--release]         how much is free, or trim and measure the difference
 ultron clipboard [--watch]        what you copied, and whether it is worth asking about
 ultron whoami [set|forget]        what it knows about you — and what it will not guess
+ultron document read PATH         text out of a PDF, .docx, .xlsx or .pptx — with notes on what was unreadable
 ultron volume [PERCENT]           read or set the output level
 ultron mute                       toggle the output mute
 ultron brightness [PERCENT]       read or set the screen brightness
