@@ -1,4 +1,108 @@
-from .cli import main
+"""Entry point. Deliberately tiny, and deliberately first.
+
+Everything in ``ultron.cli`` — the parser, the settings loader, the skill
+registry, ten modules of dependencies — is imported at module import time.
+That is why the boot sentry cannot live in there: the failure it exists to
+repair is usually an import that no longer works, and code that cannot be
+imported cannot run its own rescue.
+
+So this file imports almost nothing and runs two things in order:
+
+1. ``bootsentry.check_and_recover()`` — if the previous run died before it
+   finished starting, and a patch had just been applied, undo the patch.
+2. ``cli.main()`` — the program, now hopefully in a state that imports.
+
+Neither step may raise past this point. A traceback here is a window that
+closes on a double-click with nothing on screen, which is the worst failure
+this product can have.
+"""
+
+from __future__ import annotations
+
+import sys
+import traceback
+
+
+def _recover() -> str:
+    """Run the boot check. Returns a line to print, or an empty string.
+
+    Imported inside the function so that a broken ``bootsentry`` cannot stop
+    the program from starting: the sentry is a rescue, not a dependency.
+    """
+    try:
+        from . import bootsentry
+
+        recovery = bootsentry.check_and_recover()
+        bootsentry.note_start()
+        return recovery.message if recovery.did_something else ""
+    except Exception:
+        # The sentry failing must never be the reason Ultron does not start.
+        return ""
+
+
+def _report_crash(exc: BaseException) -> None:
+    """Leave a record a person can read, and try to put something on screen."""
+    details = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    try:
+        from . import bootsentry
+
+        path = bootsentry.write_fatal_log(details)
+    except Exception:
+        path = None
+
+    if path is not None:
+        sys.stderr.write(f"\nUltron crashed while starting.\n{details}\nWrote {path}\n")
+    else:
+        sys.stderr.write(f"\nUltron crashed while starting.\n{details}\n")
+
+    try:
+        from . import paths
+
+        (paths.ultron_home() / "ultron.log").open("a", encoding="utf-8").write(details)
+    except Exception:
+        pass
+
+    # Last resort on Windows: a double-clicked console program that exits with
+    # a traceback shows nothing at all, so the window closes on a mystery.
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(  # type: ignore[attr-defined]
+                None,
+                f"Ultron could not start.\n\n{details[-1200:]}",
+                "Ultron",
+                0x10,
+            )
+        except Exception:
+            pass
+
+
+def main() -> int:
+    notice = _recover()
+    if notice:
+        # Said out loud on purpose. A program that quietly rewrites its own
+        # source at startup is indistinguishable from one being tampered with.
+        print(f"boot: {notice}", file=sys.stderr)
+
+    try:
+        from .cli import main as cli_main
+
+        code = cli_main()
+    except SystemExit:
+        raise
+    except BaseException as exc:  # noqa: BLE001 - a crash here must still be logged
+        _report_crash(exc)
+        return 1
+
+    try:
+        from . import bootsentry
+
+        bootsentry.note_started_ok()
+    except Exception:
+        pass
+    return code if isinstance(code, int) else 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

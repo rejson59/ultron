@@ -1,0 +1,322 @@
+"""The rescue that has to work when nothing else does.
+
+A boot sentry is only worth having if it fires on the failure it exists for:
+a run that died before it finished starting, right after a patch. These tests
+build that situation rather than describing it — they write a state file that
+says "the last run crashed", a patch history that says "a patch was applied a
+minute ago", and a backup that holds the old file. Then they check the file was
+put back.
+
+The tests that matter most are the negative ones. A sentry that rolls back on
+every crash is worse than one that never fires: it would undo good work because
+the user's disk filled up, and it would do it silently.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import pytest
+
+from ultron import bootsentry
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    monkeypatch.setenv("ULTRON_HOME", str(tmp_path / "home"))
+
+
+@pytest.fixture
+def broken_patch(tmp_path):
+    """A target that is currently broken, the backup that fixes it, and the
+    history record that links them."""
+    target = tmp_path / "broken.py"
+    target.write_text("raise ImportError('this patch bricked the import')\n", encoding="utf-8")
+    backup = tmp_path / "broken.abc123.bak"
+    backup.write_text("VALUE = 1\n", encoding="utf-8")
+    history = {
+        "patch_id": "abc123",
+        "target_file": str(target),
+        "backup_path": str(backup),
+        "status": "applied",
+        "applied_at": time.time() - 60,
+        "explanation": "test patch",
+    }
+    (Path(backup.parent)).mkdir(parents=True, exist_ok=True)
+    (bootsentry.paths.ultron_home()).mkdir(parents=True, exist_ok=True)
+    bootsentry.paths.patch_history_path().write_text(json.dumps([history]), encoding="utf-8")
+    return target, backup, history
+
+
+def _crashed_after_patch(patch_id: str = "abc123") -> None:
+    """Write the state a run leaves behind when it dies during startup."""
+    state = bootsentry.BootState(
+        last_started_at=time.time() - 30,
+        last_start_id="dead-run",
+        started_ok=False,
+        patches_since_ok=[patch_id],
+    )
+    bootsentry._write_state(state)
+
+
+# ── the state file ────────────────────────────────────────────────────────
+def test_state_round_trips():
+    bootsentry._write_state(bootsentry.BootState(last_start_id="x", started_ok=True, patches_since_ok=["a"]))
+    again = bootsentry.read_state()
+    assert again.last_start_id == "x"
+    assert again.started_ok is True
+    assert again.patches_since_ok == ["a"]
+
+
+def test_a_corrupt_state_file_reads_as_blank():
+    bootsentry._state_path().parent.mkdir(parents=True, exist_ok=True)
+    bootsentry._state_path().write_text("{nope", encoding="utf-8")
+    state = bootsentry.read_state()
+    assert state.last_started_at == 0.0
+    assert state.started_ok is False
+
+
+def test_a_start_is_recorded_before_anything_can_fail():
+    bootsentry.note_start("session-1")
+    state = bootsentry.read_state()
+    assert state.last_start_id == "session-1"
+    # Not yet alive: the whole point is that this is the last thing on disk
+    # before the import that might kill the process.
+    assert state.started_ok is False
+
+
+def test_reaching_the_end_clears_the_suspicion():
+    bootsentry.note_patch_applied("p1")
+    bootsentry.note_patch_applied("p2")
+    assert bootsentry.read_state().patches_since_ok == ["p1", "p2"]
+
+    bootsentry.note_started_ok()
+    state = bootsentry.read_state()
+    assert state.started_ok is True
+    assert state.patches_since_ok == []
+    assert state.consecutive_rollbacks == 0
+
+
+# ── the interesting part: it fires ────────────────────────────────────────
+def test_a_crash_after_a_patch_is_recovered(broken_patch):
+    target, backup, record = broken_patch
+    _crashed_after_patch(record["patch_id"])
+
+    recovery = bootsentry.check_and_recover()
+
+    assert recovery.did_something
+    assert recovery.rolled_back == ["abc123"]
+    assert target.read_text(encoding="utf-8") == "VALUE = 1\n"
+    assert "did not start" in recovery.message
+    assert "broken.py" in recovery.message
+
+
+def test_the_patch_history_stops_claiming_the_patch_is_applied(broken_patch):
+    """Leaving it as 'applied' would make the next rollback undo nothing."""
+    target, backup, record = broken_patch
+    _crashed_after_patch(record["patch_id"])
+    bootsentry.check_and_recover()
+
+    history = json.loads(bootsentry.paths.patch_history_path().read_text(encoding="utf-8"))
+    assert history[0]["status"] == "rolled_back"
+    assert history[0]["rolled_back_by"] == "boot_sentry"
+
+
+def test_the_recovery_is_said_out_loud(broken_patch):
+    """A silent self-repair is indistinguishable from tampering."""
+    target, backup, record = broken_patch
+    _crashed_after_patch(record["patch_id"])
+    recovery = bootsentry.check_and_recover()
+    assert recovery.message
+    assert "Rolled" in recovery.message
+
+
+# ── the negative cases, which matter more ─────────────────────────────────
+def test_a_clean_previous_run_is_left_alone(broken_patch):
+    target, backup, record = broken_patch
+    bootsentry._write_state(bootsentry.BootState(
+        last_started_at=time.time(), started_ok=True, patches_since_ok=["abc123"],
+    ))
+    recovery = bootsentry.check_and_recover()
+    assert not recovery.did_something
+    assert "raise ImportError" in target.read_text(encoding="utf-8")
+
+
+def test_a_crash_with_no_patch_is_not_blamed_on_a_patch(tmp_path):
+    """Programs crash for a hundred reasons; undoing work for all of them
+    teaches the user that the tool randomly reverts itself."""
+    bootsentry._write_state(bootsentry.BootState(
+        last_started_at=time.time(), started_ok=False, patches_since_ok=[],
+    ))
+    recovery = bootsentry.check_and_recover()
+    assert not recovery.did_something
+    assert "no patch is recent enough" in recovery.reason
+
+
+def test_an_old_patch_is_not_blamed(broken_patch):
+    """A crash a week after a patch is a crash, not a regression."""
+    target, backup, record = broken_patch
+    stale = dict(record, applied_at=time.time() - bootsentry.SUSPECT_WINDOW_S - 60)
+    bootsentry.paths.patch_history_path().write_text(json.dumps([stale]), encoding="utf-8")
+    _crashed_after_patch(record["patch_id"])
+    # The state still lists it, so it is still a candidate — but a run that
+    # reached "started_ok" would have cleared that list. Both paths are checked
+    # here: the recent history is what a healthy install relies on.
+    bootsentry.note_started_ok()
+    bootsentry._write_state(bootsentry.BootState(
+        last_started_at=time.time(), started_ok=False, patches_since_ok=[],
+    ))
+    recovery = bootsentry.check_and_recover()
+    assert not recovery.did_something
+
+
+def test_it_stops_rolling_back_when_rolling_back_is_a_loop(broken_patch):
+    """Undo, restart, undo again never converges. Stopping is the kindest
+    thing it can do at that point."""
+    target, backup, record = broken_patch
+    _crashed_after_patch(record["patch_id"])
+    state = bootsentry.read_state()
+    state.consecutive_rollbacks = bootsentry.MAX_CONSECUTIVE_ROLLBACKS
+    bootsentry._write_state(state)
+
+    recovery = bootsentry.check_and_recover()
+    assert not recovery.did_something
+    assert recovery.skipped_because_loop
+    assert "without the program starting" in recovery.message
+    # And the file was left exactly as it was, so a person can look at it.
+    assert "raise ImportError" in target.read_text(encoding="utf-8")
+
+
+def test_a_missing_backup_does_not_claim_a_recovery(tmp_path):
+    target = tmp_path / "x.py"
+    target.write_text("broken\n", encoding="utf-8")
+    record = {
+        "patch_id": "gone", "target_file": str(target),
+        "backup_path": str(tmp_path / "nowhere.bak"),
+        "status": "applied", "applied_at": time.time() - 10,
+    }
+    bootsentry.paths.ultron_home().mkdir(parents=True, exist_ok=True)
+    bootsentry.paths.patch_history_path().write_text(json.dumps([record]), encoding="utf-8")
+    _crashed_after_patch("gone")
+
+    recovery = bootsentry.check_and_recover()
+    assert recovery.rolled_back == []
+    assert "could not be restored" in recovery.reason
+    assert target.read_text(encoding="utf-8") == "broken\n"
+
+
+def test_it_never_raises_even_with_no_files_at_all():
+    """It runs before the program can report anything, so it cannot throw."""
+    recovery = bootsentry.check_and_recover()
+    assert isinstance(recovery, bootsentry.Recovery)
+    assert not recovery.did_something
+
+
+# ── the fatal log ─────────────────────────────────────────────────────────
+def test_the_fatal_log_appends_and_keeps_the_newest():
+    bootsentry.write_fatal_log("first failure")
+    bootsentry.write_fatal_log("second failure")
+    text = bootsentry.fatal_log_text()
+    assert "first failure" in text
+    assert "second failure" in text
+    # The tail is what a dialog shows, so the newest must be at the end.
+    assert text.rstrip().endswith("second failure")
+
+
+def test_the_fatal_log_tail_is_bounded():
+    for i in range(80):
+        bootsentry.write_fatal_log(f"line {i}")
+    text = bootsentry.fatal_log_text(limit_lines=10)
+    assert len(text.splitlines()) <= 10
+
+
+# ── the wiring: the sentry has to be reachable from the entry point ───────
+def test_the_entry_point_calls_the_sentry_before_the_cli():
+    """An unreachable rescue is the bug this whole module exists to fix."""
+    source = Path(bootsentry.__file__).parent.joinpath("__main__.py").read_text(encoding="utf-8")
+    assert "bootsentry" in source
+    check = source.index("check_and_recover")
+    cli = source.index("from .cli import main")
+    assert check < cli, "the rescue must run before the package that might be broken"
+
+
+def test_the_patcher_records_the_patch_before_writing_it(tmp_path):
+    """Writing the note after the file would mean the process has to survive
+    to record the thing that killed it."""
+    from ultron.selfheal import patcher
+
+    source = Path(patcher.__file__).read_text(encoding="utf-8")
+    note = source.index("note_patch_applied")
+    write = source.index("shutil.copy2(proposal.target, backup)")
+    # The note must come after the backup exists (it needs nothing from it) but
+    # before os.replace puts the patched bytes on disk.
+    replace_at = source.index("os.replace(tmp_name, proposal.target)")
+    assert write < note < replace_at, (write, note, replace_at)
+
+
+# ── end to end: a patch that really breaks the import ─────────────────────
+def test_a_real_broken_patch_is_undone_and_the_module_imports_again(tmp_path, monkeypatch):
+    """The failure this was built for, reproduced: a patch that breaks a
+    module's import, a process that dies before it can say anything, and the
+    next start putting the module back."""
+    import importlib
+    import sys
+
+    package = tmp_path / "pkg"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    module = package / "widget.py"
+    module.write_text("def value():\n    return 1\n", encoding="utf-8")
+    backup = tmp_path / "widget.patch1.bak"
+    backup.write_text(module.read_text(encoding="utf-8"), encoding="utf-8")
+
+    # The patch: syntactically valid, semantically fatal.
+    module.write_text("import a_module_that_does_not_exist\n", encoding="utf-8")
+    bootsentry.paths.ultron_home().mkdir(parents=True, exist_ok=True)
+    bootsentry.paths.patch_history_path().write_text(json.dumps([{
+        "patch_id": "patch1", "target_file": str(module), "backup_path": str(backup),
+        "status": "applied", "applied_at": time.time() - 5,
+    }]), encoding="utf-8")
+    _crashed_after_patch("patch1")
+
+    monkeypatch.syspath_prepend(str(tmp_path))
+    sys.modules.pop("pkg.widget", None)
+    with pytest.raises(ImportError):
+        importlib.import_module("pkg.widget")
+
+    recovery = bootsentry.check_and_recover()
+    assert recovery.rolled_back == ["patch1"]
+
+    sys.modules.pop("pkg.widget", None)
+    restored = importlib.import_module("pkg.widget")
+    assert restored.value() == 1
+
+
+def test_the_entry_point_survives_a_crash_and_returns_one(tmp_path, monkeypatch, capsys):
+    """`python -m ultron` must not exit with a bare traceback on a double-click."""
+    from ultron import __main__ as entry
+
+    def explode():
+        raise RuntimeError("the import graph is broken")
+
+    monkeypatch.setattr(entry, "_recover", lambda: "")
+    monkeypatch.setitem(__import__("sys").modules, "ultron.cli",
+                        type("cli", (), {"main": staticmethod(explode)})())
+    code = entry.main()
+    assert code == 1
+    err = capsys.readouterr().err
+    assert "crashed" in err
+    assert "import graph is broken" in err
+    assert bootsentry.fatal_log_text()
+
+
+def test_the_entry_point_reports_a_recovery_on_stderr(tmp_path, monkeypatch, capsys):
+    from ultron import __main__ as entry
+
+    monkeypatch.setattr(entry, "_recover", lambda: "Rolled back patch abc123.")
+    monkeypatch.setitem(__import__("sys").modules, "ultron.cli",
+                        type("cli", (), {"main": staticmethod(lambda: 0)})())
+    assert entry.main() == 0
+    assert "boot: Rolled back patch abc123." in capsys.readouterr().err
