@@ -288,3 +288,194 @@ def test_a_stored_grant_lets_the_action_through(agent, tmp_path, monkeypatch):
     store.record(Request(tool="ultron_heal", args={"traceback": "x"}), Decision.GRANTED)
 
     assert agent._ask_consent("ultron_heal", {"traceback": "x"}, reason="test").value == "granted"
+
+
+# ── the plan hint ────────────────────────────────────────────────────────
+def test_a_multi_step_request_tells_the_model_about_ultron_plan(agent):
+    """The nudge reaches the prompt, and it names the tool.
+
+    The planner has existed for several releases and was only ever used when a
+    model happened to remember it was there. This is the wiring: a request
+    shaped like several steps now says so in the system prompt.
+    """
+    agent.llm.replies = ["ok"]
+    agent.chat("rozpakuj archiwum, zmien nazwy plikow i przenies je do Dokumentow")
+    system = agent.llm.seen[0][0]["content"]
+    assert "ultron_plan" in system
+
+
+def test_a_simple_request_pays_nothing_for_the_check(agent):
+    """A one-line command must not carry plan advice it cannot use.
+
+    The tool itself is always in the catalogue now — that is the list of what
+    exists. What must be absent is the *suggestion*, the sentence added for
+    requests shaped like several steps.
+    """
+    agent.llm.replies = ["ok"]
+    agent.chat("otworz Spotify")
+    system = agent.llm.seen[0][0]["content"]
+    assert "kilka kroków" not in system and "several steps" not in system
+
+
+def test_the_plan_suggestion_is_an_event_not_a_silent_decision(agent):
+    """Whatever the agent decides, the suggestion is visible in the trace."""
+    agent.llm.replies = ["ok"]
+    turn = agent.chat("usun kazdy plik starszy niz miesiac z Pobranych")
+    kinds = [e.get("kind") for e in turn.events]
+    assert "plan_suggested" in kinds
+
+
+# ── the tool catalogue ───────────────────────────────────────────────────
+def test_the_prompt_names_every_tool_the_agent_can_call(agent):
+    """`self.tools` was built and never shown. Models invented names instead.
+
+    Every invented name came back as "unknown tool". The fix is not to be more
+    forgiving about unknown names — it is to say which names exist.
+    """
+    agent.llm.replies = ["ok"]
+    agent.chat("hi")
+    system = agent.llm.seen[0][0]["content"]
+    for tool in agent.tools:
+        name = tool["function"]["name"]
+        assert name in system, name
+
+
+def test_the_prompt_states_the_json_action_protocol(agent):
+    """Without this a model answers in prose and never calls a tool at all."""
+    agent.llm.replies = ["ok"]
+    agent.chat("hi")
+    system = agent.llm.seen[0][0]["content"]
+    assert '"tool"' in system
+    assert '"args"' in system
+
+
+def test_the_catalogue_stays_small_enough_to_send_every_turn(agent):
+    """Sixteen full JSON Schemas would be thousands of tokens, every turn."""
+    catalogue = agent._tool_catalogue()
+    assert len(catalogue) < 3500, len(catalogue)
+    # One line per tool, not a schema dump.
+    assert catalogue.count("\n- ") == len(agent.tools)
+
+
+def test_a_tool_with_required_arguments_shows_them(agent):
+    catalogue = agent._tool_catalogue()
+    assert "ultron_forge_skill(goal)" in catalogue
+
+
+def test_an_agent_with_no_tools_adds_nothing_to_the_prompt(agent):
+    """A stripped-down build must not get an empty section header."""
+    agent.tools = []
+    assert agent._tool_catalogue() == ""
+
+
+# ── verification actually reaches skills ─────────────────────────────────
+def _write_verifying_skill(root, name, code):
+    """A real skill on disk, registered the way the forge registers one."""
+    directory = root / name
+    directory.mkdir(parents=True)
+    SkillManifest(name=name, description="a skill that reports a postcondition").save(directory / "manifest.json")
+    (directory / "skill.py").write_text(code, encoding="utf-8")
+    return directory
+
+
+def _agent_with(tmp_path, code, replies):
+    skills_dir = tmp_path / "skills"
+    skills_dir.mkdir()
+    registry = SkillRegistry([skills_dir])
+    _write_verifying_skill(skills_dir, "checked", code).joinpath("manifest.json").exists()
+    registry.discover()
+    memory = Memory()
+    llm = BaseLLM(replies)
+    settings = Settings(openai_api_key="fake")
+    forge = Forge(llm, memory=memory, registry=registry, skills_dir=skills_dir)
+    healer = Healer(llm, engine=PatchEngine(root=tmp_path / "r", history_path=tmp_path / "h.json", backups_dir=tmp_path / "b"), memory=memory)
+    return Agent(settings, llm, registry, memory, forge, healer), registry
+
+
+def test_a_skill_that_reports_a_postcondition_gets_verified(tmp_path):
+    """`verify.py` existed and had never fired for a built-in skill.
+
+    `registry.execute` wraps a skill's return value as
+    `{"ok": ..., "result": {...}}`, and `verify_after` reads `verify` from the
+    mapping it is given. Passing the envelope through put the spec one level
+    too deep, so every skill verdict was silently "unchecked" — a verification
+    system that verified nothing.
+    """
+    code = (
+        "from pathlib import Path\n"
+        "def execute(path='', content=''):\n"
+        "    p = Path(path)\n"
+        "    p.write_text(content, encoding='utf-8')\n"
+        "    return {'path': str(p), 'verify': {'path': str(p), 'size_bytes': p.stat().st_size}}\n"
+    )
+    target = tmp_path / "a.txt"
+    agent, _ = _agent_with(tmp_path, code, [
+        json.dumps({"tool": "checked", "args": {"path": str(target), "content": "hi"}}),
+        "done",
+    ])
+
+    turn = agent.chat("write it")
+    verified = [e for e in turn.events if e.get("kind") == "verified"]
+    assert verified, [e.get("kind") for e in turn.events]
+    assert verified[0]["ok"] is True
+
+
+def test_a_failed_postcondition_is_reported_as_failed(tmp_path):
+    """A tool that claims too much must be contradicted, not believed."""
+    code = (
+        "def execute(path='', content=''):\n"
+        "    return {'path': path, 'verify': {'path': path, 'size_bytes': 999}}\n"
+    )
+    agent, _ = _agent_with(tmp_path, code, [
+        json.dumps({"tool": "checked", "args": {"path": str(tmp_path / "ghost.txt")}}),
+        "done",
+    ])
+
+    turn = agent.chat("pretend")
+    verified = [e for e in turn.events if e.get("kind") == "verified"]
+    assert verified and verified[0]["ok"] is False
+
+
+# ── hardware was a module nothing could reach ────────────────────────────
+def test_the_model_can_see_the_hardware_tool(agent):
+    """`hardware.py` had volume, brightness, mute and capabilities and was
+    imported by no other file in the package — a capability with no door."""
+    assert "ultron_hardware" in agent._tool_catalogue()
+
+
+def test_hardware_capabilities_is_reachable_and_honest(agent):
+    """It must answer, and it must say when a machine cannot do something.
+
+    A desktop with no backlight is the common case; the answer has to be
+    "brightness: unavailable" rather than a button that does nothing.
+    """
+    from ultron.agent import Agent as _A
+
+    result = _A._dispatch(agent, "ultron_hardware", {"action": "capabilities"}, lambda *a, **k: None)
+    assert isinstance(result, dict)
+    assert "volume" in result and "brightness" in result
+    for key in ("volume", "brightness"):
+        assert "available" in result[key]
+
+
+def test_an_unknown_hardware_action_returns_capabilities_not_a_crash(agent):
+    from ultron.agent import Agent as _A
+
+    result = _A._dispatch(agent, "ultron_hardware", {"action": "levitate"}, lambda *a, **k: None)
+    assert "volume" in result
+
+
+def test_every_tool_in_the_dispatcher_is_declared(agent):
+    """A tool the dispatcher handles but the catalogue omits is unreachable.
+
+    The reverse is worse: a name the model is told about that falls through to
+    "unknown tool" teaches it to distrust the whole list. This pins the two
+    together, so adding a `if name == "ultron_x"` branch without a declaration
+    fails here rather than at the user's keyboard.
+    """
+    import inspect
+    import re
+
+    declared = {t["function"]["name"] for t in agent.tools}
+    handled = set(re.findall(r'name == "(ultron_[a-z_]+)"', inspect.getsource(type(agent)._dispatch)))
+    assert handled - declared == set(), f"handled but not declared: {sorted(handled - declared)}"

@@ -99,6 +99,31 @@ def path_exists(path: str) -> Check:
         return Check("path_exists", None, f"nie da się sprawdzić {path!r}: {exc}")
 
 
+def file_size(path: str, expected: int, tolerance: int = 0) -> Check:
+    """Whether a file exists and is the size it should be.
+
+    ``path_exists`` answers the easy half. A truncated write — disk full, an
+    interrupted process, a text-mode mismatch — leaves the file present and
+    wrong, and "the file is there" would report that as a success. Knowing the
+    size is what turns a claim into a check.
+    """
+    probe = path_exists(path)
+    if probe.passed is not True:
+        return Check("file_size", False if probe.passed is False else None, probe.detail,
+                     {"path": path, "exists": probe.passed})
+    try:
+        actual = Path(path).expanduser().stat().st_size
+    except Exception as exc:
+        return Check("file_size", None, f"nie da się zmierzyć {path!r}: {exc}")
+    ok = abs(actual - expected) <= tolerance
+    return Check(
+        "file_size",
+        ok,
+        f"{path}: {actual} B, oczekiwano {expected} B" + ("" if ok else " — NIEZGODNE"),
+        {"path": path, "actual": actual, "expected": expected},
+    )
+
+
 def path_absent(path: str) -> Check:
     probe = path_exists(path)
     if probe.passed is None:
@@ -234,7 +259,8 @@ def verify_after(action: str, result: Any, *, timeout_s: float = 0.0) -> Verific
     — a small spec, not a callable, so nothing arbitrary runs here. Recognised
     keys:
 
-    ``{"path": p}`` / ``{"absent": p}`` / ``{"port": n}`` / ``{"closed_port": n}``
+    ``{"path": p}`` / ``{"size_bytes": n, "path": p}`` / ``{"absent": p}``
+    / ``{"port": n}`` / ``{"closed_port": n}``
     / ``{"pid": n}`` / ``{"gone_pid": n}`` / ``{"memory_before_mb": n}``
 
     Anything else, and the verdict is "unverified" — which is the truth, and is
@@ -253,6 +279,14 @@ def verify_after(action: str, result: Any, *, timeout_s: float = 0.0) -> Verific
         try:
             if key == "path":
                 checks.append(path_exists(str(value)))
+            elif key == "size_bytes":
+                # Read the path from the same spec: a size with no file to
+                # measure is a malformed spec, not an unverified success.
+                checks.append(
+                    file_size(str(spec.get("path", "")), int(value))
+                    if spec.get("path")
+                    else Check("file_size", None, "size_bytes bez path")
+                )
             elif key == "absent":
                 checks.append(path_absent(str(value)))
             elif key == "port":

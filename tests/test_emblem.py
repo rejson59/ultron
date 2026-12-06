@@ -52,10 +52,15 @@ def test_logo_is_the_centre_of_the_hero(emblem_module):
 def _run_node(harness: str, timeout: int = 60):
     """Run a JS harness in node, or skip where node is not installed.
 
-    Windows CI has no node. The orb is the only JavaScript in the project and
-    the only way to test it is to run it, so the two Linux runners do that and
-    Windows covers everything else. Failing on Windows for a missing toolchain
-    would hide real failures behind a red build nobody trusts.
+    Node is not guaranteed on any runner — it happens to be present on all
+    three today, which is why the orb harness runs everywhere. The skip is for
+    a future runner that lacks it: failing because a toolchain is absent hides
+    real failures behind a red build nobody trusts.
+
+    Two corrections learned the hard way: the threshold inside a harness must
+    assert the property under test (does the loop keep running) and not the
+    runner's speed, and a harness that spawns a GUI application can block for
+    minutes on macOS. Both are why these tests measure state, not throughput.
     """
     import shutil
     import subprocess
@@ -151,15 +156,22 @@ eval(src);
 listeners["DOMContentLoaded"]();   // no pointermove is ever dispatched
 
 // Give the queued frames a chance to actually run.
+//
+// The threshold is deliberately low and the window generous. What the test
+// asserts is that the loop does not *stop* — not that a slow CI runner is
+// fast. An earlier version wanted 20 frames in 300 ms and failed on Windows,
+// where scheduling a few hundred timer callbacks in that window is simply not
+// what happens. Six frames prove the loop resumed; twenty prove the runner is
+// quick, which is not the property under test.
 setTimeout(() => {
   stopped = true;
-  if (rafCount < 20) {
+  if (rafCount < 5) {
     console.error("only " + rafCount + " frames scheduled with no pointer");
     process.exit(1);
   }
   console.log("frames scheduled with no pointer: " + rafCount);
   process.exit(0);
-}, 300);
+}, 1200);
 """
     out = _run_node(harness)
     assert out.returncode == 0, out.stdout + out.stderr
@@ -215,9 +227,9 @@ setTimeout(() => {
       }
       console.log("resumed: " + whileHidden + " -> " + rafCount);
       process.exit(0);
-    }, 120);
-  }, 120);
-}, 120);
+    }, 400);
+  }, 400);
+}, 400);
 """
     out = _run_node(harness)
     assert out.returncode == 0, out.stdout + out.stderr

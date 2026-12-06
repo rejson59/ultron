@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
+<div class="rail" aria-hidden="true"><i></i></div>
 
 <nav>
   <div class="wrap">
@@ -21,14 +22,17 @@
       <span>ULTRON</span>
     </a>
     <div class="links">
-      <a class="navlink" href="#capabilities" data-en="Capabilities" data-pl="Możliwości">Capabilities</a>
-      <a class="navlink" href="#skills" data-en="Skills" data-pl="Umiejętności">Skills</a>
-      <a class="navlink" href="#memory" data-en="Memory" data-pl="Pamięć">Memory</a>
-      <a class="navlink" href="#trust" data-en="Trust" data-pl="Zaufanie">Trust</a>
-      <a class="navlink" href="#how" data-en="How it works" data-pl="Jak działa">How it works</a>
-      <a class="navlink" href="#compare" data-en="Comparison" data-pl="Porównanie">Comparison</a>
+      <a class="navlink" href="#capabilities" data-en="What it is" data-pl="Czym jest">What it is</a>
+      <a class="navlink" href="#tools" data-en="20 tools" data-pl="20 narzędzi">20 tools</a>
+      <a class="navlink" href="#how" data-en="The loop" data-pl="Pętla">The loop</a>
+      <a class="navlink" href="#compare" data-en="vs. Brahma" data-pl="vs. Brahma">vs. Brahma</a>
+      <a class="navlink" href="#commands" data-en="Command book" data-pl="Komendy">Command book</a>
       <a class="navlink" href="#install" data-en="Download" data-pl="Pobierz">Download</a>
+      <a class="navlink" href="#talk" data-en="Community" data-pl="Społeczność">Community</a>
     </div>
+    <button class="burger" aria-expanded="false" aria-controls="menu" aria-label="Menu">
+      <i></i><i></i><i></i>
+    </button>
     <div class="lang" role="group" aria-label="Language">
       <button data-lang="pl" aria-pressed="false">PL</button>
       <button data-lang="en" aria-pressed="true">EN</button>
@@ -38,6 +42,7 @@
       <span>GitHub</span>
     </a>
   </div>
+  <div class="menu" id="menu"></div>
 </nav>
 
 <header class="hero" id="top">
@@ -77,7 +82,7 @@
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow" data-en="Capabilities" data-pl="Możliwości">Capabilities</p>
+        <p class="eyebrow"><b class="num">01</b><span data-en="Capabilities" data-pl="Możliwości">Capabilities</span></p>
         <h2 data-html="1"
             data-en="Nine organs.<br><em>One process.</em>"
             data-pl="Dziewięć organów.<br><em>Jeden proces.</em>">Nine organs.<br><em>One process.</em></h2>
@@ -192,7 +197,7 @@
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow" data-en="Out of the box" data-pl="Od razu po instalacji">Out of the box</p>
+        <p class="eyebrow"><b class="num">02</b><span data-en="Out of the box" data-pl="Od razu po instalacji">Out of the box</span></p>
         <h2 data-html="1"
             data-en="Thirteen skills, <em>before you ask for one</em>"
             data-pl="Trzynaście umiejętności, <em>zanim o nie poprosisz</em>">Thirteen skills, <em>before you ask for one</em></h2>
@@ -229,7 +234,7 @@
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow" data-en="What it keeps" data-pl="Co pamięta">What it keeps</p>
+        <p class="eyebrow"><b class="num">03</b><span data-en="What it keeps" data-pl="Co pamięta">What it keeps</span></p>
         <h2 data-html="1"
             data-en="Memory you can <em>open in a text editor</em>"
             data-pl="Pamięć, którą <em>otworzysz w edytorze</em>">Memory you can <em>open in a text editor</em></h2>
@@ -267,7 +272,7 @@
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow" data-en="Hands off" data-pl="Bez rąk">Hands off</p>
+        <p class="eyebrow"><b class="num">04</b><span data-en="Hands off" data-pl="Bez rąk">Hands off</span></p>
         <h2 data-html="1"
             data-en="It talks, <em>and it waits its turn</em>"
             data-pl="Mówi, <em>i czeka na swoją kolej</em>">It talks, <em>and it waits its turn</em></h2>
@@ -299,7 +304,7 @@
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow" data-en="Before it acts" data-pl="Zanim zadziała">Before it acts</p>
+        <p class="eyebrow"><b class="num">05</b><span data-en="Before it acts" data-pl="Zanim zadziała">Before it acts</span></p>
         <h2 data-html="1"
             data-en="Consent is <em>a dialog, not a checkbox</em>"
             data-pl="Zgoda to <em>dialog, nie checkbox</em>">Consent is <em>a dialog, not a checkbox</em></h2>
@@ -332,10 +337,49 @@
   </div>
 </section>
 
+<!-- ── the twenty tools ────────────────────────────────────────────────── -->
+<section id="tools">
+  <div class="wrap">
+    <div class="sec-head split">
+      <div>
+        <p class="eyebrow"><b class="num">06</b><span data-en="What it can touch" data-pl="Czego może dotknąć">What it can touch</span></p>
+        <h2 data-html="1"
+            data-en="Twenty tools. <em>This is the whole list.</em>"
+            data-pl="Dwadzieścia narzędzi. <em>To cała lista.</em>">Twenty tools. <em>This is the whole list.</em></h2>
+      </div>
+      <p class="sec-lede"
+         data-en="Taken straight from the agent's own catalogue, so this page cannot drift from what the program exposes. Anything not on this list is not something it can do to your machine."
+         data-pl="Wzięte prosto z katalogu agenta, więc strona nie może się rozjechać z tym, co program udostępnia. Czegokolwiek nie ma na tej liście, program nie zrobi z Twoim komputerem.">Taken straight from the agent's own catalogue, so this page cannot drift from what the program exposes. Anything not on this list is not something it can do to your machine.</p>
+    </div>
+    <div class="tools">
+      <div class="tool reveal"><b>ultron_forge_skill</b><span data-en="Write, test in a sandbox, install and hot-load a new skill from a goal." data-pl="Napisze, przetestuje w piaskownicy, zainstaluje i załaduje nową umiejętność z opisu celu.">Write, test in a sandbox, install and hot-load a new skill from a goal.</span></div>
+      <div class="tool reveal"><b>ultron_plan</b><span data-en="Break a request into ordered steps before touching anything." data-pl="Rozbije prośbę na uporządkowane kroki, zanim czegokolwiek dotknie.">Break a request into ordered steps before touching anything.</span></div>
+      <div class="tool reveal"><b>ultron_heal</b><span data-en="Read a traceback, find the frame in its own source, patch it, re-test." data-pl="Przeczyta traceback, znajdzie ramkę we własnym źródle, poprawi i przetestuje ponownie.">Read a traceback, find the frame in its own source, patch it, re-test.</span></div>
+      <div class="tool reveal"><b>ultron_reverse_engineer</b><span data-en="Plan an evidence-first REA investigation of software you own." data-pl="Zaplanuje śledztwo REA — najpierw dowody — na Twoim oprogramowaniu.">Plan an evidence-first REA investigation of software you own.</span></div>
+      <div class="tool reveal"><b>ultron_list_skills</b><span data-en="Every skill it knows, with version and description." data-pl="Każda umiejętność z wersją i opisem.">Every skill it knows, with version and description.</span></div>
+      <div class="tool reveal"><b>ultron_system</b><span data-en="CPU, memory, every mounted disk, top processes, network — read only." data-pl="CPU, pamięć, wszystkie zamontowane dyski, procesy, sieć — tylko odczyt.">CPU, memory, every mounted disk, top processes, network — read only.</span></div>
+      <div class="tool reveal"><b>ultron_space</b><span data-en="What is filling your disk, by folder, with real sizes. Deletes nothing." data-pl="Co zapełnia dysk, po folderach, z rzeczywistym rozmiarem. Niczego nie usuwa.">What is filling your disk, by folder, with real sizes. Deletes nothing.</span></div>
+      <div class="tool reveal"><b>ultron_desk</b><span data-en="Save what was open and put it back — as a plan you approve, never a surprise." data-pl="Zapisze, co było otwarte, i przywróci — jako plan do zatwierdzenia, nie niespodziankę.">Save what was open and put it back — as a plan you approve, never a surprise.</span></div>
+      <div class="tool reveal"><b>ultron_network</b><span data-en="Who is on this network: gateway, devices, vendors — and ports only if asked." data-pl="Kto jest w tej sieci: brama, urządzenia, producenci — a porty tylko na żądanie.">Who is on this network: gateway, devices, vendors — and ports only if asked.</span></div>
+      <div class="tool reveal"><b>ultron_hardware</b><span data-en="Volume, brightness, mute — the knobs you reach for without thinking." data-pl="Głośność, jasność, wyciszenie — gałki, po które sięgasz bez myślenia.">Volume, brightness, mute — the knobs you reach for without thinking.</span></div>
+      <div class="tool reveal"><b>ultron_remember</b><span data-en="Store a durable fact, or a rule about how it should behave." data-pl="Zapisze trwały fakt albo regułę, jak ma się zachowywać.">Store a durable fact, or a rule about how it should behave.</span></div>
+      <div class="tool reveal"><b>ultron_recall</b><span data-en="Search long-term memory and the learned rules." data-pl="Przeszuka pamięć długoterminową i wyuczone reguły.">Search long-term memory and the learned rules.</span></div>
+      <div class="tool reveal"><b>ultron_patterns</b><span data-en="Requests you keep repeating, with counts — worth forging." data-pl="Prośby, które powtarzasz, z liczbami — warte wykucia.">Requests you keep repeating, with counts — worth forging.</span></div>
+      <div class="tool reveal"><b>ultron_routine</b><span data-en="Scheduled habits: what, when, and whether it actually fired." data-pl="Zaplanowane nawyki: co, kiedy i czy naprawdę się uruchomiło.">Scheduled habits: what, when, and whether it actually fired.</span></div>
+      <div class="tool reveal"><b>ultron_habits</b><span data-en="The daily loop it keeps on its own, and the evidence behind each." data-pl="Codzienna pętla, którą prowadzi sam, z dowodami na każdą pozycję.">The daily loop it keeps on its own, and the evidence behind each.</span></div>
+      <div class="tool reveal"><b>ultron_delegate</b><span data-en="Hand the task to the other device and get the result back." data-pl="Przekaże zadanie drugiemu urządzeniu i odbierze wynik.">Hand the task to the other device and get the result back.</span></div>
+      <div class="tool reveal"><b>ultron_see_screen</b><span data-en="Look at the screen and answer a question about it." data-pl="Spojrzy na ekran i odpowie na pytanie o niego.">Look at the screen and answer a question about it.</span></div>
+      <div class="tool reveal"><b>ultron_document</b><span data-en="Produce a real .docx, .xlsx, .pptx or .pdf and return the path." data-pl="Stworzy prawdziwy .docx, .xlsx, .pptx lub .pdf i zwróci ścieżkę.">Produce a real .docx, .xlsx, .pptx or .pdf and return the path.</span></div>
+      <div class="tool reveal"><b>ultron_speak</b><span data-en="Render speech to an audio file with the best available backend." data-pl="Wygeneruje mowę do pliku audio najlepszym dostępnym backendem.">Render speech to an audio file with the best available backend.</span></div>
+      <div class="tool reveal"><b>ultron_permissions</b><span data-en="What is granted, what is refused, and how to change it." data-pl="Co jest dozwolone, co odmówione i jak to zmienić.">What is granted, what is refused, and how to change it.</span></div>
+    </div>
+  </div>
+</section>
+
 <!-- ── how ─────────────────────────────────────────────────────────── -->
 <section id="how">
   <div class="wrap">
-    <p class="eyebrow" data-en="The loop" data-pl="Pętla">The loop</p>
+    <p class="eyebrow"><b class="num">07</b><span data-en="The loop" data-pl="Pętla">The loop</span></p>
     <h2 data-html="1"
         data-en="Autonomy with <em>a seatbelt</em>"
         data-pl="Autonomia <em>z pasami</em>">Autonomy with <em>a seatbelt</em></h2>
@@ -392,9 +436,29 @@
 <div class="out">  patch applied → verification → <span class="good">green</span></div>
 <div class="out">  backup 80ed8bb · rollback available as b090995</div>
 <div>&nbsp;</div>
+<div>&nbsp;</div>
+<div><span class="ps1">$</span> <span class="cmd">ultron space .</span> <span class="arg">--limit 3</span></div>
+<div class="out">  disk: 18.4 GB free of 20.3 GB</div>
+<div class="out">  looked at 9508 entries in 0.0s</div>
+<div class="out">      0.32 GB    6326 files  .venv        <span class="warn">cache</span></div>
+<div class="out">      0.02 GB    1479 files  node_modules  <span class="warn">cache</span></div>
+<div class="out">  <span class="good">nothing was removed, and there is no flag that would</span></div>
+<div>&nbsp;</div>
+<div><span class="ps1">$</span> <span class="cmd">ultron network</span></div>
+<div class="out">  network: 192.168.1.0/24  gateway 192.168.1.1</div>
+<div class="out">  192.168.1.1   aa:bb:cc:11:22:33  gateway  TP-Link</div>
+<div class="out">  192.168.1.42  dc:a6:32:44:55:66  Raspberry Pi</div>
+<div class="out">  <span class="good">Ports were not probed; run a probe to see what each device exposes.</span></div>
+<div>&nbsp;</div>
+<div><span class="ps1">$</span> <span class="cmd">ultron desk restore monday</span></div>
+<div class="out">  restoring 'monday' would:</div>
+<div class="out">    + C:\Program Files\Code\Code.exe "D:\work\ultron"  (VS Code on ultron)</div>
+<div class="out">    + chrome  (14 tab(s) recorded — opening them is one action you can decline)</div>
+<div class="out">  <span class="good">Nothing has been started. Add --apply to do it.</span></div>
+<div>&nbsp;</div>
 <div><span class="ps1">$</span> <span class="cmd">ultron update</span></div>
-<div class="out">  current: 0.2.0 · latest: 0.3.0</div>
-<div class="good">  downloaded, SHA-256 verified, restarting into 0.3.0</div>
+<div class="out">  current:  0.4.5  (mode: git)</div>
+<div class="out">  note:     source install — <span class="good">git pull &amp;&amp; pip install -e .</span></div>
       </div>
     </div>
   </div>
@@ -403,7 +467,7 @@
 <!-- ── compare ─────────────────────────────────────────────────────── -->
 <section id="compare">
   <div class="wrap">
-    <p class="eyebrow" data-en="Where it sits" data-pl="Gdzie to stoi">Where it sits</p>
+    <p class="eyebrow"><b class="num">08</b><span data-en="Where it sits" data-pl="Gdzie to stoi">Where it sits</span></p>
     <h2 data-html="1"
         data-en="Compared honestly, <em>including what we lack</em>"
         data-pl="Uczciwie, <em>także z tym, czego nam brakuje</em>">Compared honestly, <em>including what we lack</em></h2>
@@ -479,13 +543,66 @@
         </tbody>
       </table>
     </div>
+
+    <h3 class="sub-head">
+      <span data-en="Brahma Evo specifically" data-pl="Konkretnie Brahma Evo">Brahma Evo specifically</span>
+    </h3>
+    <p class="sec-lede" data-en="Brahma Evo is a real project by another author, and it does several things we do not. The ledger below was checked against both codebases rather than both homepages, and the last row is where we lose."
+       data-pl="Brahma Evo to prawdziwy projekt innego autora i robi kilka rzeczy, których my nie robimy. Poniższy zapis sprawdzono z obydwoma kodami, a nie z obydwoma stronami; ostatni wiersz to miejsce, w którym przegrywamy.">Brahma Evo is a real project by another author, and it does several things we do not. The ledger below was checked against both codebases rather than both homepages, and the last row is where we lose.</p>
+    <div class="ledger">
+      <div class="ledger-row reveal">
+        <b data-en="Deleting your files" data-pl="Deleting your files">Deleting your files</b>
+        <div class="theirs" data-en="space_cleaner.py scans the disk, sorts findings into safe / developer / inspect tiers, pre-ticks the safe ones and purges — with a Windows Storage Sense hook behind it." data-pl="space_cleaner.py scans the disk, sorts findings into safe / developer / inspect tiers, pre-ticks the safe ones and purges — with a Windows Storage Sense hook behind it.">space_cleaner.py scans the disk, sorts findings into safe / developer / inspect tiers, pre-ticks the safe ones and purges — with a Windows Storage Sense hook behind it.</div>
+        <div class="ours" data-en="space.py says what is large and stops. The module has no delete function at all, so a model mistake cannot call one. Removing something goes through a named, reversible skill you approved." data-pl="space.py says what is large and stops. The module has no delete function at all, so a model mistake cannot call one. Removing something goes through a named, reversible skill you approved.">space.py says what is large and stops. The module has no delete function at all, so a model mistake cannot call one. Removing something goes through a named, reversible skill you approved.</div>
+      </div>
+      <div class="ledger-row reveal">
+        <b data-en="Being told to clean up" data-pl="Being told to clean up">Being told to clean up</b>
+        <div class="theirs" data-en="A checkbox list. You confirm a batch, then it runs." data-pl="A checkbox list. You confirm a batch, then it runs.">A checkbox list. You confirm a batch, then it runs.</div>
+        <div class="ours" data-en="It names the six folders holding 40 GB, in sentences, and waits. The decision stays yours every time — no pre-ticked default to click through." data-pl="It names the six folders holding 40 GB, in sentences, and waits. The decision stays yours every time — no pre-ticked default to click through.">It names the six folders holding 40 GB, in sentences, and waits. The decision stays yours every time — no pre-ticked default to click through.</div>
+      </div>
+      <div class="ledger-row reveal">
+        <b data-en="Self-modification" data-pl="Self-modification">Self-modification</b>
+        <div class="theirs" data-en="A large action library plus a planner; skills are added by writing into the tree." data-pl="A large action library plus a planner; skills are added by writing into the tree.">A large action library plus a planner; skills are added by writing into the tree.</div>
+        <div class="ours" data-en="The agent writes a manifest-checked skill, runs it in a separate interpreter with a wall clock, resource caps and no network, and only then hot-loads it. Failed verification is a failed install." data-pl="The agent writes a manifest-checked skill, runs it in a separate interpreter with a wall clock, resource caps and no network, and only then hot-loads it. Failed verification is a failed install.">The agent writes a manifest-checked skill, runs it in a separate interpreter with a wall clock, resource caps and no network, and only then hot-loads it. Failed verification is a failed install.</div>
+      </div>
+      <div class="ledger-row reveal">
+        <b data-en="Undoing a mistake" data-pl="Undoing a mistake">Undoing a mistake</b>
+        <div class="theirs" data-en="Roll back with git, or replay a recorded script." data-pl="Roll back with git, or replay a recorded script.">Roll back with git, or replay a recorded script.</div>
+        <div class="ours" data-en="A forty-step undo stack with inverse actions, plus a patch journal. Every mutation sits in the audit log next to the reasoning that produced it." data-pl="A forty-step undo stack with inverse actions, plus a patch journal. Every mutation sits in the audit log next to the reasoning that produced it.">A forty-step undo stack with inverse actions, plus a patch journal. Every mutation sits in the audit log next to the reasoning that produced it.</div>
+      </div>
+      <div class="ledger-row reveal">
+        <b data-en="Knowing what it did" data-pl="Knowing what it did">Knowing what it did</b>
+        <div class="theirs" data-en="Logs and a dashboard." data-pl="Logs and a dashboard.">Logs and a dashboard.</div>
+        <div class="ours" data-en="A verifier re-runs the claim in the sandbox before it is reported as done: &#x27;created the file&#x27; is checked against the filesystem, not quoted back from the model." data-pl="A verifier re-runs the claim in the sandbox before it is reported as done: &#x27;created the file&#x27; is checked against the filesystem, not quoted back from the model.">A verifier re-runs the claim in the sandbox before it is reported as done: 'created the file' is checked against the filesystem, not quoted back from the model.</div>
+      </div>
+      <div class="ledger-row reveal">
+        <b data-en="Phone" data-pl="Phone">Phone</b>
+        <div class="theirs" data-en="Brahma Evo Connect — an Android APK that acts as a companion to the desktop." data-pl="Brahma Evo Connect — an Android APK that acts as a companion to the desktop.">Brahma Evo Connect — an Android APK that acts as a companion to the desktop.</div>
+        <div class="ours" data-en="The APK embeds CPython and the whole agent. It keeps its own memory and can forge while your laptop is shut, then pairs over Wi-Fi to share the work." data-pl="The APK embeds CPython and the whole agent. It keeps its own memory and can forge while your laptop is shut, then pairs over Wi-Fi to share the work.">The APK embeds CPython and the whole agent. It keeps its own memory and can forge while your laptop is shut, then pairs over Wi-Fi to share the work.</div>
+      </div>
+      <div class="ledger-row reveal">
+        <b data-en="Reading the disk" data-pl="Reading the disk">Reading the disk</b>
+        <div class="theirs" data-en="Totals per file extension, plus a top-culprits list." data-pl="Totals per file extension, plus a top-culprits list.">Totals per file extension, plus a top-culprits list.</div>
+        <div class="ours" data-en="Totals per folder, because &#x27;Video is 20 GB&#x27; does not tell you what to remove and &#x27;six files in Downloads&#x27; does." data-pl="Totals per folder, because &#x27;Video is 20 GB&#x27; does not tell you what to remove and &#x27;six files in Downloads&#x27; does.">Totals per folder, because 'Video is 20 GB' does not tell you what to remove and 'six files in Downloads' does.</div>
+      </div>
+      <div class="ledger-row reveal">
+        <b data-en="A partial answer" data-pl="A partial answer">A partial answer</b>
+        <div class="theirs" data-en="Reports what it found." data-pl="Reports what it found.">Reports what it found.</div>
+        <div class="ours" data-en="Reports that it was partial and why. A figure from a scan that ran out of time is worse than no figure when it arrives without the warning." data-pl="Reports that it was partial and why. A figure from a scan that ran out of time is worse than no figure when it arrives without the warning.">Reports that it was partial and why. A figure from a scan that ran out of time is worse than no figure when it arrives without the warning.</div>
+      </div>
+      <div class="ledger-row reveal">
+        <b data-en="Where we are behind" data-pl="Where we are behind">Where we are behind</b>
+        <div class="theirs" data-en="Desktop-pet globe window, circuit HUD overlay, MediaPipe study guard (drowsiness and phone detection), a shopping agent." data-pl="Desktop-pet globe window, circuit HUD overlay, MediaPipe study guard (drowsiness and phone detection), a shopping agent.">Desktop-pet globe window, circuit HUD overlay, MediaPipe study guard (drowsiness and phone detection), a shopping agent.</div>
+        <div class="ours" data-en="Not shipped. The disk and network sentinels are next; the rest is on the roadmap and this page will not pretend otherwise until it runs." data-pl="Not shipped. The disk and network sentinels are next; the rest is on the roadmap and this page will not pretend otherwise until it runs.">Not shipped. The disk and network sentinels are next; the rest is on the roadmap and this page will not pretend otherwise until it runs.</div>
+      </div>
+    </div>
   </div>
 </section>
 
 <!-- ── install ─────────────────────────────────────────────────────── -->
 <section id="install">
   <div class="wrap">
-    <p class="eyebrow" data-en="Download" data-pl="Pobierz">Download</p>
+    <p class="eyebrow"><b class="num">09</b><span data-en="Download" data-pl="Pobierz">Download</span></p>
     <h2 data-html="1"
         data-en="Install once. <em>It updates itself.</em>"
         data-pl="Zainstaluj raz. <em>Samo się aktualizuje.</em>">Install once. <em>It updates itself.</em></h2>
@@ -603,19 +720,100 @@ ultron gui
   </div>
 </section>
 
+
+
+<!-- ── the command book ─────────────────────────────────────────────── -->
+<section id="commands">
+  <div class="wrap">
+    <div class="sec-head split">
+      <div>
+        <p class="eyebrow"><b class="num">10</b><span data-en="The command book" data-pl="Książka komend">The command book</span></p>
+        <h2 data-html="1"
+            data-en="Fifteen commands. <em>Each one is real.</em>"
+            data-pl="Piętnaście komend. <em>Każda jest prawdziwa.</em>">Fifteen commands. <em>Each one is real.</em></h2>
+      </div>
+      <p class="sec-lede"
+         data-en="Run from any terminal after installation. Click a command to copy it. Every line below is executed by the test suite on three operating systems, so a broken command is a red build rather than a surprise."
+         data-pl="Uruchamiane z dowolnego terminala po instalacji. Kliknij komendę, żeby ją skopiować. Każda linia jest wykonywana przez testy na trzech systemach, więc zepsuta komenda to czerwony build, a nie niespodzianka.">Run from any terminal after installation. Click a command to copy it. Every line below is executed by the test suite on three operating systems, so a broken command is a red build rather than a surprise.</p>
+    </div>
+    <div class="cmds">
+      <div class="cmd-card reveal">
+        <code data-copy="ultron init"><span class="t">ultron init</span><span class="copied">COPIED</span></code>
+        <p data-en="First run: asks for permissions once, in plain language, then checks the machine and says what works." data-pl="Pierwsze uruchomienie: pyta raz o zgody, po ludzku, potem sprawdza maszynę i mówi, co działa.">First run: asks for permissions once, in plain language, then checks the machine and says what works.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron doctor"><span class="t">ultron doctor</span><span class="copied">COPIED</span></code>
+        <p data-en="Every check with a verdict. The first thing to run when something is wrong." data-pl="Każde sprawdzenie z wyrokiem. Pierwsza rzecz do uruchomienia, gdy coś jest nie tak.">Every check with a verdict. The first thing to run when something is wrong.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron space C:\Users\you"><span class="t">ultron space C:\Users\you</span><span class="copied">COPIED</span></code>
+        <p data-en="What is eating the disk, folder by folder. Read-only — no --delete flag exists." data-pl="Co zjada dysk, folder po folderze. Tylko odczyt — flaga --delete nie istnieje.">What is eating the disk, folder by folder. Read-only — no --delete flag exists.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron desk save work"><span class="t">ultron desk save work</span><span class="copied">COPIED</span></code>
+        <p data-en="Records the apps, their project folders and the browser tabs you have open." data-pl="Zapisuje aplikacje, ich foldery projektów i otwarte karty przeglądarki.">Records the apps, their project folders and the browser tabs you have open.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron desk restore work"><span class="t">ultron desk restore work</span><span class="copied">COPIED</span></code>
+        <p data-en="Prints what it would reopen and stops. --apply is the second, separate decision." data-pl="Wypisuje, co by otworzył, i przestaje. --apply to osobna, druga decyzja.">Prints what it would reopen and stops. --apply is the second, separate decision.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron network"><span class="t">ultron network</span><span class="copied">COPIED</span></code>
+        <p data-en="Who is on the network, with vendors — and nothing scanned unless you pass --probe." data-pl="Kto jest w sieci, z producentami — i nic nie skanowane, dopóki nie dodasz --probe.">Who is on the network, with vendors — and nothing scanned unless you pass --probe.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron space . --files"><span class="t">ultron space . --files</span><span class="copied">COPIED</span></code>
+        <p data-en="The same scan, but listing the individual files instead of folders." data-pl="Ten sam skan, ale z listą pojedynczych plików zamiast folderów.">The same scan, but listing the individual files instead of folders.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron forge &quot;read my git log and write a standup&quot;"><span class="t">ultron forge &quot;read my git log and write a standup&quot;</span><span class="copied">COPIED</span></code>
+        <p data-en="Writes the skill, proves it in the Crucible, hot-loads it. You keep it or drop it." data-pl="Napisze umiejętność, dowiedzie jej w Tygielu i załaduje na gorąco. Zatrzymasz ją albo odrzucisz.">Writes the skill, proves it in the Crucible, hot-loads it. You keep it or drop it.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron heal traceback.txt"><span class="t">ultron heal traceback.txt</span><span class="copied">COPIED</span></code>
+        <p data-en="Finds the failing frame in its own source, patches it, runs the tests, rolls back on red." data-pl="Znajdzie ramkę błędu we własnym źródle, poprawi, uruchomi testy, wycofa się przy czerwonym.">Finds the failing frame in its own source, patches it, runs the tests, rolls back on red.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron crucible skills/mine.py"><span class="t">ultron crucible skills/mine.py</span><span class="copied">COPIED</span></code>
+        <p data-en="Verifies a skill file before you trust it: imports, limits, network, side effects." data-pl="Sprawdzi plik umiejętności przed zaufaniem mu: importy, limity, sieć, efekty uboczne.">Verifies a skill file before you trust it: imports, limits, network, side effects.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron patterns"><span class="t">ultron patterns</span><span class="copied">COPIED</span></code>
+        <p data-en="Things you keep asking for, with counts and evidence, worth forging." data-pl="To, o co wciąż prosisz, z liczbami i dowodami — warte wykucia.">Things you keep asking for, with counts and evidence, worth forging.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron routes"><span class="t">ultron routes</span><span class="copied">COPIED</span></code>
+        <p data-en="What gets answered locally without a model, and what falls through to one." data-pl="Co jest odpowiadane lokalnie bez modelu, a co spada do modelu.">What gets answered locally without a model, and what falls through to one.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron brain"><span class="t">ultron brain</span><span class="copied">COPIED</span></code>
+        <p data-en="Which local model will answer, and how to get one if none is installed." data-pl="Który lokalny model odpowie i jak go zdobyć, jeśli żadnego nie ma.">Which local model will answer, and how to get one if none is installed.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron audit"><span class="t">ultron audit</span><span class="copied">COPIED</span></code>
+        <p data-en="Every mutation the agent made, with the reasoning that caused it." data-pl="Każda zmiana, której agent dokonał, z rozumowaniem, które ją spowodowało.">Every mutation the agent made, with the reasoning that caused it.</p>
+      </div>
+      <div class="cmd-card reveal">
+        <code data-copy="ultron pair"><span class="t">ultron pair</span><span class="copied">COPIED</span></code>
+        <p data-en="Six-digit code that binds a phone to this desktop. Revocable from either side." data-pl="Sześciocyfrowy kod wiążący telefon z tym komputerem. Odwoływalny z obu stron.">Six-digit code that binds a phone to this desktop. Revocable from either side.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ── roadmap ─────────────────────────────────────────────────────── -->
 <section id="roadmap">
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow" data-en="Status" data-pl="Status">Status</p>
+        <p class="eyebrow"><b class="num">11</b><span data-en="Status" data-pl="Status">Status</span></p>
         <h2 data-html="1"
             data-en="What exists, <em>what is next</em>"
             data-pl="Co jest, <em>co dalej</em>">What exists, <em>what is next</em></h2>
       </div>
       <p class="sec-lede"
-         data-en="156 automated tests, green on Linux and Windows and on Python 3.11 and 3.12. Every release is built by CI from the tag, not on someone's laptop."
-         data-pl="156 automatycznych testów, zielonych na Linuksie i Windowsie oraz na Pythonie 3.11 i 3.12. Każde wydanie buduje CI z taga, nie czyjś laptop.">156 automated tests, green on Linux and Windows and on Python 3.11 and 3.12. Every release is built by CI from the tag, not on someone's laptop.</p>
+         data-en="@@TESTS@@ automated tests, green on Linux and Windows and on Python 3.11 and 3.12 — the number is counted when the page is built, not typed. Every release is built by CI from the tag, not on someone's laptop."
+         data-pl="@@TESTS@@ automatycznych testów, zielonych na Linuksie i Windowsie oraz na Pythonie 3.11 i 3.12 — liczba jest zliczana przy budowie strony, nie wpisana ręcznie. Każde wydanie buduje CI z taga, nie czyjś laptop.">@@TESTS@@ automated tests, green on Linux and Windows and on Python 3.11 and 3.12 — the number is counted when the page is built, not typed. Every release is built by CI from the tag, not on someone's laptop.</p>
     </div>
 
     <div class="roadmap reveal">
@@ -623,6 +821,7 @@ ultron gui
       <div class="rm done"><span class="mark">●</span><span class="what" data-en="MCP hub, phone PWA, documents, voice, patterns, routines" data-pl="Hub MCP, PWA na telefon, dokumenty, głos, wzorce, rutyny">MCP hub, phone PWA, documents, voice, patterns, routines</span><span class="when">0.2</span></div>
       <div class="rm done"><span class="mark">●</span><span class="what" data-en="Self-update, Start-menu entry, bilingual site, new mark" data-pl="Samoaktualizacja, wpis w Menu Start, dwujęzyczna strona, nowy znak">Self-update, Start-menu entry, bilingual site, new mark</span><span class="when">0.3</span></div>
       <div class="rm done"><span class="mark">●</span><span class="what" data-en="Windows installer .exe, honest logging, local router, live screen stream, streaming speech" data-pl="Instalator .exe na Windows, uczciwe logi, lokalny router, strumień ekranu, mowa na żywo">Windows installer .exe, honest logging, local router, live screen stream, streaming speech</span><span class="when">0.4</span></div>
+      <div class="rm done"><span class="mark">●</span><span class="what" data-en="Disk report that names culprits, network sentinel, desktop snapshots, 20 tools, this page" data-pl="Raport dysku, który nazywa winnych, strażnik sieci, zapis pulpitu, 20 narzędzi, ta strona">Disk report that names culprits, network sentinel, desktop snapshots, 20 tools, this page</span><span class="when">0.5</span></div>
       <div class="rm next"><span class="mark">○</span><span class="what" data-en="Multi-step plans: a DAG executor with step budgets and checkpoints" data-pl="Plany wieloetapowe: wykonawca DAG z budżetami kroków i punktami kontrolnymi">Multi-step plans: a DAG executor with step budgets and checkpoints</span><span class="when" data-en="next" data-pl="dalej">next</span></div>
       <div class="rm next"><span class="mark">○</span><span class="what" data-en="Signed skill bundles you can export and share" data-pl="Podpisane paczki umiejętności do eksportu i udostępniania">Signed skill bundles you can export and share</span><span class="when" data-en="next" data-pl="dalej">next</span></div>
       <div class="rm next"><span class="mark">○</span><span class="what" data-en="Wake word and always-listening conversation mode" data-pl="Słowo wywołujące i tryb stałej rozmowy">Wake word and always-listening conversation mode</span><span class="when" data-en="next" data-pl="dalej">next</span></div>
@@ -645,6 +844,45 @@ ultron gui
         <p data-en="Rendering a whole paragraph to a file means seconds of silence, then a burst. Speech is synthesised sentence by sentence in the background and streamed, so the first sentence plays while the second is being made. Saying something new cuts the old answer off mid-word instead of queueing behind it."
            data-pl="Renderowanie całego akapitu do pliku to sekundy ciszy, a potem seria. Mowa jest syntezowana zdanie po zdaniu w tle i strumieniowana, więc pierwsze zdanie gra, gdy powstaje drugie. Nowa wypowiedź przerywa starą odpowiedź w pół słowa, zamiast czekać za nią w kolejce.">Rendering a whole paragraph to a file means seconds of silence, then a burst. Speech is synthesised sentence by sentence in the background and streamed, so the first sentence plays while the second is being made. Saying something new cuts the old answer off mid-word instead of queueing behind it.</p>
       </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── where to talk ────────────────────────────────────────────────── -->
+<section id="talk">
+  <div class="wrap">
+    <div class="sec-head split">
+      <div>
+        <p class="eyebrow"><b class="num">12</b><span data-en="Where to find us" data-pl="Gdzie nas znaleźć">Where to find us</span></p>
+        <h2 data-html="1"
+            data-en="One author, one repository, <em>no support theatre</em>"
+            data-pl="Jeden autor, jedno repozytorium, <em>bez teatru wsparcia</em>">One author, one repository, <em>no support theatre</em></h2>
+      </div>
+      <p class="sec-lede"
+         data-en="There is no Discord server, and inventing one to look established would just mean an empty room. Everything happens in the open, where the code and the conversation sit next to each other."
+         data-pl="Nie ma serwera Discord i wymyślanie go, żeby wyglądać poważnie, dałoby tylko pusty pokój. Wszystko dzieje się otwarcie, tam gdzie kod leży obok rozmowy.">There is no Discord server, and inventing one to look established would just mean an empty room. Everything happens in the open, where the code and the conversation sit next to each other.</p>
+    </div>
+    <div class="talk">
+      <a class="reveal" href="https://github.com/rejson59/ultron/issues">
+        <em>ISSUES</em>
+        <b data-en="Report a problem" data-pl="Report a problem">Report a problem</b>
+        <span data-en="Anything that breaks, with the `ultron doctor` output pasted in. Bug reports that include a traceback get fixed faster." data-pl="Cokolwiek się zepsuje, z wynikiem `ultron doctor`. Zgłoszenia z tracebackiem naprawiane są szybciej.">Anything that breaks, with the `ultron doctor` output pasted in. Bug reports that include a traceback get fixed faster.</span>
+      </a>
+      <a class="reveal" href="https://github.com/rejson59/ultron/discussions">
+        <em>DISCUSSIONS</em>
+        <b data-en="Ask, or argue" data-pl="Ask, or argue">Ask, or argue</b>
+        <span data-en="Design questions, things you want it to do, and disagreements about the trade-offs. No question is too basic." data-pl="Pytania projektowe, czego chcesz, żeby to robiło, i spory o kompromisy. Żadne pytanie nie jest zbyt podstawowe.">Design questions, things you want it to do, and disagreements about the trade-offs. No question is too basic.</span>
+      </a>
+      <a class="reveal" href="https://github.com/rejson59/ultron/releases">
+        <em>CHANGELOG</em>
+        <b data-en="What changed, and why" data-pl="What changed, and why">What changed, and why</b>
+        <span data-en="Every release with the reasoning, not just a version bump. The commits are the changelog here." data-pl="Każde wydanie z uzasadnieniem, nie tylko numerem wersji. Commity są tu changelogiem.">Every release with the reasoning, not just a version bump. The commits are the changelog here.</span>
+      </a>
+      <a class="reveal" href="https://github.com/rejson59/ultron">
+        <em>SOURCE</em>
+        <b data-en="Read it before trusting it" data-pl="Read it before trusting it">Read it before trusting it</b>
+        <span data-en="It is an agent that touches your machine. The whole thing is one clone away — verify the claims on this page." data-pl="To agent, który dotyka Twojej maszyny. Całość jest jedno `git clone` stąd — sprawdź twierdzenia z tej strony.">It is an agent that touches your machine. The whole thing is one clone away — verify the claims on this page.</span>
+      </a>
     </div>
   </div>
 </section>

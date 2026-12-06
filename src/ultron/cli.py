@@ -792,6 +792,118 @@ def cmd_init(args: argparse.Namespace) -> int:
     return cmd_doctor(args)
 
 
+def cmd_space(args: argparse.Namespace) -> int:
+    """What is filling the disk. Prints; never removes, never offers to.
+
+    A report is the part that makes deletion safe; the deletion itself is a
+    separate, reversible command.
+    """
+    from . import space as space_mod
+
+    if args.files:
+        files = space_mod.biggest_files(args.path, limit=args.limit)
+        if not files:
+            print("nothing found", file=sys.stderr)
+            return 1
+        for f in files:
+            print(f"{f['size_gb']:>7.2f} GB  {f['path']}")
+        return 0
+
+    report = space_mod.scan(args.path)
+    if report.total_gb:
+        print(f"disk: {report.free_gb:.1f} GB free of {report.total_gb:.1f} GB")
+    print(f"looked at {report.entries_scanned} entries in {report.elapsed_s:.1f}s"
+          + ("" if report.complete else f" (partial: {report.stop_reason})"))
+    if not report.entries:
+        print("no folders to report", file=sys.stderr)
+        return 1
+    for entry in report.entries[: args.limit]:
+        print(f"{entry.size_gb:>8.2f} GB  {str(entry.files):>7} files  {entry.path}")
+        if entry.kind != "user":
+            print(f"{'':>8}      {entry.kind}")
+    return 0
+
+
+def cmd_desk(args: argparse.Namespace) -> int:
+    """Save or put back the desktop. A restore prints a plan unless --apply."""
+    from . import deskstate
+
+    action = args.desk_action
+    if action == "save":
+        snap = deskstate.snapshot(args.name, notes=args.notes or "")
+        print(f"saved '{snap.name}' — {snap.summary()}")
+        return 0
+    if action == "list":
+        print(deskstate.summary())
+        return 0
+    if action == "forget":
+        if not deskstate.forget(args.name):
+            print(f"no snapshot called '{args.name}'", file=sys.stderr)
+            return 1
+        print(f"forgotten '{args.name}'")
+        return 0
+    # restore
+    plan, log = deskstate.restore(args.name, apply=args.apply)
+    if plan.snapshot and not deskstate.load(args.name):
+        print(f"no snapshot called '{args.name}'", file=sys.stderr)
+        return 1
+    if args.apply:
+        print(plan.describe())
+        print()
+        for line in log:
+            print(f"  {line}")
+    else:
+        print(plan.describe())
+        if plan.runnable:
+            print()
+            print("Nothing has been started. Add --apply to do it.")
+    return 0
+
+
+def cmd_network(args: argparse.Namespace) -> int:
+    """Who is on this network. Reads; does not scan unless asked."""
+    from . import netwatch
+
+    report = netwatch.report(probe_ports=args.probe)
+    print(netwatch.summary(report))
+    return 0
+
+
+def cmd_hardware(args: argparse.Namespace) -> int:
+    """Volume, brightness and mute — the CLI face of :mod:`ultron.hardware`.
+
+    The module has had these on three platforms since it was written and only
+    the agent could reach them. Someone at a terminal should not have to open a
+    chat window to turn the sound down.
+    """
+    from . import hardware
+
+    action = getattr(args, "hardware_action", "volume")
+    if action == "mute":
+        result = hardware.toggle_mute()
+        # Same contract as the other two: 0 means it happened. A script that
+        # checks the exit code must not be told a mute succeeded on a machine
+        # with no mixer.
+        if result.get("ok"):
+            print(result.get("muted", True))
+            return 0
+        print(result.get("error") or result, file=sys.stderr)
+        return 1
+
+    read = hardware.get_volume if action == "volume" else hardware.get_brightness
+    write = hardware.set_volume if action == "volume" else hardware.set_brightness
+    percent = getattr(args, "percent", None)
+
+    result = read() if percent is None else write(percent)
+    if result.get("ok"):
+        print(f"{result.get('percent')}%")
+        return 0
+    # Never print False and leave the user guessing why: a machine with no
+    # mixer or no backlight has a reason, and it is worth reading.
+    print(result.get("error") or result, file=sys.stderr)
+    return 1
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     settings = Settings.load()
     print(BANNER)
@@ -833,6 +945,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         except Exception:
             pass
     print(f"npx:       {npx or 'missing'}")
+
+    # What the plan detector looks for, so "why did it plan that?" has an answer
+    # that does not require reading the source.
+    from . import complexity
+
+    groups = complexity.describe()
+    print("planning:  "
+          + " ".join(f"{name}={len(items)}" for name, items in groups)
+          + f" threshold={complexity.PLAN_THRESHOLD}")
     registry = SkillRegistry([builtin_skills_dir(), user_skills_dir()])
     registry.discover()
     forged = len(list(user_skills_dir().iterdir())) if user_skills_dir().is_dir() else 0
@@ -851,6 +972,30 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             return "missing"
 
     print(f"documents: docx={_have('docx')} xlsx={_have('openpyxl')} pptx={_have('pptx')} pdf={_have('fpdf')}")
+
+    # Hardware: probed, not assumed. A desktop with no backlight should say so
+    # here rather than when someone asks the agent to dim the screen. Wrapped,
+    # because `doctor` exists to survive a broken machine — a probe that throws
+    # must appear in the report, not end it. `hardware` guards its own
+    # subprocesses, but probing a missing mixer path is exactly the kind of
+    # thing that can still raise on a platform nobody tested.
+    try:
+        from . import hardware
+
+        caps = hardware.capabilities()
+    except Exception as exc:
+        print(f"hardware:  unknown ({type(exc).__name__}: {str(exc)[:80]})")
+        caps = {}
+    else:
+        parts = []
+        for name in ("volume", "brightness"):
+            entry = caps.get(name, {})
+            parts.append(f"{name}={'yes' if entry.get('available') else 'no'}")
+        print(f"hardware:  {' '.join(parts)}")
+        for name in ("volume", "brightness"):
+            entry = caps.get(name, {})
+            if not entry.get("available") and entry.get("reason"):
+                print(f"           {name}: {entry['reason'][:110]}")
     font = find_unicode_font()
     print(f"           unicode font: {font.name if font else 'NOT FOUND — PDFs will transliterate'}")
 
@@ -866,6 +1011,20 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         print(f"lan:       {endpoints[0] if endpoints else 'no non-loopback address'}")
     except Exception as exc:  # psutil absent
         print(f"system:    unavailable ({type(exc).__name__})")
+
+    # The three newest readers, each answering one cheap question. A module
+    # that imports fine but blows up the first time it looks at the machine is
+    # the failure this line exists to catch, and it costs a few milliseconds.
+    from . import deskstate, netwatch, space as _space
+
+    try:
+        disk = _space.scan(None, max_entries=2_000, budget_s=1.0)
+        net = netwatch.report()
+        print(f"sentinels: disk={len(disk.entries)} folder(s) · "
+              f"network={len(net.neighbours)} device(s) · "
+              f"deskstates={len(deskstate.stored())}")
+    except Exception as exc:
+        print(f"sentinels: unavailable ({type(exc).__name__}: {exc})")
 
     mcp = MCPManager()
     servers = mcp.servers()
@@ -945,6 +1104,34 @@ def build_parser() -> argparse.ArgumentParser:
     speak.add_argument("--backend")
     speak.add_argument("--play", action="store_true", help="also play it")
     speak.set_defaults(func=cmd_speak)
+
+    sp = sub.add_parser("space", help="what is filling the disk (read-only)")
+    sp.add_argument("path", nargs="?", help="drive or folder; defaults to the disk root")
+    sp.add_argument("--files", action="store_true", help="list the largest individual files")
+    sp.add_argument("--limit", type=int, default=10)
+    sp.set_defaults(func=cmd_space)
+
+    np = sub.add_parser("network", help="who is on this network (read-only)")
+    np.add_argument("--probe", action="store_true",
+                    help="also check which management ports answer (sends traffic)")
+    np.set_defaults(func=cmd_network)
+
+    dp = sub.add_parser("desk", help="save or restore the desktop (restore is a plan first)")
+    dp.add_argument("desk_action", choices=["save", "restore", "list", "forget"], nargs="?", default="list")
+    dp.add_argument("name", nargs="?", default="default")
+    dp.add_argument("--notes", help="why this snapshot exists")
+    dp.add_argument("--apply", action="store_true",
+                    help="actually start the programs; without it, only the plan is printed")
+    dp.set_defaults(func=cmd_desk)
+
+    vol = sub.add_parser("volume", help="read or set the output volume")
+    vol.add_argument("percent", nargs="?", type=float, help="0-100; omit to read the current level")
+    vol.set_defaults(func=cmd_hardware, hardware_action="volume")
+    bright = sub.add_parser("brightness", help="read or set the screen brightness")
+    bright.add_argument("percent", nargs="?", type=float, help="0-100; omit to read the current level")
+    bright.set_defaults(func=cmd_hardware, hardware_action="brightness")
+    mute = sub.add_parser("mute", help="toggle the output mute")
+    mute.set_defaults(func=cmd_hardware, hardware_action="mute")
 
     system_p = sub.add_parser("system", help="machine snapshot, processes, network")
     system_sub = system_p.add_subparsers(dest="system_command")

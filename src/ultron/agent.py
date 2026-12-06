@@ -203,6 +203,43 @@ class Agent:
         return args
 
     # ── tools ───────────────────────────────────────────────────────────
+    def _tool_catalogue(self) -> str:
+        """A compact list of what this agent can actually call, for the prompt.
+
+        It is built from ``self.tools``, which existed from the beginning and was
+        only ever used to *advertise* capability to a provider — never shown to
+        the model. The consequence was visible in real use: a model that has not
+        been told the tool names invents plausible ones, and every invented name
+        comes back as "unknown tool". The JSON action protocol below also needs
+        stating; without it a model answers in prose and never acts at all.
+
+        Kept terse on purpose. Twenty tools with full JSON Schemas would be
+        thousands of tokens on every turn, most of it describing arguments the
+        model can infer from the name and description.
+        """
+        lines = []
+        for tool in self.tools:
+            function = tool.get("function") or {}
+            name = function.get("name")
+            if not name:
+                continue
+            summary = (function.get("description") or "").strip().split("\n")[0]
+            if len(summary) > 110:
+                summary = summary[:107].rstrip() + "…"
+            required = (function.get("parameters") or {}).get("required") or []
+            args = ", ".join(str(a) for a in required) if required else ""
+            lines.append(f"- {name}({args}): {summary}" if args else f"- {name}: {summary}")
+        if not lines:
+            return ""
+        return (
+            "## Calling a tool\n"
+            "To act, reply with one JSON object and nothing else:\n"
+            '{\"tool\": \"<name>\", \"args\": { ... }}\n'
+            "You will receive the result and may act again. When the request is "
+            "answered, reply in plain text with no JSON. Use only these names:\n"
+            + "\n".join(lines)
+        )
+
     def _build_tools(self) -> List[Dict[str, Any]]:
         tools = list(self.registry.tool_declarations())
         if self.mcp is not None:
@@ -314,6 +351,113 @@ class Agent:
                     "name": "ultron_list_skills",
                     "description": "List every skill Ultron currently knows, with version and description.",
                     "parameters": {"type": "OBJECT", "properties": {}},
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_space",
+                    "description": (
+                        "Find what is filling a disk: the largest folders and the largest "
+                        "individual files. Read-only — it never deletes anything."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "action": {
+                                "type": "STRING",
+                                "description": "scan (folders) or files (biggest files); scan is the default",
+                            },
+                            "root": {
+                                "type": "STRING",
+                                "description": "Drive or folder to look at. Defaults to the whole disk root.",
+                            },
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_desk",
+                    "description": (
+                        "Save or restore the desktop: which applications were open, "
+                        "their project folders, and browser tabs. Restoring returns a "
+                        "plan and starts nothing unless apply=true. Never claim a "
+                        "restore happened without apply=true."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "action": {
+                                "type": "STRING",
+                                "description": "save, restore, list or forget; list is the default",
+                            },
+                            "name": {
+                                "type": "STRING",
+                                "description": "Name of the snapshot; 'default' if the user gave none.",
+                            },
+                            "notes": {
+                                "type": "STRING",
+                                "description": "Why this snapshot exists, in the user's words.",
+                            },
+                            "apply": {
+                                "type": "BOOLEAN",
+                                "description": (
+                                    "Actually launch the programs. Only true when the "
+                                    "user asked to restore, not when they asked what "
+                                    "restoring would do."
+                                ),
+                            },
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_network",
+                    "description": (
+                        "Who is on this network: the gateway, every device in the ARP "
+                        "table with its vendor, and — only when probe=true — which "
+                        "management ports answer. Read-only by default; nothing is "
+                        "scanned unless the user asked for it."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "probe": {
+                                "type": "BOOLEAN",
+                                "description": (
+                                    "Also connect to management ports on known devices. "
+                                    "This is traffic — use it only when the user asked "
+                                    "what is exposed, not on every check."
+                                ),
+                            },
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_hardware",
+                    "description": (
+                        "Read or change the machine's volume and screen brightness. "
+                        "Call with action=capabilities first when unsure: a desktop "
+                        "often has no brightness control at all."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "action": {
+                                "type": "STRING",
+                                "description": "volume, set_volume, mute, brightness, set_brightness or capabilities",
+                            },
+                            "percent": {"type": "NUMBER", "description": "0-100, for the two set actions."},
+                        },
+                        "required": ["action"],
+                    },
                 },
             },
             {
@@ -585,6 +729,55 @@ class Agent:
             }
         if name == "ultron_reverse_engineer":
             return self._reverse_engineer(args.get("target", ""), args.get("question", ""), bool(args.get("execute")), note)
+        if name == "ultron_space":
+            from . import space as space_mod
+
+            action = str(args.get("action", "scan")).strip().lower()
+            note("tool", tool=name, action=action)
+            root = args.get("root") or None
+            if action == "files":
+                return {"files": space_mod.biggest_files(root)}
+            return space_mod.scan(root).to_dict()
+        if name == "ultron_desk":
+            from . import deskstate as desk
+
+            action = str(args.get("action", "list")).strip().lower()
+            snap_name = str(args.get("name") or "default")
+            note("tool", tool=name, action=action)
+            if action == "save":
+                snap = desk.snapshot(snap_name, notes=str(args.get("notes") or ""))
+                return {"saved": snap.name, "summary": snap.summary(), "apps": [a.to_dict() for a in snap.apps]}
+            if action == "forget":
+                return {"forgotten": snap_name, "existed": desk.forget(snap_name)}
+            if action == "restore":
+                plan, log = desk.restore(snap_name, apply=bool(args.get("apply")))
+                return {"plan": plan.to_dict(), "describe": plan.describe(), "log": log,
+                        "started": bool(args.get("apply"))}
+            return {"snapshots": desk.stored(), "summary": desk.summary()}
+        if name == "ultron_network":
+            from . import netwatch
+
+            note("tool", tool=name, action="network")
+            rep = netwatch.report(probe_ports=bool(args.get("probe")))
+            payload = rep.to_dict()
+            payload["advice"] = rep.advise()
+            return payload
+        if name == "ultron_hardware":
+            from . import hardware
+
+            action = str(args.get("action", "capabilities")).strip().lower()
+            note("tool", tool=name, action=action)
+            if action == "volume":
+                return hardware.get_volume()
+            if action == "set_volume":
+                return hardware.set_volume(float(args.get("percent", 50)))
+            if action == "mute":
+                return hardware.toggle_mute()
+            if action == "brightness":
+                return hardware.get_brightness()
+            if action == "set_brightness":
+                return hardware.set_brightness(float(args.get("percent", 50)))
+            return hardware.capabilities()
         if name == "ultron_list_skills":
             return [
                 {"name": s.manifest.name, "version": s.manifest.version, "description": s.manifest.description}
@@ -742,11 +935,22 @@ class Agent:
         return decision
 
     def _verify_action(self, tool: str, result: Any, note: Event) -> Optional[Any]:
-        """Verify outcomes that can be verified; stay quiet when nothing said how."""
+        """Verify outcomes that can be verified; stay quiet when nothing said how.
+
+        A skill's result arrives wrapped: ``registry.execute`` returns
+        ``{"ok": ..., "result": <what the skill returned>}``. ``verify_after``
+        looks for a ``verify`` key, so passing the envelope through meant the
+        spec was one level too deep and **every** skill verdict was "unchecked".
+        The machinery had never fired for a built-in skill; the filter below is
+        what makes the check reach it.
+        """
         try:
             from . import verify as verify_module
 
-            verdict = verify_module.verify_after(tool, result)
+            payload = result
+            if isinstance(result, dict) and isinstance(result.get("result"), dict):
+                payload = result["result"]
+            verdict = verify_module.verify_after(tool, payload)
         except Exception:
             logger.debug("verification failed to run", exc_info=True)
             return None
@@ -758,6 +962,23 @@ class Agent:
     def _llm_turn(self, message: str, history: List[Dict[str, str]], note: Event, started: float, events: List[Dict[str, Any]]) -> AgentTurn:
         context = self.memory.build_context(message)
         system = SYSTEM_PROMPT + ("\n\n" + context if context else "")
+        catalogue = self._tool_catalogue()
+        if catalogue:
+            system += "\n\n" + catalogue
+        # A request that is shaped like several steps gets told so. This is the
+        # one place where the agent nudges the model towards ultron_plan; it is
+        # a hint in the prompt, not an override, so a simple request is
+        # unaffected and a model that disagrees can still answer directly.
+        try:
+            from . import complexity
+
+            plan_hint = complexity.hint(message, lang=complexity.guess_language(message))
+        except Exception:
+            logger.debug("complexity check failed; continuing without a hint", exc_info=True)
+            plan_hint = ""
+        if plan_hint:
+            system += "\n\n" + plan_hint
+            note("plan_suggested", hint=plan_hint)
         messages: List[Dict[str, Any]] = [{"role": "system", "content": system}]
         messages += [{"role": h["role"], "content": h["content"]} for h in history[-12:] if h.get("role") in ("user", "assistant")]
         messages.append({"role": "user", "content": message})

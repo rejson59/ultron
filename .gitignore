@@ -31,3 +31,8 @@ htmlcov/
 
 # Runtime from source checkout
 .ultron/
+
+# The site's browser-behaviour check installs jsdom only when it runs; the
+# tree it lands in is not part of the app.
+node_modules/
+site/.node_modules/

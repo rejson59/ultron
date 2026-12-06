@@ -209,3 +209,137 @@ def test_sound_and_screen_needs_a_permission_it_can_name(registry, tmp_path):
         store.grant_all()
     assert "PermissionDenied" in result["error"]
     assert "input.control" in result["error"]
+
+
+def test_organizing_a_folder_can_be_undone(registry, tmp_path):
+    """The operation a person regrets most had no way back.
+
+    `file_organize` moves dozens of files into new subfolders. `file_write` has
+    registered an undo entry since it was written; this skill moved files and
+    offered nothing. Restoring one file at a time would be useless — "undo"
+    means the last action, and the last action was the whole batch.
+    """
+    from ultron import undo
+
+    undo.clear()
+    workspace = tmp_path / "tidy"
+    workspace.mkdir()
+
+    (workspace / "photo.jpg").write_bytes(b"jpeg")
+    (workspace / "notes.txt").write_text("hello", encoding="utf-8")
+    (workspace / "song.mp3").write_bytes(b"mp3")
+    originals = {p.name for p in workspace.iterdir() if p.is_file()}
+
+    applied = registry.execute("file_organize", {"folder": str(workspace), "dry_run": False})
+    assert applied["ok"], applied
+    assert applied["result"]["moved"] == 3
+    assert (workspace / "images" / "photo.jpg").exists()
+
+    outcome = undo.undo()
+    assert outcome["ok"], outcome
+    entry = outcome["undone"][0]
+    assert "uporz" in entry["label"]      # what was undone is named
+    assert "przywrócono 3" in entry["result"]
+
+    # Every file is back where it started, and the kind folders are empty.
+    assert {p.name for p in workspace.iterdir() if p.is_file()} == originals
+    assert (workspace / "notes.txt").read_text(encoding="utf-8") == "hello"
+
+
+def test_a_dry_run_registers_no_undo(registry, tmp_path):
+    """Nothing happened, so there must be nothing to take back."""
+    from ultron import undo
+
+    undo.clear()
+    dry = tmp_path / "dry"
+    dry.mkdir()
+    (dry / "a.png").write_bytes(b"png")
+    registry.execute("file_organize", {"folder": str(dry)})
+    assert not undo.can_undo()
+
+
+def test_a_dry_run_claims_nothing_to_verify(registry, tmp_path):
+    """A preview must not report a postcondition: it made no claim about disk."""
+    dry = tmp_path / "preview"
+    dry.mkdir()
+    (dry / "a.png").write_bytes(b"png")
+    out = registry.execute("file_organize", {"folder": str(dry)})
+    assert out["ok"]
+    assert "verify" not in out["result"]
+
+
+def test_a_real_organize_reports_where_the_files_went(registry, tmp_path):
+    """The claim is checkable: the first destination is on disk afterwards."""
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "a.png").write_bytes(b"png")
+    (real / "b.txt").write_text("t", encoding="utf-8")
+    out = registry.execute("file_organize", {"folder": str(real), "dry_run": False})
+    assert out["ok"]
+    spec = out["result"]["verify"]
+    from pathlib import Path
+
+    assert Path(spec["path"]).exists()
+
+
+def test_a_launched_process_reports_a_pid_that_can_be_checked():
+    """"Opened" is a claim about the machine; the machine can confirm it.
+
+    `app_launch` used to return only `{"opened": ...}` — nothing to check, so
+    the verification layer had nothing to verify.
+
+    This does **not** go through `app_launch` itself. On macOS that routes to
+    `open -a <name>`, which blocks until a GUI agent answers — in CI it blocked
+    for minutes and hung the job. What is under test is the contract: a live
+    process carries a checkable pid, and `verify.py` can judge it. The launch
+    path is exercised on Linux by the platform's own `Popen`.
+    """
+    import subprocess
+
+    process = subprocess.Popen(["sleep", "2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        from ultron.verify import probe
+
+        assert process.poll() is None
+        verdict = probe({"pid": process.pid})
+        assert verdict.verified is True, verdict.detail
+    finally:
+        process.kill()
+        process.wait(timeout=5)
+
+
+def test_app_launch_offers_a_pid_for_a_started_process():
+    """If the started process is still alive, the result must carry its pid.
+
+    Asserted on the code path, not by launching a GUI application: the point is
+    that the information exists for a caller to check.
+    """
+    import inspect
+
+    from ultron.skills.builtin.app_launch import skill as launch_skill
+
+    source = inspect.getsource(launch_skill.execute)
+    assert '"pid": process.pid' in source
+    # The condition is attached conditionally (a launcher that exits at once is
+    # not a failure), so this reads the assignment, not a literal dict.
+    assert 'result["verify"] = {"pid": process.pid}' in source
+
+
+def test_file_size_distinguishes_absent_from_wrong(tmp_path):
+    """`verify.py`'s size check: three outcomes, not two.
+
+    A missing file, a file of the wrong size and a file of the right size are
+    different facts. Collapsing them would let a truncated write pass as a
+    success, which is the whole reason this check exists.
+    """
+    from ultron.verify import file_size
+
+    missing = file_size(str(tmp_path / "nope.txt"), 10)
+    assert missing.passed is False
+
+    target = tmp_path / "present.txt"
+    target.write_bytes(b"12345")
+    assert file_size(str(target), 5).passed is True
+    wrong = file_size(str(target), 99)
+    assert wrong.passed is False
+    assert "NIEZGODNE" in wrong.detail

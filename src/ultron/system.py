@@ -98,9 +98,42 @@ def _battery() -> Optional[Dict[str, Any]]:
         return None
 
 
+def _mount_points() -> List[str]:
+    """Every real filesystem this machine has, not just the root.
+
+    The snapshot used to report one disk: ``os.sep``. On a laptop with a second
+    drive, an SD card or an external SSD that is the wrong answer, and on
+    Windows it is plainly wrong — C: is rarely the only volume. Brahma reports
+    all of them; there is no reason to report fewer.
+
+    Only real filesystems are kept: psutil lists pseudo-mounts (snap loops,
+    proc, tmpfs) that would fill the list with numbers nobody wants and, worse,
+    would make "the disk is full" point at a 60 MB squashfs image.
+    """
+    found: List[str] = []
+    try:
+        import psutil
+
+        for part in psutil.disk_partitions(all=False):
+            mount = part.mountpoint
+            # A drive that cannot be stat'ed (an unready optical disc, a stale
+            # network mount) is not a disk this machine can use right now.
+            try:
+                shutil.disk_usage(mount)
+            except OSError:
+                continue
+            if mount not in found:
+                found.append(mount)
+    except Exception:
+        pass
+    if not found:
+        found = [os.path.abspath(os.sep)]
+    return found
+
+
 def snapshot(disk_paths: Optional[List[str]] = None) -> SystemSnapshot:
     disks: List[Dict[str, Any]] = []
-    for target in disk_paths or [os.path.abspath(os.sep)]:
+    for target in disk_paths or _mount_points():
         try:
             usage = shutil.disk_usage(target)
             disks.append(

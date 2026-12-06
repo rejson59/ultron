@@ -1,0 +1,127 @@
+// The page's behaviour, executed for real: the same site.js the browser gets,
+// run against the same index.html, in a DOM that supports what it needs.
+//
+//   node site/tests/page.test.js
+//
+// jsdom is not a runtime dependency of the app; the CI job for the site
+// installs it. Everything asserted here is a thing a reader would notice:
+// a number that disappears when they switch to Polish, a command that does
+// not copy, a phone menu that does not open.
+
+const fs = require("fs");
+const path = require("path");
+const { JSDOM } = require("jsdom");
+
+const dir = path.resolve(__dirname, "..");
+const html = fs.readFileSync(path.join(dir, "index.html"), "utf8");
+const site = fs.readFileSync(path.join(dir, "assets", "site.js"), "utf8");
+
+const results = [];
+function check(name, condition, note) {
+  results.push({ name, ok: !!condition, note: note === undefined ? "" : String(note) });
+}
+
+function boot() {
+  const dom = new JSDOM(html, {
+    runScripts: "outside-only",
+    url: "https://example.test/",
+    pretendToBeVisual: true,
+  });
+  const { window } = dom;
+
+  // jsdom has no layout, so intersection never fires on its own. Every
+  // observation reports as visible, which is what a reader at the top of the
+  // page would see.
+  window.IntersectionObserver = class {
+    constructor(cb) { this.cb = cb; }
+    observe(el) { this.cb([{ isIntersecting: true, target: el }], this); }
+    unobserve() {}
+    disconnect() {}
+  };
+  window.requestAnimationFrame = (fn) => fn();
+  window.navigator.clipboard = {
+    writeText: async (text) => { window.__copied = text; },
+  };
+
+  window.eval(site);
+  // Dispatching by hand, twice, on purpose: a page whose script is included
+  // twice must still work, so the wiring has to be idempotent.
+  window.document.dispatchEvent(new window.Event("DOMContentLoaded"));
+  window.document.dispatchEvent(new window.Event("DOMContentLoaded"));
+
+  return window;
+}
+
+const window = boot();
+const d = window.document;
+const click = (el) => el.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+
+// ── language ─────────────────────────────────────────────────────────────
+const numsBefore = [...d.querySelectorAll(".num")].map((n) => n.textContent);
+click(d.querySelector('.lang button[data-lang="pl"]'));
+check("the section numbers survive a language switch",
+  JSON.stringify(numsBefore) === JSON.stringify([...d.querySelectorAll(".num")].map((n) => n.textContent)),
+  [...d.querySelectorAll(".num")].map((n) => n.textContent).join(","));
+
+check("Polish actually reaches the page",
+  d.querySelector("#capabilities .eyebrow span").textContent === "Możliwości",
+  d.querySelector("#capabilities .eyebrow span").textContent);
+
+const untranslated = [...d.querySelectorAll("[data-en]")].filter((n) => !(n.dataset.pl || "").trim());
+check("no node is left untranslated", untranslated.length === 0, untranslated.length + " missing");
+
+click(d.querySelector('.lang button[data-lang="en"]'));
+check("English comes back",
+  d.querySelector("#capabilities .eyebrow span").textContent === "Capabilities");
+
+// ── the command book ─────────────────────────────────────────────────────
+const card = d.querySelector("[data-copy]");
+const wanted = card.dataset.copy;
+click(card);
+check("the command cards hold fifteen real commands", d.querySelectorAll(".cmd-card").length === 15,
+  d.querySelectorAll(".cmd-card").length);
+
+setTimeout(() => {
+  check("clicking a command copies it", window.__copied === wanted, window.__copied);
+  check("the copy badge confirms", card.querySelector(".copied").classList.contains("on"));
+
+  // ── the rest of the frame ──────────────────────────────────────────────
+  check("the progress rail exists", !!d.querySelector(".rail i"));
+  check("a nav link is marked as the current section",
+    d.querySelectorAll("nav a.navlink.here").length >= 1);
+  check("the tool list has twenty rows", d.querySelectorAll("#tools .tool").length === 20,
+    d.querySelectorAll("#tools .tool").length);
+
+  const nums = [...d.querySelectorAll(".num")].map((n) => Number(n.textContent));
+  check("sections are numbered from one without gaps",
+    nums.every((v, i) => v === i + 1), nums.join(","));
+
+  // ── the phone menu ─────────────────────────────────────────────────────
+  const menu = d.getElementById("menu");
+  const burger = d.querySelector(".burger");
+  check("the phone menu is built from the desktop links", menu.querySelectorAll("a").length === 7,
+    menu.querySelectorAll("a").length + " links");
+
+  click(burger);
+  check("the burger opens the sheet",
+    burger.getAttribute("aria-expanded") === "true" && menu.classList.contains("open"));
+
+  click(menu.querySelector("a"));
+  check("tapping a link closes it",
+    burger.getAttribute("aria-expanded") === "false" && !menu.classList.contains("open"));
+
+  click(d.querySelector('.lang button[data-lang="pl"]'));
+  const plLabels = [...menu.querySelectorAll("a")].map((a) => a.textContent);
+  check("the phone menu follows the language", plLabels.some((t) => t.includes("Pobierz")),
+    plLabels.join(" | "));
+  check("switching language keeps every link", menu.querySelectorAll("a").length === 7,
+    menu.querySelectorAll("a").length);
+
+  // ── report ─────────────────────────────────────────────────────────────
+  for (const r of results) {
+    console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.note ? "  → " + r.note : ""}`);
+  }
+  const failed = results.filter((r) => !r.ok).length;
+  console.log(`\n${results.length - failed}/${results.length} passed`);
+  process.exit(failed ? 1 : 0);
+}, 10);
