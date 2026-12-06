@@ -1210,11 +1210,27 @@ def cmd_memory(args: argparse.Namespace) -> int:
 
 
 def cmd_network(args: argparse.Namespace) -> int:
-    """Who is on this network. Reads; does not scan unless asked."""
-    from . import netwatch
+    """Who is on this network — and, with --watch, what changed since last time."""
+    from . import netsentinel, netwatch
 
     report = netwatch.report(probe_ports=args.probe)
     print(netwatch.summary(report))
+
+    # getattr with defaults: this function is called by tests and by the agent
+    # with a hand-built namespace, and a new flag must not be a breaking change
+    # for callers that predate it.
+    if getattr(args, "watch", False):
+        comparison = netsentinel.scan_and_compare(report)
+        print(f"\n  {comparison.summary()}\n")
+        for change in comparison.changes:
+            print(f"  • {change.sentence()}")
+        if comparison.changes:
+            print()
+        for step in netsentinel.advise(comparison):
+            print(f"  → {step}")
+    elif getattr(args, "forget", False):
+        removed = netsentinel.forget_baseline()
+        print("  zapomniany obraz sieci" if removed else "  nie było czego zapomnieć")
     return 0
 
 
@@ -1491,6 +1507,10 @@ def build_parser() -> argparse.ArgumentParser:
     np = sub.add_parser("network", help="who is on this network (read-only)")
     np.add_argument("--probe", action="store_true",
                     help="also check which management ports answer (sends traffic)")
+    np.add_argument("--watch", action="store_true",
+                    help="compare with the last scan and report what changed")
+    np.add_argument("--forget", action="store_true",
+                    help="drop the remembered network and start over")
     np.set_defaults(func=cmd_network)
 
     mp = sub.add_parser("memory", help="free memory, or report how much is free")

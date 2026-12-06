@@ -34,7 +34,7 @@ def _sweep(subnet: str) -> List[str]:
     return alive
 
 
-def execute(deep: bool = False, **_: Any) -> Dict[str, Any]:
+def execute(deep: bool = False, watch: bool = True, **_: Any) -> Dict[str, Any]:
     require("network.read")
     info = system_mod.network_info()
     result: Dict[str, Any] = {"interface": info}
@@ -65,4 +65,18 @@ def execute(deep: bool = False, **_: Any) -> Dict[str, Any]:
             result["arp"] = [line.strip() for line in table.splitlines()[:40] if re.search(r"\d+\.\d+\.\d+\.\d+", line)]
         except (OSError, subprocess.TimeoutExpired):
             pass
+
+    if watch:
+        # A list answers "what is on the network"; a diff answers "did anything
+        # change", which is the question people actually ask. The comparison is
+        # best-effort: a scan that cannot remember must still report what it saw.
+        from ultron import netwatch, netsentinel
+
+        try:
+            report = netwatch.report()
+            comparison = netsentinel.scan_and_compare(report)
+            result["changes"] = comparison.to_dict()
+            result["changes"]["advice"] = netsentinel.advise(comparison)
+        except Exception as exc:  # noqa: BLE001 - reporting beats raising here
+            result["changes"] = {"error": f"{type(exc).__name__}: {exc}"[:160]}
     return result
