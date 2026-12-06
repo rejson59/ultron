@@ -310,3 +310,37 @@ def test_the_disk_rule_points_at_the_read_only_report():
     source = Path(watcher.__file__).read_text(encoding="utf-8")
     assert "ultron space" in source
     assert "ask 'co zajmuje" not in source
+
+
+# ── the tool table is written by hand, so it has to be checked ────────────
+def test_the_tool_table_matches_the_tools_the_agent_actually_has():
+    """The page's claim to honesty is "this is the whole list". A hand-written
+    table drifts the moment a tool is added, and it drifts silently — the page
+    keeps saying "twenty-three" with a straight face. This is the check that
+    makes the sentence true rather than merely written."""
+    import inspect
+
+    from ultron.agent import Agent
+
+    in_code = set(re.findall(r'name[\"\']?\s*:\s*[\"\'](ultron_[a-z_]+)', inspect.getsource(Agent._build_tools)))
+    assert len(in_code) >= 20, f"only found {len(in_code)} tools; the regex is wrong"
+
+    html = INDEX.read_text(encoding="utf-8")
+    table = html.split('id="tools"', 1)[1].split("</section>", 1)[0]
+    on_page = set(re.findall(r"<b>(ultron_[a-z_]+)</b>", table))
+
+    assert on_page == in_code, (
+        f"missing from the page: {sorted(in_code - on_page)}; "
+        f"on the page but not in the code: {sorted(on_page - in_code)}"
+    )
+
+
+def test_the_tool_count_on_the_page_matches_the_table():
+    """Both numbers are prose. They have to agree with the table, which has to
+    agree with the code (above)."""
+    html = INDEX.read_text(encoding="utf-8")
+    table = html.split('id="tools"', 1)[1].split("</section>", 1)[0]
+    count = len(re.findall(r"<b>ultron_[a-z_]+</b>", table))
+    spelled = {20: "Twenty", 21: "Twenty-one", 22: "Twenty-two", 23: "Twenty-three",
+               24: "Twenty-four", 25: "Twenty-five"}
+    assert f"{spelled[count]} tools" in table, f"the table has {count} rows but says something else"
