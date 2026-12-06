@@ -235,3 +235,77 @@ def test_the_network_subcommand_exists_with_a_probe_flag():
     args = parser.parse_args(["network", "--probe"])
     assert args.probe is True
     assert args.func is cli.cmd_network
+
+
+# ── the Windows paths, tested on every OS ─────────────────────────────────
+# CI runs this suite on Windows too, but a bug in the Windows branch would only
+# surface there — and only if the runner happens to have a real ARP table. These
+# drive the parsers with output captured from the tools they parse, so the
+# Windows branch is wrong or right everywhere it is built.
+_WINDOWS_ARP = """
+Interface: 192.168.1.50 --- 0x9
+  Internet Address      Physical Address      Type
+  192.168.1.1           08-00-27-aa-bb-01     dynamic
+  192.168.1.42          dc-a6-32-44-55-66     dynamic
+  192.168.1.255         ff-ff-ff-ff-ff-ff     static
+  224.0.0.22            01-00-5e-00-00-16     static
+  192.168.1.99          00-00-00-00-00-00     invalid
+"""
+
+
+def test_the_windows_arp_table_is_parsed_and_junk_dropped(monkeypatch):
+    import subprocess
+
+    monkeypatch.setattr(netwatch.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a, 0, _WINDOWS_ARP, ""))
+    found = netwatch._arp_table_windows()
+    ips = [n.ip for n in found]
+    assert "192.168.1.1" in ips
+    assert "192.168.1.42" in ips
+    # Broadcast and multicast are not devices, and a zero MAC is not a device.
+    assert "192.168.1.255" not in ips
+    assert "224.0.0.22" not in ips
+    assert "192.168.1.99" not in ips
+
+
+def test_windows_macs_are_normalised(monkeypatch):
+    import subprocess
+
+    monkeypatch.setattr(netwatch.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a, 0, _WINDOWS_ARP, ""))
+    found = netwatch._arp_table_windows()
+    node = next(n for n in found if n.ip == "192.168.1.42")
+    assert node.mac == "dc:a6:32:44:55:66"
+    assert netwatch.vendor_for(node.mac) == "Raspberry Pi"
+
+
+def test_the_windows_route_table_gives_the_gateway(monkeypatch):
+    import subprocess
+
+    route = (
+        "===========================================================================\n"
+        "IPv4 Route Table\n"
+        "          0.0.0.0          0.0.0.0      192.168.1.1    192.168.1.50     25\n"
+        "===========================================================================\n"
+    )
+    monkeypatch.setattr(netwatch, "os", type("os", (), {"name": "nt"}))
+    monkeypatch.setattr(netwatch.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a, 0, route, ""))
+    assert netwatch._default_gateway() == "192.168.1.1"
+
+
+def test_a_route_table_with_no_default_is_empty_not_wrong(monkeypatch):
+    import subprocess
+
+    monkeypatch.setattr(netwatch, "os", type("os", (), {"name": "nt"}))
+    monkeypatch.setattr(netwatch.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a, 0, "garbage\n", ""))
+    assert netwatch._default_gateway() == ""
+
+
+def test_a_missing_arp_tool_does_not_raise(monkeypatch):
+    def boom(*a, **k):
+        raise FileNotFoundError("arp")
+
+    monkeypatch.setattr(netwatch.subprocess, "run", boom)
+    assert netwatch._arp_table_windows() == []

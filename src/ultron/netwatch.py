@@ -257,10 +257,19 @@ def _arp_table_windows() -> List[Neighbour]:
         match = re.match(r"\s*([\d.]+)\s+([0-9a-f-]{17})\s+(\S+)", line, re.I)
         if not match:
             continue
-        ip, mac, kind = match.group(1), match.group(2), match.group(3).lower()
-        if kind in ("ff-ff-ff-ff-ff-ff", "0100.5e00.0001") or kind.startswith("01-00-5e"):
+        ip, raw_mac, kind = match.group(1), match.group(2).lower(), match.group(3).lower()
+        mac = raw_mac.replace("-", ":")
+        # The filter used to compare the *type* column ("dynamic") against a MAC
+        # address, so it never rejected anything: broadcast, multicast and the
+        # all-zero entry from an unanswered request all appeared as devices.
+        if raw_mac in ("ff-ff-ff-ff-ff-ff", "00-00-00-00-00-00"):
             continue
-        found.append(Neighbour(ip=ip, mac=mac.replace("-", ":").lower(), interface=interface))
+        if kind == "invalid":
+            continue
+        # IPv4 multicast lives at 01:00:5e:.. and IPv6 multicast at 33:33:..
+        if mac.startswith(("01:00:5e", "33:33")):
+            continue
+        found.append(Neighbour(ip=ip, mac=mac, interface=interface))
     return found
 
 

@@ -395,3 +395,58 @@ def test_every_watcher_observation_that_suggests_a_command_is_runnable():
     for command in _re.findall(r'command="([^"]+)"', source):
         first = command.split()[1] if command.startswith("ultron ") else command.split()[0]
         assert first in known, f"{command!r} starts with an unknown subcommand {first!r}"
+
+
+# ── the Windows paths, exercised on every OS ──────────────────────────────
+def test_launch_on_windows_asks_for_no_console_and_no_wait(monkeypatch):
+    """On Windows a plain Popen flashes a console window over the user's work
+    and holds a handle. Both flags are the difference between "opened my
+    editor" and "a black box blinked and the app is stuck"."""
+    import subprocess
+
+    seen = {}
+
+    def fake_popen(command, **kwargs):
+        seen["command"] = command
+        seen["kwargs"] = kwargs
+        return None
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(deskstate, "os", type("os", (), {"name": "nt"}))
+    assert deskstate._launch(["C:\\Apps\\code.exe"]) is True
+    assert "creationflags" in seen["kwargs"]
+    # DETACHED_PROCESS is 0x00000008: the child must outlive the request.
+    assert seen["kwargs"]["creationflags"] & 0x00000008
+
+
+def test_launch_on_posix_detaches_into_its_own_session(monkeypatch):
+    import subprocess
+
+    seen = {}
+
+    def fake_popen(command, **kwargs):
+        seen["kwargs"] = kwargs
+        return None
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(deskstate, "os", type("os", (), {"name": "posix"}))
+    deskstate._launch(["/usr/bin/x"])
+    assert seen["kwargs"]["start_new_session"] is True
+
+
+def test_a_program_that_cannot_start_is_reported_not_raised(monkeypatch):
+    import subprocess
+
+    def boom(*a, **k):
+        raise FileNotFoundError("no such program")
+
+    monkeypatch.setattr(subprocess, "Popen", boom)
+    assert deskstate._launch(["/nope/gone"]) is False
+
+
+def test_windows_style_editor_targets_parse(monkeypatch, tmp_path):
+    """`C:\\...\\Code.exe "D:\\repo"` has to come back as two arguments on
+    Windows paths, which contain backslashes the regex must not eat."""
+    assert deskstate._split_target(r'C:\Program Files\Code\Code.exe "D:\work\ultron"') == [
+        r"C:\Program Files\Code\Code.exe", r"D:\work\ultron",
+    ]
