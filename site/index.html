@@ -436,9 +436,29 @@
 <div class="out">  patch applied → verification → <span class="good">green</span></div>
 <div class="out">  backup 80ed8bb · rollback available as b090995</div>
 <div>&nbsp;</div>
+<div>&nbsp;</div>
+<div><span class="ps1">$</span> <span class="cmd">ultron space .</span> <span class="arg">--limit 3</span></div>
+<div class="out">  disk: 18.4 GB free of 20.3 GB</div>
+<div class="out">  looked at 9508 entries in 0.0s</div>
+<div class="out">      0.32 GB    6326 files  .venv        <span class="warn">cache</span></div>
+<div class="out">      0.02 GB    1479 files  node_modules  <span class="warn">cache</span></div>
+<div class="out">  <span class="good">nothing was removed, and there is no flag that would</span></div>
+<div>&nbsp;</div>
+<div><span class="ps1">$</span> <span class="cmd">ultron network</span></div>
+<div class="out">  network: 192.168.1.0/24  gateway 192.168.1.1</div>
+<div class="out">  192.168.1.1   aa:bb:cc:11:22:33  gateway  TP-Link</div>
+<div class="out">  192.168.1.42  dc:a6:32:44:55:66  Raspberry Pi</div>
+<div class="out">  <span class="good">Ports were not probed; run a probe to see what each device exposes.</span></div>
+<div>&nbsp;</div>
+<div><span class="ps1">$</span> <span class="cmd">ultron desk restore monday</span></div>
+<div class="out">  restoring 'monday' would:</div>
+<div class="out">    + C:\Program Files\Code\Code.exe "D:\work\ultron"  (VS Code on ultron)</div>
+<div class="out">    + chrome  (14 tab(s) recorded — opening them is one action you can decline)</div>
+<div class="out">  <span class="good">Nothing has been started. Add --apply to do it.</span></div>
+<div>&nbsp;</div>
 <div><span class="ps1">$</span> <span class="cmd">ultron update</span></div>
-<div class="out">  current: 0.2.0 · latest: 0.3.0</div>
-<div class="good">  downloaded, SHA-256 verified, restarting into 0.3.0</div>
+<div class="out">  current:  0.4.5  (mode: git)</div>
+<div class="out">  note:     source install — <span class="good">git pull &amp;&amp; pip install -e .</span></div>
       </div>
     </div>
   </div>

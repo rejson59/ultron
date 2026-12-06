@@ -172,3 +172,33 @@ def test_the_readme_mentions_every_top_level_command():
     internal = {"re"}
     missing = sorted(known - internal - {c for c in known if f"ultron {c}" in readme})
     assert not missing, f"the CLI has {missing}, the README never mentions them"
+
+
+# ── the terminal demo is not fiction ──────────────────────────────────────
+def test_the_demo_shows_the_current_version_not_an_old_one():
+    """It said 'current: 0.2.0 · latest: 0.3.0' while the package was 0.4.5.
+    A demo is a claim about what the program prints, so it has to age with it."""
+    import tomllib
+
+    version = tomllib.loads((INDEX.parent.parent / "pyproject.toml").read_text())["project"]["version"]
+    html = INDEX.read_text(encoding="utf-8")
+    assert f"current:  {version}" in html or f"current: {version}" in html, \
+        f"the demo does not show the real version ({version})"
+
+
+def test_the_demo_shows_that_a_restore_prints_a_plan_and_stops():
+    html = INDEX.read_text(encoding="utf-8")
+    assert "Nothing has been started. Add --apply to do it." in html
+
+
+def test_the_demo_says_the_disk_report_removes_nothing():
+    html = INDEX.read_text(encoding="utf-8")
+    assert "nothing was removed" in html
+
+
+def test_the_demo_does_not_pretend_a_network_scan_ran():
+    """The honest default is no probe; showing ports without --probe would
+    advertise behaviour the program does not have."""
+    html = INDEX.read_text(encoding="utf-8")
+    demo = html.split('class="term-body"', 1)[1].split("</div>\n    </div>", 1)[0]
+    assert "Ports were not probed" in demo
