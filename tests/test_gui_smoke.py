@@ -72,7 +72,9 @@ def test_the_window_has_a_place_to_show_what_it_noticed(qapp, isolated_home):
 
     window = UltronWindow()
     assert hasattr(window, "attention_bar")
-    assert window.attention_bar.isVisible() is False, "it must start silent"
+    # isHidden() is the bar's own decision; isVisible() also depends on the
+    # window being on a desktop, which a headless run never provides.
+    assert window.attention_bar.isHidden(), "it must start silent"
     window.close()
 
 
@@ -94,9 +96,14 @@ def test_an_observation_appears_with_its_command(qapp, isolated_home):
     observed = Observation(rule="disk_pressure", message="Na dysku zostało 3.2%.",
                            severity="urgent", action="ultron space")
     window.attention_bar.show_observation(observed, on_run=lambda o: None)
-    assert window.attention_bar.isVisible()
+    # `isVisible()` is False for a widget whose parent window has never been
+    # shown — Qt's visibility is the product of the whole chain, not just this
+    # widget. The question here is whether the bar *asked* to be visible, which
+    # is what the code controls; on a headless runner no window is shown at all,
+    # so asserting the composite would be testing the platform.
+    assert not window.attention_bar.isHidden()
     assert "3.2" in window.attention_bar.message.text()
-    assert window.attention_bar.action.isVisible()
+    assert not window.attention_bar.action.isHidden()
     window.close()
 
 
@@ -112,7 +119,7 @@ def test_dismissing_a_rule_stops_it_asking_again(qapp, isolated_home):
         on_run=lambda o: None,
     )
     window._dismiss_attention()
-    assert not window.attention_bar.isVisible()
+    assert window.attention_bar.isHidden(), "dismissing must hide the bar itself"
     assert "disk_pressure" in window._dismissed_rules
     window.close()
 
