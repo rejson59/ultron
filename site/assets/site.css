@@ -632,3 +632,83 @@ nav a.navlink { position: relative; }
   nav .wrap { gap: 16px; }
   .btn-gh { margin-left: 0; }
 }
+
+/* ── the hero scene ───────────────────────────────────────────────────────
+   Four states of what the agent is doing, stepped by scroll position. The
+   text is the content; the movement is decoration that only appears when the
+   reader is already moving. Without JS, state 0 stays visible. */
+.scene {
+  position: relative; z-index: 3; max-width: 760px; margin: 46px auto 0;
+  min-height: 96px; text-align: left;
+}
+.scene-stage { position: relative; min-height: 96px; }
+.scene-state {
+  position: absolute; inset: 0; opacity: 0; transform: translateY(10px);
+  transition: opacity .5s ease, transform .5s ease; pointer-events: none;
+}
+.scene-state.on { opacity: 1; transform: none; }
+.scene-state:first-child { position: relative; }
+.scene-state.on:not(:first-child) { position: absolute; }
+.scene-state:first-child { position: absolute; }
+.scene-state.on:first-child { position: relative; }
+.scene-tag {
+  font: 700 10px var(--mono); letter-spacing: 3px; text-transform: uppercase;
+  color: var(--amber); display: block; margin-bottom: 8px;
+}
+.scene-state p {
+  font-size: 15px; line-height: 1.6; color: var(--muted); max-width: 620px;
+}
+.scene-track {
+  display: flex; gap: 6px; margin-top: 22px; justify-content: center;
+}
+.scene-track i {
+  display: block; width: 26px; height: 2px; background: var(--line-hot);
+  transition: background .4s;
+}
+.scene-track i.on { background: var(--gold); }
+@media (prefers-reduced-motion: reduce) {
+  .scene-state { transition: none; }
+}
+
+/* ── quickstart: six steps, numbered, each with the command it runs ───────
+   Brahma puts this above everything, and it is the right call: someone who
+   has decided to try the thing wants the steps, not the philosophy. */
+.quick {
+  counter-reset: step; display: grid; gap: 0; margin-top: 44px;
+  border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+}
+.quick-step {
+  display: grid; grid-template-columns: 74px 1fr; gap: 0;
+  border-top: 1px solid var(--line); background: var(--panel);
+  transition: background .2s;
+}
+.quick-step:first-child { border-top: 0; }
+.quick-step:hover { background: var(--panel-2); }
+.quick-step .n {
+  counter-increment: step; display: flex; align-items: flex-start;
+  justify-content: center; padding-top: 20px;
+  font: 800 12px var(--mono); color: var(--deep); letter-spacing: 1px;
+  border-right: 1px solid var(--line); min-height: 100%;
+}
+.quick-step .n::before { content: "0" counter(step); }
+.quick-step .body { padding: 18px 22px; }
+.quick-step h4 {
+  font-size: 14.5px; font-weight: 650; color: var(--text); margin-bottom: 6px;
+}
+.quick-step p { font-size: 13.5px; color: var(--muted); margin-bottom: 10px; }
+.quick-step pre {
+  font: 12.5px var(--mono); color: var(--gold-hi); background: rgba(0,0,0,.35);
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px 13px;
+  overflow-x: auto; cursor: pointer; margin: 0;
+}
+.quick-step pre:hover { border-color: var(--line-hot); }
+.quick-step pre .c { color: var(--dim); }
+.quick-step .hint {
+  font: 9.5px var(--mono); letter-spacing: 1.5px; color: var(--dim);
+  text-transform: uppercase; margin-top: 6px;
+}
+@media (max-width: 620px) {
+  .quick-step { grid-template-columns: 1fr; }
+  .quick-step .n { justify-content: flex-start; padding: 14px 20px 0; border-right: 0; min-height: 0; }
+  .quick-step .body { padding-top: 8px; }
+}

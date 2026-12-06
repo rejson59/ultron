@@ -206,6 +206,78 @@
   // handlers to the same button, and every toggle would cancel itself out.
   let wired = false;
 
+  // ── the hero scene ─────────────────────────────────────────────────────
+  // Four states stepped by how far the reader has scrolled through the hero,
+  // not by a timer. Motion the reader did not ask for is the thing
+  // prefers-reduced-motion exists to stop; with it set, this stays on the
+  // first state and the text is still complete.
+  function wireScene() {
+    const scene = document.getElementById("scene");
+    if (!scene) return;
+    const states = scene.querySelectorAll(".scene-state");
+    const dots = scene.querySelectorAll(".scene-track i");
+    if (!states.length) return;
+
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let current = 0;
+
+    const show = (index) => {
+      if (index === current) return;
+      current = index;
+      states.forEach((el, i) => el.classList.toggle("on", i === index));
+      dots.forEach((el, i) => el.classList.toggle("on", i === index));
+    };
+    states[0].classList.add("on");
+
+    if (reduced) return;
+
+    let queued = false;
+    const paint = () => {
+      queued = false;
+      const rect = scene.getBoundingClientRect();
+      const span = window.innerHeight * 1.15;
+      // 0 at the moment the scene enters from below, 1 when it leaves upward.
+      const progress = Math.min(1, Math.max(0, (window.innerHeight - rect.top) / span));
+      show(Math.min(states.length - 1, Math.floor(progress * states.length)));
+    };
+    window.addEventListener("scroll", () => {
+      if (!queued) { queued = true; requestAnimationFrame(paint); }
+    }, { passive: true });
+    window.addEventListener("resize", paint, { passive: true });
+    paint();
+  }
+
+  // ── quickstart commands ────────────────────────────────────────────────
+  // The step blocks are <pre> with data-copy, not the .cmd-card shape: they
+  // are multi-line and already look like a terminal, so clicking the block
+  // itself is the obvious gesture.
+  function wireQuickStart() {
+    document.querySelectorAll(".quick-step pre[data-copy]").forEach((block) => {
+      block.addEventListener("click", async () => {
+        const text = block.dataset.copy.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+        const hint = block.parentElement.querySelector(".hint");
+        try {
+          await navigator.clipboard.writeText(text);
+          if (hint) {
+            hint.textContent = "COPIED";
+            hint.style.color = "var(--ok)";
+            window.clearTimeout(hint._t);
+            hint._t = window.setTimeout(() => {
+              hint.textContent = document.documentElement.lang === "pl" ? "kliknij, aby skopiować" : "click to copy";
+              hint.style.color = "";
+            }, 1400);
+          }
+        } catch (_) {
+          const range = document.createRange();
+          range.selectNodeContents(block);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     if (wired) return;
     wired = true;
@@ -220,6 +292,8 @@
     wireRail();
     wireSectionState();
     wireMenu();
+    wireScene();
+    wireQuickStart();
     const year = document.getElementById("year");
     if (year) year.textContent = new Date().getFullYear();
   });

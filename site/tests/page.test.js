@@ -75,11 +75,15 @@ check("English comes back",
   d.querySelector("#capabilities .eyebrow span").textContent === "Capabilities");
 
 // ── the command book ─────────────────────────────────────────────────────
-const card = d.querySelector("[data-copy]");
+// Two shapes carry data-copy now: the command book (.cmd-card, with a badge)
+// and the quickstart steps (<pre>, with a hint line). Both must copy.
+const card = d.querySelector(".cmd-card [data-copy]");
 const wanted = card.dataset.copy;
 click(card);
 check("the command cards hold fifteen real commands", d.querySelectorAll(".cmd-card").length === 15,
   d.querySelectorAll(".cmd-card").length);
+check("the quickstart has six steps", d.querySelectorAll(".quick-step").length === 6,
+  d.querySelectorAll(".quick-step").length);
 
 setTimeout(() => {
   check("clicking a command copies it", window.__copied === wanted, window.__copied);
@@ -96,11 +100,23 @@ setTimeout(() => {
   check("sections are numbered from one without gaps",
     nums.every((v, i) => v === i + 1), nums.join(","));
 
+  // ── the quickstart copies what it shows ────────────────────────────────
+  const step = d.querySelector(".quick-step pre[data-copy]");
+  click(step);
+  const expected = step.dataset.copy.replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  check("a quickstart step copies its command", window.__copied === expected, window.__copied);
+  check("the copied text is usable, not HTML-escaped", !window.__copied.includes("&amp;"),
+    window.__copied);
+
   // ── the phone menu ─────────────────────────────────────────────────────
   const menu = d.getElementById("menu");
   const burger = d.querySelector(".burger");
-  check("the phone menu is built from the desktop links", menu.querySelectorAll("a").length === 7,
-    menu.querySelectorAll("a").length + " links");
+  // The count is whatever the desktop nav has: hard-coding it means every new
+  // section breaks a test that has nothing to say about sections.
+  const desktopLinks = d.querySelectorAll("nav .links a.navlink").length;
+  check("the phone menu is built from the desktop links",
+    menu.querySelectorAll("a").length === desktopLinks,
+    `${menu.querySelectorAll("a").length} vs ${desktopLinks}`);
 
   click(burger);
   check("the burger opens the sheet",
@@ -114,7 +130,7 @@ setTimeout(() => {
   const plLabels = [...menu.querySelectorAll("a")].map((a) => a.textContent);
   check("the phone menu follows the language", plLabels.some((t) => t.includes("Pobierz")),
     plLabels.join(" | "));
-  check("switching language keeps every link", menu.querySelectorAll("a").length === 7,
+  check("switching language keeps every link", menu.querySelectorAll("a").length === desktopLinks,
     menu.querySelectorAll("a").length);
 
   // ── report ─────────────────────────────────────────────────────────────
