@@ -30,6 +30,31 @@ INDEX = ROOT / "site" / "index.html"
 BEGIN = "<!-- BEGIN GENERATED COMMANDS -->"
 END = "<!-- END GENERATED COMMANDS -->"
 
+#: The heading above the table states a count in words. It was hand-written
+#: ("All thirty-eight") and went stale the moment a command was added, which is
+#: the same drift the table itself was generated to stop. Both are stamped now.
+NUMBER_WORDS = {
+    30: ("thirty", "trzydzieści"),
+    31: ("thirty-one", "trzydzieści jeden"),
+    32: ("thirty-two", "trzydzieści dwa"),
+    33: ("thirty-three", "trzydzieści trzy"),
+    34: ("thirty-four", "trzydzieści cztery"),
+    35: ("thirty-five", "trzydzieści pięć"),
+    36: ("thirty-six", "trzydzieści sześć"),
+    37: ("thirty-seven", "trzydzieści siedem"),
+    38: ("thirty-eight", "trzydzieści osiem"),
+    39: ("thirty-nine", "trzydzieści dziewięć"),
+    40: ("forty", "czterdzieści"),
+    41: ("forty-one", "czterdzieści jeden"),
+    42: ("forty-two", "czterdzieści dwa"),
+    43: ("forty-three", "czterdzieści trzy"),
+    44: ("forty-four", "czterdzieści cztery"),
+    45: ("forty-five", "czterdzieści pięć"),
+}
+
+BEGIN_HEADING = "<!-- BEGIN GENERATED HEADING -->"
+END_HEADING = "<!-- END GENERATED HEADING -->"
+
 #: One line per command in the page's own words. The parser's `help` strings
 #: are terse ("tail the audit trail"); these say what the command is *for*,
 #: which is what a reader deciding whether to run it needs. A command with no
@@ -83,6 +108,8 @@ PLAIN: dict[str, Tuple[str, str]] = {
                     "Czego może dotykać i jak to zmienić"),
     "rea": ("Reverse-engineer an app with evidence (via the REA MCP server)",
             "Zreversuj aplikację z dowodami (przez serwer REA MCP)"),
+    "reinstall": ("Delete every previous Ultron, then install this build cleanly",
+                  "Usuń każdą poprzednią wersję i zainstaluj ten build od nowa"),
     "routes": ("What is answered locally, without a model",
                "Co jest odpowiadane lokalnie, bez modelu"),
     "routine": ("Scheduled habits that run on their own", "Zaplanowane nawyki, które działają same"),
@@ -150,6 +177,22 @@ def render() -> str:
     return "\n".join(lines)
 
 
+def render_heading() -> str:
+    """The section heading, with both counts taken from the parser."""
+    rows = commands()
+    english, polish = NUMBER_WORDS.get(
+        len(rows), (f"{len(rows)}", f"{len(rows)}")
+    )
+    return (
+        BEGIN_HEADING + "\n"
+        "        <h2 data-html=\"1\"\n"
+        f'            data-en="Every command, worth knowing. <em>All {english}, generated from the parser.</em>"\n'
+        f'            data-pl="Każda komenda warta poznania. <em>Wszystkie {polish}, wygenerowane z parsera.</em>">'
+        f"Every command, worth knowing. <em>All {english}, generated from the parser.</em></h2>\n"
+        + END_HEADING
+    )
+
+
 def write(target: Path = INDEX) -> bool:
     """Replace the generated block. Returns True when the file changed."""
     text = target.read_text(encoding="utf-8")
@@ -164,6 +207,11 @@ def write(target: Path = INDEX) -> bool:
         if marker not in text:
             raise SystemExit("cannot find where to insert the reference table")
         updated = text.replace(marker, block + "\n\n" + marker, 1)
+    heading_pattern = re.compile(
+        re.escape(BEGIN_HEADING) + r".*?" + re.escape(END_HEADING), re.DOTALL
+    )
+    if heading_pattern.search(updated):
+        updated = heading_pattern.sub(lambda _: render_heading(), updated)
     if updated == text:
         return False
     target.write_text(updated, encoding="utf-8")

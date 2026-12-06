@@ -80,6 +80,26 @@ jobs:
           $DEADLINE "./dist/$NAME" doctor || echo "doctor reported problems (not fatal)"
           # `setup --help` proves the installer is wired into the binary.
           $DEADLINE "./dist/$NAME" setup --help > /dev/null
+          # `reinstall` prints its plan without needing a frozen build, and it
+          # is the command a user runs when the app will not start.
+          $DEADLINE "./dist/$NAME" reinstall --help > /dev/null
+
+          # The window. A downloaded .exe that starts, finds no PyQt6 and exits
+          # is exactly what v0.4.5 shipped: `.[all]` did not include the GUI, so
+          # the release built without it and nothing on the page failed. The
+          # binary itself is asked, not the source tree.
+          #
+          # Only the "PyQt6 nie jest w tym buildzie" wording fails the job. On
+          # Linux a runner with no X11 reports a different line — a missing
+          # system library on *that* machine, not a missing package in the
+          # archive — and failing the release for it would block shipping a
+          # build that is fine for everyone else.
+          GUI_REPORT="$($DEADLINE "./dist/$NAME" doctor | grep -E "^gui:" || true)"
+          echo "$GUI_REPORT"
+          if echo "$GUI_REPORT" | grep -q "PyQt6 nie jest w tym buildzie"; then
+            echo "::error::this build has no PyQt6 — every download would start and exit"
+            exit 1
+          fi
 
           # A crash in a first-run helper used to be swallowed by a windowed
           # build: no console, so the traceback went nowhere and the app simply

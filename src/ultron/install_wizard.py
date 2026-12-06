@@ -106,6 +106,16 @@ def run_wizard() -> int:
     options.pack(fill="x")
     shortcut_var = tk.BooleanVar(value=True)
     ttk.Checkbutton(options, text="Dodaj skrót do menu Start", variable=shortcut_var).pack(anchor="w")
+
+    # Fresh install by default, because the person running a setup program
+    # usually has an old one that stopped working. Left as an unchecked option
+    # for the one case where keeping a previous folder is deliberate.
+    clean_var = tk.BooleanVar(value=True)
+    ttk.Checkbutton(
+        options,
+        text="Usuń wszystkie stare wersje Ultrona i zainstaluj od nowa",
+        variable=clean_var,
+    ).pack(anchor="w")
     tk.Label(
         options,
         text="Twoje dane (pamięć, klucze, uprawnienia) zostają w %USERPROFILE%\\.ultron\n"
@@ -141,9 +151,12 @@ def run_wizard() -> int:
         launch_check.pack(side="right", padx=10)
         messagebox.showerror("Ultron", f"Instalacja nie udała się:\n\n{exc}")
 
-    def worker(target: Path, shortcuts: bool) -> None:
+    def worker(target: Path, shortcuts: bool, clean: bool) -> None:
         try:
-            result = installer.install(target, create_shortcuts=shortcuts, report=append)
+            if clean:
+                result = installer.reinstall(target, create_shortcuts=shortcuts, report=append)
+            else:
+                result = installer.install(target, create_shortcuts=shortcuts, report=append)
         except Exception as exc:  # shown, never swallowed
             # Bind through the default argument: the closure outlives this frame.
             root.after(0, lambda error=exc: fail(error))
@@ -175,8 +188,14 @@ def run_wizard() -> int:
             return
         install_btn.configure(state="disabled", text="Instaluję…")
         launch_check.pack_forget()
+        if clean_var.get():
+            append("Czyszczę stare instalacje, potem instaluję od nowa.")
         append(f"Instaluję do: {target}")
-        threading.Thread(target=worker, args=(target, shortcut_var.get()), daemon=True).start()
+        threading.Thread(
+            target=worker,
+            args=(target, shortcut_var.get(), clean_var.get()),
+            daemon=True,
+        ).start()
 
     install_btn.configure(command=start)
     install_btn.pack(side="right")
@@ -233,3 +252,131 @@ def _launch_installed(target: Path) -> Optional[subprocess.Popen]:
 def needs_install() -> bool:
     """A frozen build that has not been installed yet should offer to install."""
     return installer.is_frozen() and not installer.is_installed()
+
+
+# ── the other half of "it does nothing": which window to open ─────────
+def gui_available() -> bool:
+    """Whether this build carries the desktop shell *and* can display it.
+
+    Two separate questions that a user experiences as one. PyQt6 missing means
+    a build without the GUI; PyQt6 present but the platform library missing (a
+    Linux box with no ``libxkbcommon``) means a GUI that no one can open. A
+    start-up that only knows "the import failed" cannot tell the user which one
+    they have, and the fix is different for each.
+    """
+    try:
+        import PyQt6.QtWidgets  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def gui_import_error() -> Optional[str]:
+    """Why the desktop shell is unavailable, in one line, for the dialog."""
+    try:
+        import PyQt6.QtWidgets  # noqa: F401
+    except Exception as exc:
+        return f"{type(exc).__name__}: {exc}"
+    return None
+
+
+def browser_ui_available() -> bool:
+    """The phone PWA ships inside the package, so this is almost always true."""
+    try:
+        from .paths import ultron_home  # noqa: F401
+        from pathlib import Path
+
+        return (Path(__file__).resolve().parent / "web" / "index.html").is_file()
+    except Exception:
+        return False
+
+
+def choose_start_mode() -> str:
+    """Ask how Ultron should start, then return the answer.
+
+    Returns one of ``"gui"``, ``"browser"``, ``"reinstall"`` or ``"quit"``.
+
+    The dialog exists because a downloaded build without PyQt6 used to start,
+    find no window to open, print the explanation to a log file nobody reads
+    and exit — indistinguishable from a crash. Asking the question once is
+    cheaper than every user reading a log.
+    """
+    if not _ui_available():
+        return "gui" if gui_available() else "browser"
+
+    import tkinter as tk
+    from tkinter import ttk
+
+    root = tk.Tk()
+    root.title("Ultron — uruchamianie")
+    root.geometry("620x400")
+    root.minsize(560, 360)
+
+    choice = {"value": "quit"}
+
+    tk.Label(
+        root,
+        text="ULTRON",
+        font=("Segoe UI", 22, "bold"),
+        fg="#c8a24a",
+        bg="#111114",
+        pady=14,
+    ).pack(fill="x")
+
+    body = tk.Frame(root, padx=22, pady=16)
+    body.pack(fill="both", expand=True)
+
+    tk.Label(
+        body,
+        text="Jak chcesz uruchomić Ultrona?",
+        font=("Segoe UI", 12, "bold"),
+        anchor="w",
+    ).pack(fill="x", pady=(0, 10))
+
+    if gui_available():
+        ttk.Button(
+            body,
+            text="Otwórz okno aplikacji (zalecane)",
+            command=lambda: (choice.update(value="gui"), root.destroy()),
+        ).pack(fill="x", pady=4)
+    else:
+        problem = gui_import_error() or "nieznany powód"
+        reason = tk.Label(
+            body,
+            text="Ten build nie zawiera części graficznej (PyQt6).\n"
+            f"Szczegół: {problem[:160]}",
+            justify="left",
+            anchor="w",
+            fg="#b3261e",
+        )
+        reason.pack(fill="x", pady=(0, 8))
+
+    if browser_ui_available():
+        ttk.Button(
+            body,
+            text="Otwórz w przeglądarce (działa bez PyQt6)",
+            command=lambda: (choice.update(value="browser"), root.destroy()),
+        ).pack(fill="x", pady=4)
+
+    ttk.Button(
+        body,
+        text="Usuń stare wersje i zainstaluj od nowa",
+        command=lambda: (choice.update(value="reinstall"), root.destroy()),
+    ).pack(fill="x", pady=4)
+
+    ttk.Button(body, text="Zamknij", command=root.destroy).pack(fill="x", pady=4)
+
+    tk.Label(
+        body,
+        text="Adres przeglądarkowy wypisze się w konsoli po wyborze drugiej opcji.\n"
+        "Reinstalacja nie rusza Twojej pamięci, kluczy ani uprawnień.",
+        justify="left",
+        anchor="w",
+        fg="#666",
+    ).pack(fill="x", pady=(14, 0))
+
+    root.lift()
+    root.attributes("-topmost", True)
+    root.after(300, lambda: root.attributes("-topmost", False))
+    root.mainloop()
+    return choice["value"]

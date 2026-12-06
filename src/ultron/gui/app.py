@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
     QDialog,
+    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -430,6 +431,12 @@ class UltronWindow(QMainWindow):
         self.malfunction = MalfunctionBanner()
         layout.addWidget(self.malfunction)
 
+        # An app with no key answers nothing, and an empty chat box looks the
+        # same whether it is waiting for you or incapable of replying. Say it on
+        # the window at start, not after the first message fails.
+        self.no_provider_banner = self._build_no_provider_banner()
+        layout.addWidget(self.no_provider_banner)
+
         # What the watcher has noticed, where a person using the window can
         # actually see it. Before this, observations existed in the terminal
         # and in /api/attention/check, and the window showed a chat box.
@@ -684,6 +691,37 @@ class UltronWindow(QMainWindow):
             self.tabs.setCurrentIndex(0)
             self.input.setText(f"use the skill {name}")
             self.input.setFocus()
+
+    def _build_no_provider_banner(self) -> QFrame:
+        """One visible line when there is no model to answer with.
+
+        Every other part of this window is decoration without a provider: the
+        tabs open, the input accepts text, and nothing comes back. The banner
+        names the file to edit and the command that verifies it.
+        """
+        frame = QFrame()
+        frame.setObjectName("card")
+        frame.setStyleSheet(
+            f"QFrame#card {{ background:{theme.PANEL}; border:1px solid {theme.AMBER}; border-radius:10px; }}"
+        )
+        layout = QVBoxLayout(frame)
+        layout.setContentsMargins(14, 10, 14, 10)
+        title = QLabel("NO MODEL CONFIGURED — nothing can answer you yet")
+        title.setStyleSheet(
+            f"color:{theme.AMBER}; font-weight:700; font-size:12px; letter-spacing:1px;"
+        )
+        title.setWordWrap(True)
+        detail = QLabel(
+            "Ultron needs one provider key. Put it in .env next to the app (see .env.example), "
+            "or install a local model. Then run `ultron doctor` — it names the provider it found."
+        )
+        detail.setWordWrap(True)
+        detail.setStyleSheet(f"color:{theme.TEXT}; font-size:11px;")
+        layout.addWidget(title)
+        layout.addWidget(detail)
+        if self.settings.available_providers():
+            frame.hide()
+        return frame
 
     def _on_failure(self, message: str) -> None:
         self.transcript.add_error(message)
