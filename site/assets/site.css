@@ -1017,3 +1017,7 @@ nav a.navlink { position: relative; }
   border-top: 1px dashed var(--line);
   padding-top: 12px;
 }
+
+/* Spacing after the briefing block. A class, not an inline style: inline wins
+   over every media query, which is how a layout becomes unmaintainable. */
+.after-brief { margin-top: 26px; }
