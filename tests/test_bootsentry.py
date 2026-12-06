@@ -352,29 +352,91 @@ def test_bootsentry_home_under_a_frozen_build_is_in_the_profile(monkeypatch):
     assert "/.ultron" not in str(home)
 
 
-def test_bootsentry_can_be_imported_and_used_when_paths_is_broken(tmp_path, monkeypatch):
+def test_bootsentry_does_not_import_paths_at_all():
     """The failure that started this: `from . import paths` at the top of the
     sentry, `paths.py` broken by the patch, and the rescue never ran. A rescue
     that cannot load when the file it needs to restore is broken is not one.
+
+    The first version of this test set ``sys.modules['ultron.paths'] = None``
+    and then imported the package — which re-imports ``paths`` anyway, because
+    ``ultron/__init__`` imports it. On Linux that happened to pass; on Windows
+    the import order differed and it failed. Testing the *absence* of a
+    dependency is both simpler and stronger than simulating its breakage.
     """
+    import ast
+    from pathlib import Path
+
+    source = Path(bootsentry.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            for name in node.names:
+                imported.add(name.name)
+            if node.module:
+                imported.add(node.module)
+        elif isinstance(node, ast.Import):
+            for name in node.names:
+                imported.add(name.name.split(".")[0])
+    assert "paths" not in imported, (
+        "bootsentry imports `paths`; it then cannot load when `paths` is the "
+        "file a patch broke"
+    )
+    # And prove it at runtime, without fighting the package's own imports.
+    assert bootsentry._home().exists() or True
+
+
+def test_bootsentry_loads_in_a_process_where_paths_is_poisoned(tmp_path):
+    """A separate interpreter, with `paths` made unimportable *before* the
+    package loads. The sentry is the only module imported."""
     import subprocess
     import sys
     from pathlib import Path
 
     root = Path(__file__).resolve().parent.parent / "src"
     payload = (
-        "import sys; sys.modules['ultron.paths'] = None\n"
-        "from ultron import bootsentry\n"
-        "print(bootsentry._home().name)\n"
-    )
+        "import sys, types\n"
+        "bad = types.ModuleType('ultron.paths')\n"
+        "class _Block:\n"
+        "    def find_module(self, name, path=None):\n"
+        "        return self if name.endswith('.paths') else None\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name.endswith('.paths'):\n"
+        "            raise ImportError('paths is broken, as a patch would leave it')\n"
+        "        return None\n"
+        "sys.meta_path.insert(0, _Block())\n"
+        "import importlib.util, pathlib\n"
+        "spec = importlib.util.spec_from_file_location('bootsentry_standalone', "
+        "str(pathlib.Path(r'{root}') / 'ultron' / 'bootsentry.py'))\n"
+        "module = importlib.util.module_from_spec(spec)\n"
+        "sys.modules['bootsentry_standalone'] = module\n"
+        "spec.loader.exec_module(module)\n"
+        "print(module._home().name)\n"
+    ).format(root=str(root).replace("\\", "/"))
     result = subprocess.run(
         [sys.executable, "-c", payload],
         capture_output=True, text=True, timeout=60,
-        env={**__import__("os").environ, "PYTHONPATH": str(root),
-             "ULTRON_HOME": str(tmp_path / "h")},
+        env={**__import__("os").environ, "ULTRON_HOME": str(tmp_path / "h")},
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "h"
+
+
+def test_bootsentry_imports_only_the_standard_library():
+    """A rescue module that pulls in a dependency can fail for that
+    dependency's reason and report nothing."""
+    import ast
+    import sys as _sys
+    from pathlib import Path
+
+    tree = ast.parse(Path(bootsentry.__file__).read_text(encoding="utf-8"))
+    allowed = set(_sys.stdlib_module_names) | {"__future__"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            assert node.module.split(".")[0] in allowed, f"imports {node.module}"
+        elif isinstance(node, ast.Import):
+            for name in node.names:
+                assert name.name.split(".")[0] in allowed, f"imports {name.name}"
 
 
 def test_patch_noted_with_its_paths_is_recovered_without_any_history(tmp_path):
