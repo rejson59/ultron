@@ -860,6 +860,51 @@ def cmd_desk(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_whoami(args: argparse.Namespace) -> int:
+    """What the assistant knows about you — and what it has promised not to guess."""
+    from . import owner as owner_module
+
+    owner = owner_module.load()
+
+    if args.whoami_action == "set":
+        if not args.key:
+            print("whoami set needs a field: " + ", ".join(owner_module.FIELDS))
+            return 2
+        if args.key not in owner_module.FIELDS:
+            print(f"whoami: unknown field {args.key!r}. Known: {', '.join(owner_module.FIELDS)}")
+            return 2
+        owner.tell(args.key, " ".join(args.value or []))
+        owner_module.save(owner)
+        print(f"remembered: {args.key} = {owner.get(args.key) or '(cleared)'}")
+        return 0
+
+    if args.whoami_action == "forget":
+        removed = owner.forget(args.key)
+        owner_module.save(owner)
+        if removed:
+            print("forgotten: " + ", ".join(removed))
+        else:
+            print("nothing to forget")
+        return 0
+
+    if owner.is_empty():
+        print("I do not know anything about you yet, and I will not guess.")
+        for key, purpose in owner_module.FIELDS.items():
+            print(f"  {key:10} {purpose}")
+        print("\nTell me with: ultron whoami set name '...'")
+        return 0
+
+    print(owner.describe())
+    for key, value in owner.fields.items():
+        if value.value:
+            print(f"  {key:10} {value.value}   [{value.source}]")
+    unknown = [k for k, f in owner.fields.items() if not f.value]
+    if unknown:
+        print(f"  not said:  {', '.join(unknown)}")
+    print("\nThis block, and only this block, goes into the prompt. `ultron whoami forget` clears it.")
+    return 0
+
+
 def cmd_clipboard(args: argparse.Namespace) -> int:
     """What is on the clipboard — and, with --watch, when it becomes askable."""
     from . import clipboard_watch
@@ -1185,6 +1230,12 @@ def build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--release", action="store_true",
                     help="trim working sets and measure the difference")
     mp.set_defaults(func=cmd_memory)
+
+    wp = sub.add_parser("whoami", help="what the assistant knows about you, and what it will not guess")
+    wp.add_argument("whoami_action", choices=["show", "set", "forget"], nargs="?", default="show")
+    wp.add_argument("key", nargs="?", default=None)
+    wp.add_argument("value", nargs="*")
+    wp.set_defaults(func=cmd_whoami)
 
     cp = sub.add_parser("clipboard", help="what is on the clipboard, or watch it")
     cp.add_argument("--watch", action="store_true",

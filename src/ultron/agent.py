@@ -379,6 +379,27 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_whoami",
+                    "description": (
+                        "What the user has told you about themselves, and what they "
+                        "have not. Never returns a guess: an inferred value is listed "
+                        "as unknown. Use `set` only when the user explicitly asks you "
+                        "to remember something about them."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "action": {"type": "STRING", "enum": ["show", "set", "forget"]},
+                            "field": {"type": "STRING", "enum": ["name", "pronouns", "language", "context"]},
+                            "value": {"type": "STRING"},
+                        },
+                        "required": ["action"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_clipboard",
                     "description": (
                         "What is on the clipboard, and whether it looks like a "
@@ -775,6 +796,25 @@ class Agent:
             if action == "files":
                 return {"files": space_mod.biggest_files(root)}
             return space_mod.scan(root).to_dict()
+        if name == "ultron_whoami":
+            from . import owner as owner_module
+
+            note("tool", tool=name, action="whoami")
+            owner = owner_module.load()
+            action = (args.get("action") or "show").lower()
+            if action == "forget":
+                removed = owner.forget(args.get("field"))
+                owner_module.save(owner)
+                return {"forgotten": removed}
+            if action == "set":
+                field = (args.get("field") or "").strip()
+                if field not in owner_module.FIELDS:
+                    return {"error": f"unknown field {field!r}",
+                            "known": list(owner_module.FIELDS)}
+                owner.tell(field, args.get("value") or "")
+                owner_module.save(owner)
+            return {"known": owner.known(), "unknown": [
+                k for k, f in owner.fields.items() if not f.value]}
         if name == "ultron_clipboard":
             from . import clipboard_watch
             from .permissions import require
