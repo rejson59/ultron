@@ -725,6 +725,23 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_triage_tests",
+                    "description": (
+                        "Run the tests, then group failures by cause with one next step each. "
+                        "rerun=true tells a flaky test from a broken one."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "command": {"type": "STRING", "description": "Test command; defaults to pytest -q."},
+                            "rerun": {"type": "BOOLEAN", "description": "Run twice; mark what only passes the second time."},
+                        },
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_review_code",
                     "description": (
                         "Review code and point at lines: bare excepts that hide bugs, mutable "
@@ -1013,6 +1030,25 @@ class Agent:
             if action == "set_brightness":
                 return hardware.set_brightness(float(args.get("percent", 50)))
             return hardware.capabilities()
+        if name == "ultron_triage_tests":
+            import subprocess
+            import sys
+
+            from . import triage
+
+            note("tool", tool=name)
+            command = args.get("command") or f"{sys.executable} -m pytest -q"
+            first = subprocess.run(command, shell=True, capture_output=True, text=True, timeout=1800)
+            report = triage.parse(first.stdout + first.stderr, first.returncode)
+            if args.get("rerun") and report.failures:
+                again = subprocess.run(command, shell=True, capture_output=True, text=True, timeout=1800)
+                report = triage.merge_first_and_second(
+                    triage.parse(first.stdout + first.stderr, first.returncode),
+                    triage.parse(again.stdout + again.stderr, again.returncode),
+                )
+            payload = report.to_dict()
+            payload["advice"] = triage.advise(report)
+            return payload
         if name == "ultron_review_code":
             from . import codereview
 

@@ -282,7 +282,8 @@ def test_the_hero_skill_count_matches_the_registry():
     spelled = {13: "Thirteen", 14: "Fourteen", 15: "Fifteen", 16: "Sixteen", 17: "Seventeen",
                18: "Eighteen", 19: "Nineteen", 20: "Twenty", 21: "Twenty-one",
                22: "Twenty-two", 23: "Twenty-three", 24: "Twenty-four", 25: "Twenty-five",
-               26: "Twenty-six", 27: "Twenty-seven", 28: "Twenty-eight", 29: "Twenty-nine"}
+               26: "Twenty-six", 27: "Twenty-seven", 28: "Twenty-eight", 29: "Twenty-nine",
+               30: "Thirty", 31: "Thirty-one", 32: "Thirty-two"}
     assert spelled[count] in hero, f"the hero does not say {spelled[count]} ({count} skills on disk)"
 
 
@@ -347,7 +348,8 @@ def test_the_tool_count_on_the_page_matches_the_table():
     count = len(re.findall(r"<b>ultron_[a-z_]+</b>", table))
     spelled = {20: "Twenty", 21: "Twenty-one", 22: "Twenty-two", 23: "Twenty-three",
                24: "Twenty-four", 25: "Twenty-five", 26: "Twenty-six", 27: "Twenty-seven",
-               28: "Twenty-eight", 29: "Twenty-nine"}
+               28: "Twenty-eight", 29: "Twenty-nine", 30: "Thirty", 31: "Thirty-one",
+               32: "Thirty-two", 33: "Thirty-three", 34: "Thirty-four"}
     assert f"{spelled[count]} tools" in table, f"the table has {count} rows but says something else"
 
 

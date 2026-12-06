@@ -580,6 +580,44 @@ def cmd_briefing(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_triage(args: argparse.Namespace) -> int:
+    """Run the tests, then say what broke and why — grouped by cause."""
+    import subprocess
+    import sys as _sys
+
+    from . import triage
+
+    command = args.command or f"{_sys.executable} -m pytest -q"
+    print(BANNER)
+    print(f"  $ {command}\n")
+    first = subprocess.run(command, shell=True, capture_output=True, text=True)
+    report = triage.parse(first.stdout + first.stderr, first.returncode)
+    if args.rerun and report.failures:
+        # One rerun is the cheapest way to tell "broken" from "flaky", and the
+        # two need completely different work.
+        second = subprocess.run(command, shell=True, capture_output=True, text=True)
+        report = triage.merge_first_and_second(
+            triage.parse(first.stdout + first.stderr, first.returncode),
+            triage.parse(second.stdout + second.stderr, second.returncode),
+        )
+
+    print(f"  {report.summary()}\n")
+    for cause, failures in report.by_cause().items():
+        print(f"  {cause} ({len(failures)})")
+        for failure in failures[:5]:
+            print(f"    • {failure.test}")
+            if failure.detail:
+                print(f"      {failure.detail}")
+        if len(failures) > 5:
+            print(f"    … i {len(failures) - 5} więcej")
+        print()
+    if report.flaky:
+        print(f"  niestabilne ({len(report.flaky)}): {', '.join(report.flaky[:5])}\n")
+    for step in triage.advise(report):
+        print(f"  → {step}")
+    return 0 if not report.failures and not report.flaky else 1
+
+
 def cmd_review(args: argparse.Namespace) -> int:
     """Review code the way a careful reader does: point at lines, name the risk."""
     from . import codereview
@@ -1565,6 +1603,11 @@ def build_parser() -> argparse.ArgumentParser:
     briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
     briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
     briefing_parser.set_defaults(func=cmd_briefing)
+
+    triage_parser = sub.add_parser("triage", help="run the tests and diagnose what broke, by cause")
+    triage_parser.add_argument("--command", default="", help="test command (default: this interpreter's pytest -q)")
+    triage_parser.add_argument("--rerun", action="store_true", help="run twice and mark what is flaky, not fixed")
+    triage_parser.set_defaults(func=cmd_triage)
 
     review_parser = sub.add_parser("review", help="review code: structural mistakes and risky diffs")
     review_parser.add_argument("path", nargs="?", default=".", help="file or folder (default: here)")
