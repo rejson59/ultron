@@ -162,10 +162,29 @@ def write_pptx(title: str, slides: List[Dict[str, str]], path: Optional[str] = N
 
 # ── PDF ─────────────────────────────────────────────────────────────────
 _FONT_CANDIDATES = {
-    "regular": ("DejaVuSans.ttf", "LiberationSans-Regular.ttf", "Arial.ttf", "arial.ttf"),
-    "bold": ("DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf", "Arial Bold.ttf", "arialbd.ttf"),
+    "regular": ("DejaVuSans.ttf", "LiberationSans-Regular.ttf", "Arial.ttf", "arial.ttf",
+                "Arial Unicode.ttf", "Arial Unicode MS.ttf"),
+    "bold": ("DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf", "Arial Bold.ttf", "arialbd.ttf",
+             "Arial Unicode.ttf"),
 }
-_FONT_DIRS = ("/usr/share/fonts/truetype/dejavu", "/usr/share/fonts/truetype/liberation", "/usr/share/fonts/TTF", "/Library/Fonts", "C:/Windows/Fonts")
+#: Where a font with Polish coverage actually lives on each platform.
+#: `/Library/Fonts` alone was not enough on macOS: the system UI fonts are in
+#: `/System/Library/Fonts`, and the first version of this list did not look
+#: there. The result was a Polish PDF rendered as "Wst?p" on every Mac — the
+#: fallback worked exactly as designed, and the design was invisible until CI
+#: ran on macOS and a diacritic came back as a question mark.
+_FONT_DIRS = (
+    "/usr/share/fonts/truetype/dejavu",
+    "/usr/share/fonts/truetype/liberation",
+    "/usr/share/fonts/TTF",
+    "/usr/share/fonts/truetype",
+    "/System/Library/Fonts",
+    "/System/Library/Fonts/Supplemental",
+    "/Library/Fonts",
+    str(Path.home() / "Library" / "Fonts"),
+    "C:/Windows/Fonts",
+    "C:/Users/Public/Documents/Fonts",
+)
 
 
 def find_unicode_font(bold: bool = False) -> Optional[Path]:
@@ -245,7 +264,11 @@ def write_pdf(title: str, content: str, path: Optional[str] = None, subtitle: st
             pdf.multi_cell(0, 6, clean(text), new_x="LMARGIN", new_y="NEXT")
             pdf.ln(1)
     pdf.output(str(target))
-    note = "" if unicode_ok else " (Unicode font not found — Polish diacritics transliterated)"
+    note = "" if unicode_ok else (
+        " — WARNING: no Unicode font was found on this machine, so Polish "
+        "characters were replaced and the text is wrong. Install a font "
+        "(fonts-dejavu on Linux) and write the file again"
+    )
     return DocumentResult(True, target, f"PDF: {pdf.pages_count} page(s){note}")
 
 

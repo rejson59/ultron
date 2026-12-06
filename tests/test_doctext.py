@@ -26,6 +26,35 @@ def workdir(tmp_path):
 
 
 # ── the formats it can read ───────────────────────────────────────────────
+def test_a_pdf_without_a_unicode_font_says_the_text_is_wrong(workdir, monkeypatch):
+    """The fallback works; the problem is that nobody knew it had run.
+
+    On macOS the font list did not look in /System/Library/Fonts, so a Polish
+    PDF came out as "Wst?p" — and the document was reported as a success. A
+    degraded result that says nothing is worse than a failure, because a
+    failure gets retried.
+    """
+    from ultron import documents as docs
+
+    monkeypatch.setattr(docs, "find_unicode_font", lambda bold=False: None)
+    made = docs.write_pdf("Test", "Wstęp", path=str(workdir / "deg.pdf"))
+    assert made.ok
+    assert "WARNING" in made.summary
+    assert "wrong" in made.summary
+
+
+def test_the_font_search_covers_where_fonts_actually_live():
+    """Not "does a font exist here" — this machine is not a Mac. It checks the
+    list of directories, which is the thing that was wrong."""
+    from ultron import documents as docs
+
+    joined = " ".join(str(d) for d in docs._FONT_DIRS)
+    assert "/System/Library/Fonts" in joined, "macOS keeps its fonts here"
+    assert "/System/Library/Fonts/Supplemental" in joined, "Arial lives in Supplemental"
+    assert "C:/Windows/Fonts" in joined
+    assert "truetype" in joined, "Linux distributions are not all Debian"
+
+
 def test_pdf_text_survives_polish_letters(workdir):
     """The reason `find_unicode_font` exists in documents.py. If extraction
     loses diacritics, the summary of a Polish contract is quietly wrong."""
