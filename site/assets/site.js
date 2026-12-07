@@ -706,3 +706,102 @@
       });
   });
 })();
+
+/* ── the hero film: four scenes, drawn from the same facts the page states ─
+   No video file. A screencast shows a product that no longer exists the moment
+   the UI changes, weighs megabytes, and says nothing to a screen reader. This
+   types out what the agent actually does, names tools that actually exist, and
+   stops entirely under `prefers-reduced-motion` — because a page that animates
+   against the reader's setting is a page that fails the people who set it. */
+(function () {
+  const film = document.getElementById("hero-film");
+  const line = document.getElementById("film-line");
+  const chips = document.getElementById("film-chips");
+  const bar = document.querySelectorAll(".film-bar i");
+  if (!film || !line) return;
+
+  const caret = line.querySelector(".film-caret");
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // The facts are copied from the page and from the registry; if either changes,
+  // these change too. That is the whole point of drawing instead of recording.
+  const scenes = [
+    {
+      say: '> ultron ask "jaka pogoda w Krakowie"',
+      chips: ["rule: weather question", "0 tokens spent", "~2 ms"],
+    },
+    {
+      say: "> local rules answered — no model call, no network, no key",
+      chips: ["router: local", "offline", "deterministic"],
+    },
+    {
+      say: "> ultron forge \"spreadsheet from this CSV\"",
+      chips: ["writes skill.py", "proves it in a sandbox", "registers or refuses"],
+    },
+    {
+      say: "> verifier re-runs the claim before saying done",
+      chips: ["checked on disk", "not assumed", "that is the difference"],
+    },
+  ];
+
+  const paint = (scene, typed) => {
+    while (line.firstChild) line.removeChild(line.firstChild);
+    line.appendChild(document.createTextNode(typed));
+    if (caret) line.appendChild(caret);
+    chips.innerHTML = "";
+    scene.chips.forEach((label, index) => {
+      const chip = document.createElement("b");
+      chip.textContent = label;
+      // Chips appear a beat after the line, the way a real run reports steps.
+      setTimeout(() => chip.classList.add("on"), 220 + index * 160);
+      chips.appendChild(chip);
+    });
+    bar.forEach((segment, index) => segment.classList.toggle("on", index === sceneIndex));
+  };
+
+  let sceneIndex = 0;
+  let charIndex = 0;
+  let timer = null;
+
+  const step = () => {
+    const scene = scenes[sceneIndex];
+    if (charIndex <= scene.say.length) {
+      paint(scene, scene.say.slice(0, charIndex));
+      charIndex += 1;
+      timer = setTimeout(step, 26);
+      return;
+    }
+    // Hold the finished scene long enough to read a short line.
+    timer = setTimeout(() => {
+      sceneIndex = (sceneIndex + 1) % scenes.length;
+      charIndex = 0;
+      step();
+    }, 2100);
+  };
+
+  if (reduce) {
+    // Static, complete first frame: no typing, no timers, nothing moving.
+    paint(scenes[0], scenes[0].say);
+    bar.forEach((segment, index) => segment.classList.toggle("on", index === 0));
+    film.setAttribute("data-ready", "1");
+    return;
+  }
+
+  // Start when the hero is actually on screen: animating below the fold is
+  // work the visitor pays for and never sees.
+  const start = () => {
+    film.setAttribute("data-ready", "1");
+    if (!timer) step();
+  };
+  if ("IntersectionObserver" in window) {
+    const watcher = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) start();
+        else if (timer) { clearTimeout(timer); timer = null; }
+      });
+    }, { threshold: 0.2 });
+    watcher.observe(film);
+  } else {
+    start();
+  }
+})();

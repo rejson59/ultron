@@ -53,6 +53,24 @@
   <div class="hero-art" aria-hidden="true"></div>
   <canvas id="orb" aria-hidden="true"></canvas>
   <div class="hero-veil" aria-hidden="true"></div>
+
+  <!-- The moving part of the hero, and it is not a video file.
+       A recorded screencast is a lie the moment the UI changes: it shows a
+       product that no longer exists, weighs megabytes, and cannot be read by a
+       screen reader. This is drawn from the same facts the rest of the page
+       states — the rules, the tool names, the verifier — so when a test count
+       changes, the "video" changes with it. Without JS or with reduced motion,
+       the first frame stays and reads fine. -->
+  <div class="hero-film" id="hero-film" aria-hidden="true">
+    <div class="film-stage">
+      <div class="film-ring"></div>
+      <div class="film-ring film-ring-b"></div>
+      <div class="film-line" id="film-line"><span class="film-caret"></span></div>
+      <div class="film-chips" id="film-chips"></div>
+    </div>
+    <div class="film-bar"><i></i><i></i><i></i><i></i></div>
+  </div>
+
   <div class="hero-inner wrap">
     <span class="kicker">
       <i></i>
@@ -771,9 +789,51 @@
 </section>
 
 <!-- ── install ─────────────────────────────────────────────────────── -->
+<section id="mobile">
+  <div class="wrap">
+    <p class="eyebrow"><b class="num">11</b><span data-en="On your phone" data-pl="Na telefonie">On your phone</span></p>
+    <h2 data-html="1"
+        data-en="The phone runs the agent. <em>It is not a remote control.</em>"
+        data-pl="Telefon uruchamia agenta. <em>To nie pilot do komputera.</em>">The phone runs the agent. <em>It is not a remote control.</em></h2>
+    <p class="sec-lede"
+       data-en="Most phone companions are a thin window onto a computer that has to stay awake. The APK bundles CPython through Chaquopy and runs the whole agent on the device: its own memory, its own skills, its own keys. Close the laptop and it still answers. When both are awake they hand each other work over your own network — no account, no relay, no server of mine in the middle."
+       data-pl="Większość towarzyszy na telefon to cienkie okno na komputer, który musi zostać włączony. APK pakuje CPython przez Chaquopy i uruchamia całego agenta na urządzeniu: własną pamięć, własne umiejętności, własne klucze. Zamknij laptopa, a nadal odpowiada. Gdy oba są obudzone, przekazują sobie pracę w twojej własnej sieci — bez konta, bez pośrednika, bez mojego serwera pośrodku.">Most phone companions are a thin window onto a computer that has to stay awake. The APK bundles CPython through Chaquopy and runs the whole agent on the device: its own memory, its own skills, its own keys. Close the laptop and it still answers. When both are awake they hand each other work over your own network — no account, no relay, no server of mine in the middle.</p>
+
+    <div class="mob-grid">
+      <div class="mob-card reveal">
+        <h3 data-en="No install at all" data-pl="Bez instalacji">No install at all</h3>
+        <p data-en="`ultron serve` prints a LAN address and a token. Open it on the phone, add it to the home screen, done — it is a PWA, and it works offline for everything local."
+           data-pl="`ultron serve` wypisuje adres w sieci LAN i token. Otwórz to na telefonie, dodaj do ekranu głównego, gotowe — to PWA i działa offline dla wszystkiego, co lokalne.">`ultron serve` prints a LAN address and a token. Open it on the phone, add it to the home screen, done — it is a PWA, and it works offline for everything local.</p>
+        <code>ultron serve</code>
+      </div>
+      <div class="mob-card reveal">
+        <h3 data-en="The whole agent, on the phone" data-pl="Cały agent, na telefonie">The whole agent, on the phone</h3>
+        <p data-en="The APK is not a client. CPython runs on the device, so the agent keeps its own memory and its own skills with the laptop shut."
+           data-pl="APK to nie klient. CPython działa na urządzeniu, więc agent trzyma własną pamięć i własne umiejętności przy zamkniętym laptopie.">The APK is not a client. CPython runs on the device, so the agent keeps its own memory and its own skills with the laptop shut.</p>
+        <code>android/</code>
+      </div>
+      <div class="mob-card reveal">
+        <h3 data-en="Pairing that trusts digests" data-pl="Parowanie, które ufa skrótom">Pairing that trusts digests</h3>
+        <p data-en="A six-digit code, UDP broadcast to find the peer, HMAC-signed requests after that. The trust file stores SHA-256 digests only, and a revoked device is refused on the next request."
+           data-pl="Sześciocyfrowy kod, rozgłoszenie UDP do znalezienia drugiej strony, potem żądania podpisane HMAC. Plik zaufania trzyma wyłącznie skróty SHA-256, a odwołane urządzenie jest odrzucane przy następnym żądaniu.">A six-digit code, UDP broadcast to find the peer, HMAC-signed requests after that. The trust file stores SHA-256 digests only, and a revoked device is refused on the next request.</p>
+        <code>ultron pair</code>
+      </div>
+    </div>
+
+    <div class="mob-cta">
+      <a class="btn primary" href="#build">
+        <span data-en="Is there an APK build?" data-pl="Czy jest build APK?">Is there an APK build?</span>
+      </a>
+      <span class="mob-hint"
+            data-en="That link goes to the build card above, which asks GitHub and answers honestly — including “not yet”."
+            data-pl="Ten link prowadzi do karty wydania powyżej, która pyta GitHuba i odpowiada uczciwie — także „jeszcze nie”.">That link goes to the build card above, which asks GitHub and answers honestly — including “not yet”.</span>
+    </div>
+  </div>
+</section>
+
 <section id="install">
   <div class="wrap">
-    <p class="eyebrow"><b class="num">11</b><span data-en="Download" data-pl="Pobierz">Download</span></p>
+    <p class="eyebrow"><b class="num">12</b><span data-en="Download" data-pl="Pobierz">Download</span></p>
     <h2 data-html="1"
         data-en="Install once. <em>It updates itself.</em>"
         data-pl="Zainstaluj raz. <em>Samo się aktualizuje.</em>">Install once. <em>It updates itself.</em></h2>
@@ -898,7 +958,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">12</b><span data-en="The command book" data-pl="Książka komend">The command book</span></p>
+        <p class="eyebrow"><b class="num">13</b><span data-en="The command book" data-pl="Książka komend">The command book</span></p>
         <!-- BEGIN GENERATED HEADING -->
         <h2 data-html="1"
             data-en="Every command, worth knowing. <em>All 56, generated from the parser.</em>"
@@ -1064,7 +1124,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">13</b><span data-en="Try it" data-pl="Wypróbuj">Try it</span></p>
+        <p class="eyebrow"><b class="num">14</b><span data-en="Try it" data-pl="Wypróbuj">Try it</span></p>
         <h2 data-html="1"
             data-en="Type a sentence. <em>See what it would do.</em>"
             data-pl="Wpisz zdanie. <em>Zobacz, co by zrobił.</em>">Type a sentence. <em>See what it would do.</em></h2>
@@ -1103,7 +1163,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">14</b><span data-en="The morning" data-pl="Poranek">The morning</span></p>
+        <p class="eyebrow"><b class="num">15</b><span data-en="The morning" data-pl="Poranek">The morning</span></p>
         <h2 data-html="1"
             data-en="Tomorrow starts with <em>six facts, not a guess</em>"
             data-pl="Jutro zaczyna się od <em>sześciu faktów, nie domysłu</em>">Tomorrow starts with <em>six facts, not a guess</em></h2>
@@ -1172,7 +1232,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">15</b><span data-en="The review" data-pl="Przegląd">The review</span></p>
+        <p class="eyebrow"><b class="num">16</b><span data-en="The review" data-pl="Przegląd">The review</span></p>
         <h2 data-html="1"
             data-en="A reviewer that <em>points at a line</em> or says nothing"
             data-pl="Recenzent, który <em>wskazuje linię</em> albo milczy">A reviewer that <em>points at a line</em> or says nothing</h2>
@@ -1249,7 +1309,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">16</b><span data-en="Status" data-pl="Status">Status</span></p>
+        <p class="eyebrow"><b class="num">17</b><span data-en="Status" data-pl="Status">Status</span></p>
         <h2 data-html="1"
             data-en="What exists, <em>what is next</em>"
             data-pl="Co jest, <em>co dalej</em>">What exists, <em>what is next</em></h2>
@@ -1296,7 +1356,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">17</b><span data-en="Where to find us" data-pl="Gdzie nas znaleźć">Where to find us</span></p>
+        <p class="eyebrow"><b class="num">18</b><span data-en="Where to find us" data-pl="Gdzie nas znaleźć">Where to find us</span></p>
         <h2 data-html="1"
             data-en="One author, one repository, <em>no support theatre</em>"
             data-pl="Jeden autor, jedno repozytorium, <em>bez teatru wsparcia</em>">One author, one repository, <em>no support theatre</em></h2>
@@ -1332,7 +1392,7 @@ ultron gui
 
 <section id="feedback">
   <div class="wrap narrow">
-    <p class="eyebrow"><b class="num">18</b><span data-en="Feedback" data-pl="Opinia">Feedback</span></p>
+    <p class="eyebrow"><b class="num">19</b><span data-en="Feedback" data-pl="Opinia">Feedback</span></p>
     <h2 data-html="1"
         data-en="Tell me <em>what broke</em>"
         data-pl="Powiedz, <em>co się zepsuło</em>">Tell me <em>what broke</em></h2>

@@ -1086,3 +1086,76 @@ nav a.navlink { position: relative; }
 #feedback .fb-status[data-kind="err"] { color: #d0553b; }
 #feedback .fb-note { margin: .9rem 0 0; font-size: .84rem; opacity: .6; }
 #feedback .wrap.narrow { max-width: 46rem; }
+
+/* ── the hero film: a loop drawn from facts, not a recorded screencast ──── */
+.hero-film {
+  position: absolute; inset: auto 6% 8% 6%; height: 26vh; min-height: 150px;
+  z-index: 2; pointer-events: none;
+  opacity: 0; transform: translateY(14px);
+  transition: opacity .9s ease, transform .9s ease;
+}
+.hero-film[data-ready="1"] { opacity: 1; transform: none; }
+.film-stage { position: relative; height: 100%; display: flex; flex-direction: column;
+  justify-content: flex-end; gap: .7rem; max-width: 52rem; margin: 0 auto; }
+.film-ring {
+  position: absolute; left: 1.2rem; bottom: 3.6rem; width: 54px; height: 54px;
+  border-radius: 50%; border: 1px solid color-mix(in oklab, var(--gold, #d8b45a) 45%, transparent);
+  animation: film-pulse 3.4s ease-out infinite;
+}
+.film-ring-b { animation-delay: 1.7s; }
+@keyframes film-pulse {
+  0% { transform: scale(.55); opacity: .9; }
+  80%, 100% { transform: scale(1.7); opacity: 0; }
+}
+.film-line {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: clamp(.74rem, 1.5vw, .95rem); line-height: 1.5;
+  padding: .7rem .95rem; border-radius: 10px;
+  border: 1px solid color-mix(in oklab, currentColor 16%, transparent);
+  background: color-mix(in oklab, var(--bg, #0b0d10) 78%, transparent);
+  backdrop-filter: blur(6px);
+  min-height: 2.6em; white-space: pre-wrap; word-break: break-word;
+  color: color-mix(in oklab, currentColor 88%, transparent);
+}
+.film-caret { display: inline-block; width: .55em; height: 1em; vertical-align: -.12em;
+  background: var(--gold, #d8b45a); animation: film-blink 1s steps(1) infinite; }
+@keyframes film-blink { 50% { opacity: 0; } }
+.film-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.film-chips b {
+  font: inherit; font-size: .74rem; font-weight: 600; padding: .26rem .55rem;
+  border-radius: 999px; border: 1px solid color-mix(in oklab, currentColor 22%, transparent);
+  opacity: 0; transform: translateY(4px); transition: opacity .35s, transform .35s;
+}
+.film-chips b.on { opacity: 1; transform: none; }
+.film-bar { display: flex; gap: 4px; margin-top: .55rem; max-width: 52rem; margin-inline: auto; width: 100%; }
+.film-bar i { flex: 1; height: 2px; border-radius: 2px;
+  background: color-mix(in oklab, currentColor 18%, transparent); overflow: hidden; }
+.film-bar i.on { background: var(--gold, #d8b45a); }
+@media (max-width: 720px) { .hero-film { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .hero-film { transition: none; }
+  .film-ring { display: none; }
+  .film-caret { animation: none; }
+}
+
+/* ── the phone section ─────────────────────────────────────────────────── */
+#mobile .mob-grid {
+  margin-top: 2rem; display: grid; gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+#mobile .mob-card {
+  padding: 1.25rem; border-radius: 14px;
+  border: 1px solid var(--line, rgba(127, 127, 127, .26));
+  background: color-mix(in oklab, var(--bg, #0b0d10) 90%, currentColor 4%);
+}
+#mobile .mob-card h3 { margin: 0 0 .55rem; font-size: 1rem; letter-spacing: .01em; }
+#mobile .mob-card p { margin: 0 0 .9rem; font-size: .9rem; opacity: .78; line-height: 1.55; }
+#mobile .mob-card code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem;
+  padding: .3rem .55rem; border-radius: 6px; display: inline-block;
+  background: color-mix(in oklab, currentColor 9%, transparent);
+}
+#mobile .mob-cta {
+  margin-top: 1.6rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;
+}
+#mobile .mob-hint { font-size: .85rem; opacity: .6; max-width: 34rem; }
