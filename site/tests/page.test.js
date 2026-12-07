@@ -235,6 +235,27 @@ setTimeout(() => {
   }, 0);
 }
 
+
+// ── the hero film: no video file, and it respects the reader ─────────────
+{
+  const film = d.getElementById("hero-film");
+  check("the hero has a moving part", !!film);
+  check("the moving part is not a video file",
+    !d.querySelector("video, iframe[src*='youtube']"));
+  check("the first frame is readable without any animation",
+    (d.getElementById("film-line").textContent || "").length > 0 ||
+      film.getAttribute("data-ready") !== "1");
+
+  const html = require("fs").readFileSync(require("path").join(__dirname, "..", "index.html"), "utf8");
+  check("no .mp4 or .webm is shipped in the page", !/\.(mp4|webm)/i.test(html));
+
+  const css = require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "site.css"), "utf8");
+  check("the film stops under prefers-reduced-motion",
+    /prefers-reduced-motion[^{]*\{[^}]*\.hero-film|prefers-reduced-motion[\s\S]{0,400}\.film-ring/.test(css));
+  check("the film is hidden on a narrow phone screen, not squeezed",
+    /max-width: 720px[\s\S]{0,200}\.hero-film\s*\{\s*display:\s*none/.test(css));
+}
+
 console.log(`\n${results.length - failed}/${results.length} passed`);
   process.exit(failed ? 1 : 0);
 }, 10);
