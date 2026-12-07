@@ -580,6 +580,40 @@ def cmd_briefing(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_browse(args: argparse.Namespace) -> int:
+    """Read a page as a form, plan a goal, and only send it if asked."""
+    from . import browser
+
+    print(BANNER)
+    try:
+        if not args.goal:
+            state = browser.open_page(args.url)
+            print(browser.describe(state))
+            return 0
+        values = {}
+        for pair in args.set or []:
+            key, _, value = pair.partition("=")
+            values[key] = value
+        result = browser.run(args.url, args.goal, values=values, send=args.send)
+    except browser.BrowserError as exc:
+        print(f"  {exc}")
+        return 2
+
+    for step in result["plan"]:
+        detail = step.get("field") or step.get("button") or ""
+        print(f"  {step['action']:<8} {detail:<16} {step.get('value', '')}")
+    print()
+    print(f"  {result['payload']['method']} {result['payload']['action']}")
+    for key, value in result["payload"]["data"].items():
+        shown = value if key != "password" else "***"
+        print(f"    {key} = {shown}")
+    if not args.send:
+        print("\n  nic nie wysłano — dodaj --send, żeby wysłać")
+    else:
+        print(f"\n  odpowiedź: {result['response']['status']} {result['response']['url']}")
+    return 0
+
+
 def cmd_read(args: argparse.Namespace) -> int:
     """Read a web page as text: main content, no navigation, robots respected."""
     from . import scraper
@@ -1760,6 +1794,13 @@ def build_parser() -> argparse.ArgumentParser:
     briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
     briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
     briefing_parser.set_defaults(func=cmd_briefing)
+
+    browse_parser = sub.add_parser("browse", help="read a page as a form and fill it")
+    browse_parser.add_argument("url")
+    browse_parser.add_argument("--goal", default="", help="what to do: 'log in', 'search for X'")
+    browse_parser.add_argument("--set", action="append", metavar="FIELD=VALUE", help="a field value")
+    browse_parser.add_argument("--send", action="store_true", help="actually submit the form")
+    browse_parser.set_defaults(func=cmd_browse)
 
     read_parser = sub.add_parser("read", help="read a web page as text, navigation removed")
     read_parser.add_argument("url")
