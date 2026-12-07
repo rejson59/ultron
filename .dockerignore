@@ -1,0 +1,16 @@
+# Without this, `COPY src ./src` is fine but a stray `COPY . .` would ship the
+# virtualenv, the git history and every test artefact into the image.
+.venv
+.git
+node_modules
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+dist
+build
+out
+site
+tests
+*.db
+.env
