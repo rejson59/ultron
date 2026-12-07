@@ -1,0 +1,31 @@
+{
+  "name": "web_scraper",
+  "description": "Read any web page as text: main content only, navigation and scripts removed, robots.txt respected, with a size ceiling and a timeout. Also extracts named fields with lite CSS selectors, and crawls one host at a time with a delay. No browser, no dependencies, no attempt to look human.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "przeczytaj stronę",
+    "zescrapuj",
+    "pobierz tekst ze strony",
+    "read this page",
+    "scrape this url",
+    "extract from html"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "url": {"type": "STRING", "description": "The page to read."},
+      "selector": {"type": "STRING", "description": "Read only this part: tag, .class, #id."},
+      "fields": {"type": "OBJECT", "description": "Name to selector, for structured extraction."},
+      "depth": {"type": "INTEGER", "description": "Follow links this many levels (0 = one page)."}
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": true,
+    "files": "none",
+    "subprocess": false
+  },
+  "tags": ["everyday", "builtin"],
+  "author": "ultron-builtin"
+}
