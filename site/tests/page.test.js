@@ -39,6 +39,9 @@ function boot() {
     disconnect() {}
   };
   window.requestAnimationFrame = (fn) => fn();
+  // jsdom has no fetch. A stub that never resolves keeps the two blocks that
+  // use it quiet, so the rest of the page can be tested exactly as before.
+  window.fetch = () => new Promise(() => {});
   window.navigator.clipboard = {
     writeText: async (text) => { window.__copied = text; },
   };
@@ -107,7 +110,7 @@ setTimeout(() => {
     28: "Twenty-eight", 29: "Twenty-nine", 30: "Thirty", 31: "Thirty-one",
     32: "Thirty-two", 33: "Thirty-three", 34: "Thirty-four", 35: "Thirty-five",
     36: "Thirty-six", 37: "Thirty-seven", 38: "Thirty-eight",
-    39: "Thirty-nine", 40: "Forty", 41: "Forty-one", 42: "Forty-two" };
+    39: "Thirty-nine", 40: "Forty", 41: "Forty-one", 42: "Forty-two", 43: "Forty-three" };
   check("the tool list matches the number in its heading",
     toolsHeading.startsWith(spelled[toolRows] || "\u0000"),
     `${toolRows} rows, heading: ${toolsHeading}`);
@@ -188,7 +191,72 @@ setTimeout(() => {
     console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.note ? "  → " + r.note : ""}`);
   }
   const failed = results.filter((r) => !r.ok).length;
-  console.log(`\n${results.length - failed}/${results.length} passed`);
+  
+// ── the build card reports what it found, not what it hopes ──────────────
+{
+  const card = d.getElementById("build-card");
+  check("the build card exists and starts in a checking state",
+    !!card && ["checking", "error"].includes(card.getAttribute("data-state")));
+  check("the fallback offers the source when there is no build",
+    !!d.getElementById("build-fallback"));
+  check("the build card does not claim a download before the API answers",
+    !d.getElementById("build-tag").textContent.match(/v?\d+\.\d+\.\d+/));
+}
+
+// A page whose only download link is dead is the thing this section avoids.
+{
+  const html = require("fs").readFileSync(require("path").join(__dirname, "..", "index.html"), "utf8");
+  check("no hard-coded installer link that could 404",
+    !/href="[^"]+\.exe"/.test(html));
+}
+
+// ── the feedback form ────────────────────────────────────────────────────
+{
+  const form = d.getElementById("feedback-form");
+  const status = d.getElementById("fb-status");
+  check("the feedback form exists", !!form);
+  check("the form says where the text goes", /machine you sent it to|maszynie/i.test(
+    (form.textContent || "") + " " + (form.parentElement.textContent || "")));
+
+  // Submitting with an empty box must complain, not silently send nothing.
+  const message = d.getElementById("fb-message");
+  message.value = "";
+  form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  check("an empty feedback form is refused with a sentence", status.textContent.length > 5);
+
+  // A real submission on a static page has no endpoint; it must say so rather
+  // than claim success. The stub rejects, which is the static-page case.
+  message.value = "Okno jest za duze na 1366x768";
+  window.fetch = () => Promise.reject(new Error("static"));
+  form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  setTimeout(() => {
+    check("a form that cannot send says it cannot send",
+      /static|GitHub|Ultron|nie ma/i.test(status.textContent));
+  }, 0);
+}
+
+
+// ── the hero film: no video file, and it respects the reader ─────────────
+{
+  const film = d.getElementById("hero-film");
+  check("the hero has a moving part", !!film);
+  check("the moving part is not a video file",
+    !d.querySelector("video, iframe[src*='youtube']"));
+  check("the first frame is readable without any animation",
+    (d.getElementById("film-line").textContent || "").length > 0 ||
+      film.getAttribute("data-ready") !== "1");
+
+  const html = require("fs").readFileSync(require("path").join(__dirname, "..", "index.html"), "utf8");
+  check("no .mp4 or .webm is shipped in the page", !/\.(mp4|webm)/i.test(html));
+
+  const css = require("fs").readFileSync(require("path").join(__dirname, "..", "assets", "site.css"), "utf8");
+  check("the film stops under prefers-reduced-motion",
+    /prefers-reduced-motion[^{]*\{[^}]*\.hero-film|prefers-reduced-motion[\s\S]{0,400}\.film-ring/.test(css));
+  check("the film is hidden on a narrow phone screen, not squeezed",
+    /max-width: 720px[\s\S]{0,200}\.hero-film\s*\{\s*display:\s*none/.test(css));
+}
+
+console.log(`\n${results.length - failed}/${results.length} passed`);
   process.exit(failed ? 1 : 0);
 }, 10);
 

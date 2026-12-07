@@ -53,6 +53,24 @@
   <div class="hero-art" aria-hidden="true"></div>
   <canvas id="orb" aria-hidden="true"></canvas>
   <div class="hero-veil" aria-hidden="true"></div>
+
+  <!-- The moving part of the hero, and it is not a video file.
+       A recorded screencast is a lie the moment the UI changes: it shows a
+       product that no longer exists, weighs megabytes, and cannot be read by a
+       screen reader. This is drawn from the same facts the rest of the page
+       states — the rules, the tool names, the verifier — so when a test count
+       changes, the "video" changes with it. Without JS or with reduced motion,
+       the first frame stays and reads fine. -->
+  <div class="hero-film" id="hero-film" aria-hidden="true">
+    <div class="film-stage">
+      <div class="film-ring"></div>
+      <div class="film-ring film-ring-b"></div>
+      <div class="film-line" id="film-line"><span class="film-caret"></span></div>
+      <div class="film-chips" id="film-chips"></div>
+    </div>
+    <div class="film-bar"><i></i><i></i><i></i><i></i></div>
+  </div>
+
   <div class="hero-inner wrap">
     <span class="kicker">
       <i></i>
@@ -63,8 +81,8 @@
       <span data-en="An agent that" data-pl="Agent, który">An agent that</span><br>
       <span data-en="rewrites itself" data-pl="przepisuje sam siebie">rewrites itself</span>
       <span class="thin"
-            data-en="Thirty-four skills out of the box, from file tidy-up to screen reading, the weather, and a credential scan that never prints the key it found. It writes the thirty-first when you need it, proves it in a sandbox, and repairs its own crashes. The phone runs the same agent — not a remote control."
-            data-pl="Trzydzieści cztery umiejętności od razu: od porządkowania plików po czytanie ekranu, pogodę i skan sekretów, który nigdy nie wypisze znalezionego klucza. Dwudziestą trzydziestą pierwszą napisze, gdy jej potrzebujesz, udowodni ją w piaskownicy i naprawi własne awarie. Telefon uruchamia tego samego agenta — to nie pilot do komputera.">Thirty-four skills out of the box, from file tidy-up to screen reading, the weather, and a credential scan that never prints the key it found. It writes the thirty-first when you need it, proves it in a sandbox, and repairs its own crashes. The phone runs the same agent — not a remote control.</span>
+            data-en="Thirty-five skills out of the box, from file tidy-up to screen reading, the weather, and a credential scan that never prints the key it found. It writes the thirty-second when you need it, proves it in a sandbox, and repairs its own crashes. The phone runs the same agent — not a remote control."
+            data-pl="Trzydzieści pięć umiejętności od razu: od porządkowania plików po czytanie ekranu, pogodę i skan sekretów, który nigdy nie wypisze znalezionego klucza. Dwudziestą trzydziestą drugą napisze, gdy jej potrzebujesz, udowodni ją w piaskownicy i naprawi własne awarie. Telefon uruchamia tego samego agenta — to nie pilot do komputera.">Thirty-five skills out of the box, from file tidy-up to screen reading, the weather, and a credential scan that never prints the key it found. It writes the thirty-second when you need it, proves it in a sandbox, and repairs its own crashes. The phone runs the same agent — not a remote control.</span>
     </h1>
 
     <div class="cta">
@@ -307,8 +325,8 @@
       <div>
         <p class="eyebrow"><b class="num">03</b><span data-en="Out of the box" data-pl="Od razu po instalacji">Out of the box</span></p>
         <h2 data-html="1"
-            data-en="Thirty-four built in, <em>before you ask for one</em>"
-            data-pl="Trzydzieści cztery wbudowane, <em>zanim o nie poprosisz</em>">Thirty-four built in, <em>before you ask for one</em></h2>
+            data-en="Thirty-five built in, <em>before you ask for one</em>"
+            data-pl="Trzydzieści pięć wbudowanych, <em>zanim o nie poprosisz</em>">Thirty-five built in, <em>before you ask for one</em></h2>
       </div>
       <p class="sec-lede"
          data-en="The forge is for what nobody thought of. The common work is already here, written as ordinary skills with declarations, permissions and tests — so you can read them, fork them or delete them."
@@ -326,6 +344,7 @@
       <span class="chip"><b>net_scan</b><i data-en="who is on the Wi-Fi" data-pl="kto jest w Wi-Fi">who is on the Wi-Fi</i></span>
       <span class="chip"><b>clipboard</b><i data-en="read and write" data-pl="czytaj i pisz">read and write</i></span>
       <span class="chip"><b>screen_look</b><i data-en="what is on screen" data-pl="co jest na ekranie">what is on screen</i></span>
+      <span class="chip"><b>fullstack_scaffolder</b><i data-en="a project that has already run" data-pl="projekt, który już zadziałał">a project that has already run</i></span>
       <span class="chip"><b>github_automation</b><i data-en="plan the merge, then merge" data-pl="zaplanuj merge, potem merguj">plan the merge, then merge</i></span>
       <span class="chip"><b>docker_devops</b><i data-en="an image you can rebuild and trust" data-pl="obraz, który odbudujesz i któremu zaufasz">an image you can rebuild and trust</i></span>
       <span class="chip"><b>database_architect</b><i data-en="what a schema will cost later" data-pl="co schemat będzie kosztował później">what a schema will cost later</i></span>
@@ -418,11 +437,44 @@
 </section>
 
 <!-- ── trust ───────────────────────────────────────────────────────── -->
+<section id="build">
+  <div class="wrap">
+    <p class="eyebrow"><b class="num">06</b><span data-en="The build" data-pl="Wydanie">The build</span></p>
+    <h2 data-html="1"
+        data-en="Does the file <em>actually exist</em>?"
+        data-pl="Czy ten plik <em>naprawdę istnieje</em>?">Does the file <em>actually exist</em>?</h2>
+    <p class="sec-lede"
+       data-en="Every project has a Download button. Few answer the only question that matters: is there a build behind it right now, and can you check what you got? This asks GitHub Releases when the page loads and prints what it found — the tag, the size, and each asset. If there is nothing, it says so instead of leaving a dead link."
+       data-pl="Każdy projekt ma przycisk Pobierz. Niewiele odpowiada na jedyne pytanie, które się liczy: czy za nim naprawdę stoi build i czy możesz sprawdzić, co dostałeś? To pyta GitHub Releases przy załadowaniu strony i wypisuje, co znalazło — tag, rozmiar i każdy plik. Gdy nic nie ma, mówi to zamiast zostawiać martwy link.">Every project has a Download button. Few answer the only question that matters: is there a build behind it right now, and can you check what you got? This asks GitHub Releases when the page loads and prints what it found — the tag, the size, and each asset. If there is nothing, it says so instead of leaving a dead link.</p>
+
+    <div class="build-card" id="build-card" data-state="checking">
+      <div class="build-head">
+        <span class="dot"></span>
+        <b id="build-tag" data-en="Checking…" data-pl="Sprawdzam…">Checking…</b>
+        <span class="build-when" id="build-when"></span>
+      </div>
+      <ul class="build-assets" id="build-assets">
+        <li class="build-quiet" data-en="Asking the GitHub API for the latest release…"
+            data-pl="Pytam API GitHuba o najnowsze wydanie…">Asking the GitHub API for the latest release…</li>
+      </ul>
+      <p class="build-note" id="build-note"
+         data-en="Hashes are shown when the release publishes them. A download you cannot check is a download you have to take on faith — this says which one it is."
+         data-pl="Skróty są pokazywane, gdy wydanie je publikuje. Pobranie, którego nie możesz sprawdzić, jest pobraniem na wiarę — a to mówi, które jest które.">Hashes are shown when the release publishes them. A download you cannot check is a download you have to take on faith — this says which one it is.</p>
+    </div>
+
+    <div class="build-fallback" id="build-fallback" hidden>
+      <span data-en="No answer from the API (network, rate limit, or no releases yet). The source is always real:"
+            data-pl="Brak odpowiedzi z API (sieć, limit albo brak wydań). Źródło jest zawsze prawdziwe:">No answer from the API (network, rate limit, or no releases yet). The source is always real:</span>
+      <code>git clone https://github.com/rejson59/ultron</code>
+    </div>
+  </div>
+</section>
+
 <section id="trust">
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">06</b><span data-en="Before it acts" data-pl="Zanim zadziała">Before it acts</span></p>
+        <p class="eyebrow"><b class="num">07</b><span data-en="Before it acts" data-pl="Zanim zadziała">Before it acts</span></p>
         <h2 data-html="1"
             data-en="Consent is <em>a dialog, not a checkbox</em>"
             data-pl="Zgoda to <em>dialog, nie checkbox</em>">Consent is <em>a dialog, not a checkbox</em></h2>
@@ -455,15 +507,15 @@
   </div>
 </section>
 
-<!-- ── the thirty-eight tools ────────────────────────────────────────────── -->
+<!-- ── the thirty-nine tools ────────────────────────────────────────────── -->
 <section id="tools">
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">07</b><span data-en="What it can touch" data-pl="Czego może dotknąć">What it can touch</span></p>
+        <p class="eyebrow"><b class="num">08</b><span data-en="What it can touch" data-pl="Czego może dotknąć">What it can touch</span></p>
         <h2 data-html="1"
-            data-en="Thirty-eight tools. <em>This is the whole list.</em>"
-            data-pl="Trzydzieści osiem narzędzi. <em>To cała lista.</em>">Thirty-eight tools. <em>This is the whole list.</em></h2>
+            data-en="Thirty-nine tools. <em>This is the whole list.</em>"
+            data-pl="Trzydzieści dziewięć narzędzi. <em>To cała lista.</em>">Thirty-nine tools. <em>This is the whole list.</em></h2>
       </div>
       <p class="sec-lede"
          data-en="Taken straight from the agent's own catalogue, so this page cannot drift from what the program exposes. Anything not on this list is not something it can do to your machine."
@@ -507,6 +559,7 @@
       <div class="tool reveal"><b>ultron_weather</b><span data-en="Today and the next few days, with no API key — and 'no network' when there is none, never a guess." data-pl="Dziś i kilka dni naprzód, bez klucza API — a gdy sieci nie ma, powie to wprost, nigdy nie zgadnie.">Today and the next few days, with no API key — and 'no network' when there is none, never a guess.</span></div>
       <div class="tool reveal"><b>ultron_calendar</b><span data-en="A calendar that is a JSON file you can read: add, list, cancel. No Google account, works offline." data-pl="Kalendarz, który jest plikiem JSON do przeczytania: dodaj, wylistuj, anuluj. Bez konta Google, działa offline.">A calendar that is a JSON file you can read: add, list, cancel. No Google account, works offline.</span></div>
       <div class="tool reveal"><b>ultron_search</b><span data-en="A factual answer from Wikipedia or Wikidata — with the source URL, or an admission that it could not check." data-pl="Odpowiedź na fakt z Wikipedii lub Wikidanych — z adresem źródła albo wyznaniem, że nie mógł sprawdzić.">A factual answer from Wikipedia or Wikidata — with the source URL, or an admission that it could not check.</span></div>
+      <div class="tool reveal"><b>ultron_scaffold</b><span data-en="Writes a small starter project — a JSON API with SQLite, or a single page with no build step — and then runs its own checks: the generated tests over a real socket, the schema checker, the Dockerfile checker, and whether every import was declared. Most scaffolders hand you a folder and a claim. This one hands you the results, and says verified: false when the claim would have been a lie." data-pl="Pisze mały projekt startowy — JSON API z SQLite albo jedną stronę bez build stepu — a potem uruchamia jego własne kontrole: wygenerowane testy po prawdziwym gnieździe, sprawdzanie schematu, sprawdzanie Dockerfile'a i to, czy każdy import jest zadeklarowany. Większość scaffolderów daje folder i twierdzenie. Ten daje wyniki, a gdy twierdzenie byłoby kłamstwem — mówi verified: false.">Writes a small starter project — a JSON API with SQLite, or a single page with no build step — and then runs its own checks: the generated tests over a real socket, the schema checker, the Dockerfile checker, and whether every import was declared. Most scaffolders hand you a folder and a claim. This one hands you the results, and says verified: false when the claim would have been a lie.</span></div>
       <div class="tool reveal"><b>ultron_permissions</b><span data-en="What is granted, what is refused, and how to change it." data-pl="Co jest dozwolone, co odmówione i jak to zmienić.">What is granted, what is refused, and how to change it.</span></div>
     </div>
   </div>
@@ -515,7 +568,7 @@
 <!-- ── how ─────────────────────────────────────────────────────────── -->
 <section id="how">
   <div class="wrap">
-    <p class="eyebrow"><b class="num">08</b><span data-en="The loop" data-pl="Pętla">The loop</span></p>
+    <p class="eyebrow"><b class="num">09</b><span data-en="The loop" data-pl="Pętla">The loop</span></p>
     <h2 data-html="1"
         data-en="Autonomy with <em>a seatbelt</em>"
         data-pl="Autonomia <em>z pasami</em>">Autonomy with <em>a seatbelt</em></h2>
@@ -603,7 +656,7 @@
 <!-- ── compare ─────────────────────────────────────────────────────── -->
 <section id="compare">
   <div class="wrap">
-    <p class="eyebrow"><b class="num">09</b><span data-en="Where it sits" data-pl="Gdzie to stoi">Where it sits</span></p>
+    <p class="eyebrow"><b class="num">10</b><span data-en="Where it sits" data-pl="Gdzie to stoi">Where it sits</span></p>
     <h2 data-html="1"
         data-en="Compared honestly, <em>including what we lack</em>"
         data-pl="Uczciwie, <em>także z tym, czego nam brakuje</em>">Compared honestly, <em>including what we lack</em></h2>
@@ -736,9 +789,51 @@
 </section>
 
 <!-- ── install ─────────────────────────────────────────────────────── -->
+<section id="mobile">
+  <div class="wrap">
+    <p class="eyebrow"><b class="num">11</b><span data-en="On your phone" data-pl="Na telefonie">On your phone</span></p>
+    <h2 data-html="1"
+        data-en="The phone runs the agent. <em>It is not a remote control.</em>"
+        data-pl="Telefon uruchamia agenta. <em>To nie pilot do komputera.</em>">The phone runs the agent. <em>It is not a remote control.</em></h2>
+    <p class="sec-lede"
+       data-en="Most phone companions are a thin window onto a computer that has to stay awake. The APK bundles CPython through Chaquopy and runs the whole agent on the device: its own memory, its own skills, its own keys. Close the laptop and it still answers. When both are awake they hand each other work over your own network — no account, no relay, no server of mine in the middle."
+       data-pl="Większość towarzyszy na telefon to cienkie okno na komputer, który musi zostać włączony. APK pakuje CPython przez Chaquopy i uruchamia całego agenta na urządzeniu: własną pamięć, własne umiejętności, własne klucze. Zamknij laptopa, a nadal odpowiada. Gdy oba są obudzone, przekazują sobie pracę w twojej własnej sieci — bez konta, bez pośrednika, bez mojego serwera pośrodku.">Most phone companions are a thin window onto a computer that has to stay awake. The APK bundles CPython through Chaquopy and runs the whole agent on the device: its own memory, its own skills, its own keys. Close the laptop and it still answers. When both are awake they hand each other work over your own network — no account, no relay, no server of mine in the middle.</p>
+
+    <div class="mob-grid">
+      <div class="mob-card reveal">
+        <h3 data-en="No install at all" data-pl="Bez instalacji">No install at all</h3>
+        <p data-en="`ultron serve` prints a LAN address and a token. Open it on the phone, add it to the home screen, done — it is a PWA, and it works offline for everything local."
+           data-pl="`ultron serve` wypisuje adres w sieci LAN i token. Otwórz to na telefonie, dodaj do ekranu głównego, gotowe — to PWA i działa offline dla wszystkiego, co lokalne.">`ultron serve` prints a LAN address and a token. Open it on the phone, add it to the home screen, done — it is a PWA, and it works offline for everything local.</p>
+        <code>ultron serve</code>
+      </div>
+      <div class="mob-card reveal">
+        <h3 data-en="The whole agent, on the phone" data-pl="Cały agent, na telefonie">The whole agent, on the phone</h3>
+        <p data-en="The APK is not a client. CPython runs on the device, so the agent keeps its own memory and its own skills with the laptop shut."
+           data-pl="APK to nie klient. CPython działa na urządzeniu, więc agent trzyma własną pamięć i własne umiejętności przy zamkniętym laptopie.">The APK is not a client. CPython runs on the device, so the agent keeps its own memory and its own skills with the laptop shut.</p>
+        <code>android/</code>
+      </div>
+      <div class="mob-card reveal">
+        <h3 data-en="Pairing that trusts digests" data-pl="Parowanie, które ufa skrótom">Pairing that trusts digests</h3>
+        <p data-en="A six-digit code, UDP broadcast to find the peer, HMAC-signed requests after that. The trust file stores SHA-256 digests only, and a revoked device is refused on the next request."
+           data-pl="Sześciocyfrowy kod, rozgłoszenie UDP do znalezienia drugiej strony, potem żądania podpisane HMAC. Plik zaufania trzyma wyłącznie skróty SHA-256, a odwołane urządzenie jest odrzucane przy następnym żądaniu.">A six-digit code, UDP broadcast to find the peer, HMAC-signed requests after that. The trust file stores SHA-256 digests only, and a revoked device is refused on the next request.</p>
+        <code>ultron pair</code>
+      </div>
+    </div>
+
+    <div class="mob-cta">
+      <a class="btn primary" href="#build">
+        <span data-en="Is there an APK build?" data-pl="Czy jest build APK?">Is there an APK build?</span>
+      </a>
+      <span class="mob-hint"
+            data-en="That link goes to the build card above, which asks GitHub and answers honestly — including “not yet”."
+            data-pl="Ten link prowadzi do karty wydania powyżej, która pyta GitHuba i odpowiada uczciwie — także „jeszcze nie”.">That link goes to the build card above, which asks GitHub and answers honestly — including “not yet”.</span>
+    </div>
+  </div>
+</section>
+
 <section id="install">
   <div class="wrap">
-    <p class="eyebrow"><b class="num">10</b><span data-en="Download" data-pl="Pobierz">Download</span></p>
+    <p class="eyebrow"><b class="num">12</b><span data-en="Download" data-pl="Pobierz">Download</span></p>
     <h2 data-html="1"
         data-en="Install once. <em>It updates itself.</em>"
         data-pl="Zainstaluj raz. <em>Samo się aktualizuje.</em>">Install once. <em>It updates itself.</em></h2>
@@ -863,11 +958,11 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">11</b><span data-en="The command book" data-pl="Książka komend">The command book</span></p>
+        <p class="eyebrow"><b class="num">13</b><span data-en="The command book" data-pl="Książka komend">The command book</span></p>
         <!-- BEGIN GENERATED HEADING -->
         <h2 data-html="1"
-            data-en="Every command, worth knowing. <em>All 55, generated from the parser.</em>"
-            data-pl="Każda komenda warta poznania. <em>Wszystkie 55, wygenerowane z parsera.</em>">Every command, worth knowing. <em>All 55, generated from the parser.</em></h2>
+            data-en="Every command, worth knowing. <em>All 56, generated from the parser.</em>"
+            data-pl="Każda komenda warta poznania. <em>Wszystkie 56, wygenerowane z parsera.</em>">Every command, worth knowing. <em>All 56, generated from the parser.</em></h2>
 <!-- END GENERATED HEADING -->
       </div>
       <p class="sec-lede"
@@ -962,7 +1057,7 @@ ultron gui
 
 <!-- BEGIN GENERATED COMMANDS -->
 <div class="ref-table reveal">
-  <p class="ref-count" data-en="55 commands, generated from the parser" data-pl="55 komend, wygenerowane z parsera">55 commands, generated from the parser</p>
+  <p class="ref-count" data-en="56 commands, generated from the parser" data-pl="56 komend, wygenerowane z parsera">56 commands, generated from the parser</p>
   <div class="ref-rows">
     <div class="ref-row"><code>attention</code><span data-en="What it would say unprompted, and why it is quiet" data-pl="Co powiedziałby sam z siebie i dlaczego milczy">What it would say unprompted, and why it is quiet</span></div>
     <div class="ref-row"><code>audit</code><span data-en="Every action it took, newest last" data-pl="Każda podjęta akcja, najnowsza na końcu">Every action it took, newest last</span></div>
@@ -1003,6 +1098,7 @@ ultron gui
     <div class="ref-row"><code>review</code><span data-en="review code: structural mistakes and risky diffs" data-pl="review code: structural mistakes and risky diffs">review code: structural mistakes and risky diffs</span></div>
     <div class="ref-row"><code>routes</code><span data-en="What is answered locally, without a model" data-pl="Co jest odpowiadane lokalnie, bez modelu">What is answered locally, without a model</span></div>
     <div class="ref-row"><code>routine</code><span data-en="Scheduled habits that run on their own" data-pl="Zaplanowane nawyki, które działają same">Scheduled habits that run on their own</span></div>
+    <div class="ref-row"><code>scaffold</code><span data-en="write a project that passes its own checks" data-pl="write a project that passes its own checks">write a project that passes its own checks</span></div>
     <div class="ref-row"><code>search</code><span data-en="look something up and print the source with the answer" data-pl="look something up and print the source with the answer">look something up and print the source with the answer</span></div>
     <div class="ref-row"><code>secrets</code><span data-en="scan for leaked credentials (read-only, offline)" data-pl="scan for leaked credentials (read-only, offline)">scan for leaked credentials (read-only, offline)</span></div>
     <div class="ref-row"><code>see</code><span data-en="Look at the screen and answer a question about it" data-pl="Spójrz na ekran i odpowiedz na pytanie o niego">Look at the screen and answer a question about it</span></div>
@@ -1028,7 +1124,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">12</b><span data-en="Try it" data-pl="Wypróbuj">Try it</span></p>
+        <p class="eyebrow"><b class="num">14</b><span data-en="Try it" data-pl="Wypróbuj">Try it</span></p>
         <h2 data-html="1"
             data-en="Type a sentence. <em>See what it would do.</em>"
             data-pl="Wpisz zdanie. <em>Zobacz, co by zrobił.</em>">Type a sentence. <em>See what it would do.</em></h2>
@@ -1067,7 +1163,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">13</b><span data-en="The morning" data-pl="Poranek">The morning</span></p>
+        <p class="eyebrow"><b class="num">15</b><span data-en="The morning" data-pl="Poranek">The morning</span></p>
         <h2 data-html="1"
             data-en="Tomorrow starts with <em>six facts, not a guess</em>"
             data-pl="Jutro zaczyna się od <em>sześciu faktów, nie domysłu</em>">Tomorrow starts with <em>six facts, not a guess</em></h2>
@@ -1094,7 +1190,7 @@ ultron gui
       </div>
       <div class="brief-card reveal">
         <div class="brief-head"><b>Uwaga</b><code>watcher rules</code></div>
-        <ul><li>Jest późno. Zapisać stan pracy, żeby rano wrócić dokładnie tutaj?</li></ul>
+        <ul><li>nic nie wymaga uwagi</li></ul>
       </div>
       <div class="brief-card reveal">
         <div class="brief-head"><b>Uprawnienia</b><code>~/.ultron/permissions.json</code></div>
@@ -1105,7 +1201,7 @@ ultron gui
         <ul><li>żadnych zaplanowanych nawyków — `ultron routine add` je dodaje</li></ul>
       </div>
       </div>
-      <p class="brief-spoken"><span data-en="Read aloud:" data-pl="Czytane na głos:">Read aloud:</span> <em>Dzień dobry. Kalendarz: 10:15 — Codzienny przegląd kodu (za 2 h); 17:15 — Lekarz (za 9 h) Dysk: 168.4 GB wolne z 512 GB (33%) Bateria: brak baterii (to stacjonarny komputer) Uwaga: Jest późno. Zapisać stan pracy, żeby rano wrócić dokładnie tutaj? Uprawnienia: 10 bez decyzji: Usuwanie plików, Dostęp do sieci, Skan sieci lokalnej (+7) — `ultron permissions` je pokaże Nawyki: żadnych zaplanowanych nawyków — `ultron routine add` je dodaje</em></p>
+      <p class="brief-spoken"><span data-en="Read aloud:" data-pl="Czytane na głos:">Read aloud:</span> <em>Dzień dobry. Kalendarz: 10:15 — Codzienny przegląd kodu (za 2 h); 17:15 — Lekarz (za 9 h) Dysk: 168.4 GB wolne z 512 GB (33%) Bateria: brak baterii (to stacjonarny komputer) Uwaga: nic nie wymaga uwagi Uprawnienia: 10 bez decyzji: Usuwanie plików, Dostęp do sieci, Skan sieci lokalnej (+7) — `ultron permissions` je pokaże Nawyki: żadnych zaplanowanych nawyków — `ultron routine add` je dodaje</em></p>
     </div>
 <!-- BRIEFING:END -->
     <div class="grid c3 after-brief">
@@ -1136,7 +1232,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">14</b><span data-en="The review" data-pl="Przegląd">The review</span></p>
+        <p class="eyebrow"><b class="num">16</b><span data-en="The review" data-pl="Przegląd">The review</span></p>
         <h2 data-html="1"
             data-en="A reviewer that <em>points at a line</em> or says nothing"
             data-pl="Recenzent, który <em>wskazuje linię</em> albo milczy">A reviewer that <em>points at a line</em> or says nothing</h2>
@@ -1213,7 +1309,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">15</b><span data-en="Status" data-pl="Status">Status</span></p>
+        <p class="eyebrow"><b class="num">17</b><span data-en="Status" data-pl="Status">Status</span></p>
         <h2 data-html="1"
             data-en="What exists, <em>what is next</em>"
             data-pl="Co jest, <em>co dalej</em>">What exists, <em>what is next</em></h2>
@@ -1260,7 +1356,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">16</b><span data-en="Where to find us" data-pl="Gdzie nas znaleźć">Where to find us</span></p>
+        <p class="eyebrow"><b class="num">18</b><span data-en="Where to find us" data-pl="Gdzie nas znaleźć">Where to find us</span></p>
         <h2 data-html="1"
             data-en="One author, one repository, <em>no support theatre</em>"
             data-pl="Jeden autor, jedno repozytorium, <em>bez teatru wsparcia</em>">One author, one repository, <em>no support theatre</em></h2>
@@ -1291,6 +1387,35 @@ ultron gui
         <span data-en="It is an agent that touches your machine. The whole thing is one clone away — verify the claims on this page." data-pl="To agent, który dotyka Twojej maszyny. Całość jest jedno `git clone` stąd — sprawdź twierdzenia z tej strony.">It is an agent that touches your machine. The whole thing is one clone away — verify the claims on this page.</span>
       </a>
     </div>
+  </div>
+</section>
+
+<section id="feedback">
+  <div class="wrap narrow">
+    <p class="eyebrow"><b class="num">19</b><span data-en="Feedback" data-pl="Opinia">Feedback</span></p>
+    <h2 data-html="1"
+        data-en="Tell me <em>what broke</em>"
+        data-pl="Powiedz, <em>co się zepsuło</em>">Tell me <em>what broke</em></h2>
+    <p class="sec-lede"
+       data-en="This form posts to a running Ultron over your own network — there is no server of mine in the middle collecting it. If you are reading a static copy of this page, the form will say plainly that it has nowhere to send to, rather than pretend it worked."
+       data-pl="Ten formularz wysyła do działającego Ultrona w twojej własnej sieci — nie ma pośrodku mojego serwera, który to zbiera. Jeśli czytasz statyczną kopię tej strony, formularz powie wprost, że nie ma gdzie wysłać, zamiast udawać, że zadziałał.">This form posts to a running Ultron over your own network — there is no server of mine in the middle collecting it. If you are reading a static copy of this page, the form will say plainly that it has nowhere to send to, rather than pretend it worked.</p>
+
+    <form class="feedback" id="feedback-form" novalidate>
+      <label for="fb-message" data-en="What broke, or what is missing" data-pl="Co się zepsuło albo czego brakuje">What broke, or what is missing</label>
+      <textarea id="fb-message" name="message" rows="4" maxlength="4000"
+                data-ph-en="The window is too large on a 1366×768 screen."
+                data-ph-pl="Okno jest za duże na ekranie 1366×768."
+                placeholder="The window is too large on a 1366&#215;768 screen."></textarea>
+      <label for="fb-contact" data-en="How to reach you (optional)" data-pl="Jak się z tobą skontaktować (opcjonalnie)">How to reach you (optional)</label>
+      <input id="fb-contact" name="contact" type="text" maxlength="200" autocomplete="off">
+      <div class="fb-row">
+        <button type="submit" data-en="Send" data-pl="Wyślij">Send</button>
+        <span class="fb-status" id="fb-status" role="status" aria-live="polite"></span>
+      </div>
+      <p class="fb-note"
+         data-en="Your text is stored on the machine you sent it to, with e-mail addresses and card-like numbers replaced before it is written. A form that says “we will never share your data” is a promise; this is a description of what the code does."
+         data-pl="Twój tekst jest zapisywany na maszynie, do której go wysłałeś, z adresami e-mail i numerami podobnymi do kart podmienionymi, zanim zostanie zapisany. Formularz mówiący „nie udostępnimy twoich danych” składa obietnicę; to jest opis tego, co robi kod.">Your text is stored on the machine you sent it to, with e-mail addresses and card-like numbers replaced before it is written. A form that says “we will never share your data” is a promise; this is a description of what the code does.</p>
+    </form>
   </div>
 </section>
 

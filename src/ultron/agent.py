@@ -220,6 +220,7 @@ class Agent:
         "ultron_profile", "ultron_read_document", "ultron_permissions",
         "ultron_meeting", "ultron_mock_api", "ultron_read_page", "ultron_fill_form",
         "ultron_check_schema", "ultron_check_docker", "ultron_github",
+        "ultron_scaffold",
         # The three that change the program itself. A model that has to be told
         # these exist will never reach for them, and they are the reason this
         # project exists rather than being a chat window with a file browser.
@@ -279,6 +280,19 @@ class Agent:
                 + ", ".join(sorted(other_names))
             )
         return "".join(parts)
+
+    def tool_names(self) -> List[str]:
+        """Every tool this agent exposes, sorted.
+
+        One method, so the dashboard cannot drift from the catalogue: the scale
+        on the status page draws exactly what the model can call, and a test
+        asserts the two are the same set.
+        """
+        return sorted(
+            (tool.get("function") or {}).get("name", "")
+            for tool in self._build_tools()
+            if (tool.get("function") or {}).get("name")
+        )
 
     def _build_tools(self) -> List[Dict[str, Any]]:
         tools = list(self.registry.tool_declarations())
@@ -830,6 +844,27 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_scaffold",
+                    "description": (
+                        "Write a small starter project (a JSON API with SQLite, or a single page "
+                        "with no build step) and then run its own checks: the generated tests over "
+                        "a real socket, the schema checker and the Dockerfile checker. Returns what "
+                        "each check said. verified=false means the project is on disk but failed."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "name": {"type": "STRING", "description": "Project name; becomes the module name."},
+                            "template": {"type": "STRING", "description": "api | static"},
+                            "path": {"type": "STRING", "description": "Where to write it."},
+                        },
+                        "required": ["name"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_github",
                     "description": (
                         "Work with GitHub without the gh CLI: plan a pull request merge (refuses while a "
@@ -1275,6 +1310,16 @@ class Agent:
                 change = codereview.review_change(args.get("path") or ".")
                 review.findings.extend(change.findings)
             return review.to_dict()
+        if name == "ultron_scaffold":
+            from . import scaffold
+
+            note("tool", tool=name, project=args.get("name"))
+            try:
+                return scaffold.build(str(args.get("name") or ""),
+                                      str(args.get("template") or "api"),
+                                      str(args.get("path") or "."))
+            except scaffold.ScaffoldError as exc:
+                return {"error": str(exc)}
         if name == "ultron_github":
             from . import github_api
 

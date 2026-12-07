@@ -26,7 +26,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__, audit
@@ -99,6 +99,10 @@ class UltronService:
         self._turn_lock = threading.Lock()
         self.started_at = time.time()
         self._history: list[Dict[str, str]] = []
+        # How many times each tool has run since this server started. The scale
+        # on the dashboard draws these directly: no invented activity, and a
+        # tool that has never run is visibly a tool that has never run.
+        self._tool_calls: Dict[str, int] = {}
         # A routine that is stored and listed but never executed is a promise the
         # UI cannot keep; the status endpoint has been reporting `due` routines
         # that nothing would ever run.
@@ -145,7 +149,15 @@ class UltronService:
             # claim the user is present when that was never established.
             "presence": self._presence(),
             "routines": self.scheduler.status() if self.scheduler is not None else {"running": False},
+            # The tool names, so the dashboard's scale draws real tools instead
+            # of a decorative row of bars. Sorted and complete: a bar that is
+            # missing would be a tool the interface quietly forgot it had.
+            "tools": self._tool_names(),
+            "tool_calls": dict(self._tool_calls),
         }
+
+    def _tool_names(self) -> List[str]:
+        return self.ultron.agent.tool_names()
 
     @staticmethod
     def _presence() -> Dict[str, Any]:
@@ -156,9 +168,24 @@ class UltronService:
         except Exception:
             return {"active": None, "idle_s": None, "hour": None, "source": "unknown"}
 
+    def _count_tools(self, events: Any) -> None:
+        """Tally the tools a turn actually used, from the events it emitted.
+
+        Counting from the event stream rather than instrumenting the dispatcher
+        keeps the count honest: it is the same list the user sees, so the scale
+        cannot show activity that the conversation does not.
+        """
+        for event in events or []:
+            if not isinstance(event, dict) or event.get("kind") != "tool":
+                continue
+            name = str(event.get("tool") or "")
+            if name:
+                self._tool_calls[name] = self._tool_calls.get(name, 0) + 1
+
     def chat(self, message: str) -> Dict[str, Any]:
         with self._turn_lock:
             turn = self.ultron.agent.chat(message, self._history)
+            self._count_tools(turn.events)
             self._history.append({"role": "user", "content": message})
             self._history.append({"role": "assistant", "content": turn.text})
             self._history = self._history[-40:]
@@ -363,6 +390,18 @@ class _Handler(BaseHTTPRequestHandler):
             return self._serve_static("dashboard.html")
         if path in ("/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png"):
             return self._serve_static(path.lstrip("/"))
+        if path == "/api/release":
+            # Public on purpose: the landing page asks "is there a build?" before
+            # anyone has signed in, and the answer is a fact about a file on disk,
+            # not about the user's data.
+            from . import landing
+
+            return self._json(landing.release_manifest(self._release_dir()))
+        if path == "/api/feedback":
+            from . import landing
+            from .paths import ultron_home
+
+            return self._json({"entries": landing.read_feedback(ultron_home())})
         if path == "/api/undo":
             from . import undo as undo_module
 
@@ -430,8 +469,37 @@ class _Handler(BaseHTTPRequestHandler):
             })
         return self._json({"error": "not found"}, status=404)
 
+    def _release_dir(self) -> Path:
+        """Where a built installer would be. One place, so the page cannot point
+        at a directory that is not the one the build writes to."""
+        from .paths import ultron_home
+
+        return ultron_home() / "releases"
+
     def do_POST(self) -> None:  # noqa: N802
         path = "/" + urlparse(self.path).path.strip("/")
+
+        if path == "/api/feedback":
+            # Deliberately before the token check: a stranger leaving feedback is
+            # exactly the person who does not have the token. The limits live in
+            # `landing.submit` — length cap, rate limit, bot-speed check — because
+            # "no auth" must not mean "no limits".
+            from . import landing
+            from .paths import ultron_home
+
+            try:
+                body = self._read_json()
+                stored = landing.submit(str(body.get("message") or ""),
+                                        home=ultron_home(),
+                                        kind=str(body.get("kind") or "feedback"),
+                                        contact=str(body.get("contact") or ""),
+                                        elapsed=body.get("elapsed"))
+            except landing.FeedbackError as exc:
+                return self._json({"error": str(exc)}, status=422)
+            except ValueError as exc:
+                return self._json({"error": str(exc)}, status=400)
+            return self._json(stored, status=201)
+
         if not self._authorised():
             return self._deny()
         try:
