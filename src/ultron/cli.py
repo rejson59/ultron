@@ -580,6 +580,28 @@ def cmd_briefing(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_meeting(args: argparse.Namespace) -> int:
+    """Turn a transcript into decisions, tasks and open questions."""
+    from . import meeting
+
+    if args.path:
+        record = meeting.from_file(args.path, title=args.title)
+    else:
+        import sys as _sys
+
+        record = meeting.record(_sys.stdin.read(), title=args.title)
+
+    print(BANNER)
+    print(f"  {record.summary()}\n")
+    body = record.as_text()
+    if body:
+        print(body)
+        print()
+    for step in meeting.advise(record):
+        print(f"  → {step}")
+    return 0
+
+
 def cmd_git(args: argparse.Namespace) -> int:
     """Read the history: messages, sizes, and what was removed without a note."""
     from . import githistory
@@ -1675,6 +1697,11 @@ def build_parser() -> argparse.ArgumentParser:
     briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
     briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
     briefing_parser.set_defaults(func=cmd_briefing)
+
+    meeting_parser = sub.add_parser("meeting", help="turn a transcript into decisions, tasks and questions")
+    meeting_parser.add_argument("path", nargs="?", default="", help="transcript file (omit to read stdin)")
+    meeting_parser.add_argument("--title", default="", help="what to call the meeting")
+    meeting_parser.set_defaults(func=cmd_meeting)
 
     git_parser = sub.add_parser("git", help="read the history: messages, size, lost work")
     git_parser.add_argument("--count", type=int, default=20, help="how many commits")

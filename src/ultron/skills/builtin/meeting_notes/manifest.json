@@ -1,0 +1,31 @@
+{
+  "name": "meeting_notes",
+  "description": "Turn a transcript into a record: decisions, who owes what, open questions, and who dominated the room. Every finding names the rule that found it, so a miss is a rule to fix rather than a model to argue with. It reads text; it does not open a microphone.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "streszcz spotkanie",
+    "notatka ze spotkania",
+    "co ustailismy",
+    "protokol spotkania",
+    "summarise the meeting",
+    "meeting notes",
+    "action items"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "transcript": {"type": "STRING", "description": "The transcript text, with or without speakers and timestamps."},
+      "path": {"type": "STRING", "description": "A saved transcript file, when the text is not inline."},
+      "title": {"type": "STRING", "description": "What to call the meeting."}
+    },
+    "required": []
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": false
+  },
+  "tags": ["everyday", "builtin", "offline"],
+  "author": "ultron-builtin"
+}

@@ -218,6 +218,7 @@ class Agent:
         "ultron_calendar", "ultron_system", "ultron_space", "ultron_remember",
         "ultron_recall", "ultron_memory", "ultron_review_code", "ultron_triage_tests",
         "ultron_profile", "ultron_read_document", "ultron_permissions",
+        "ultron_meeting",
         # The three that change the program itself. A model that has to be told
         # these exist will never reach for them, and they are the reason this
         # project exists rather than being a chat window with a file browser.
@@ -828,6 +829,27 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_meeting",
+                    "description": (
+                        "Read a meeting transcript (inline text or a saved file) and return the record: "
+                        "decisions, tasks with the person who took them, open questions, and who did most "
+                        "of the talking. Use it when the user pastes a transcript or asks what was decided. "
+                        "It reads text — it does not join calls or open a microphone."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "transcript": {"type": "STRING", "description": "The transcript text."},
+                            "path": {"type": "STRING", "description": "A saved transcript file, instead of transcript."},
+                            "title": {"type": "STRING", "description": "What to call the meeting."},
+                        },
+                        "required": [],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_plan",
                     "description": (
                         "Run a multi-step task as an explicit plan of dependent tool calls. Each step "
@@ -1127,6 +1149,18 @@ class Agent:
                 change = codereview.review_change(args.get("path") or ".")
                 review.findings.extend(change.findings)
             return review.to_dict()
+        if name == "ultron_meeting":
+            from . import meeting
+
+            note("tool", tool=name, source=args.get("path") or "transcript")
+            if args.get("path"):
+                record = meeting.from_file(str(args["path"]), title=str(args.get("title") or ""))
+            else:
+                record = meeting.record(str(args.get("transcript") or ""), title=str(args.get("title") or ""))
+            payload = record.to_dict()
+            payload["text"] = record.as_text()
+            payload["advice"] = meeting.advise(record)
+            return payload
         if name == "ultron_briefing":
             from . import briefing
 
