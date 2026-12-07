@@ -53,6 +53,48 @@ a{color:var(--acc)}
 .gate-note code{font-family:var(--mono);color:var(--muted);background:#0b0d12;padding:1px 5px;border-radius:4px}
 .gate-err{margin-top:12px;color:var(--err);font-size:12px;min-height:16px}
 
+/* ── the scale: nav and instrument are the same object ────────────────── */
+.scale {
+  display: flex; align-items: flex-end; gap: 10px; height: 34px;
+  margin-left: 6px; flex: 1 1 auto; min-width: 0;
+}
+.scale-track {
+  display: flex; align-items: flex-end; gap: 3px; height: 100%;
+  overflow: hidden; flex: 1 1 auto; min-width: 0;
+  mask-image: linear-gradient(90deg, #000 82%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent 100%);
+}
+.scale-bar {
+  position: relative; width: 5px; min-width: 5px; height: 100%;
+  display: flex; align-items: flex-end;
+  border-radius: 2px 2px 0 0; cursor: pointer;
+  background: transparent; border: 0; padding: 0;
+  transition: background .18s ease;
+}
+.scale-bar i {
+  display: block; width: 100%; border-radius: 2px 2px 0 0;
+  background: var(--dim); height: 8%;
+  transition: height .55s cubic-bezier(.22,1,.36,1), background .3s ease;
+  will-change: height;
+}
+.scale-bar:hover { background: #ffffff0d; }
+.scale-bar[data-state="hot"] i { background: var(--acc); }
+.scale-bar[data-state="warm"] i { background: #3f8f79; }
+.scale-bar[data-state="off"] i { background: #343a4a; height: 5%; }
+.scale-bar[data-state="blocked"] i { background: var(--warn); }
+.scale-bar[data-view] i { background: var(--info); opacity: .55; }
+.scale-bar[data-active="1"] i { opacity: 1; background: var(--acc); }
+.scale-bar b {
+  position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  font-size: 10.5px; font-weight: 600; white-space: nowrap; letter-spacing: .01em;
+  padding: 3px 7px; border-radius: 5px; background: var(--panel2);
+  border: 1px solid var(--line); color: var(--ink);
+  opacity: 0; pointer-events: none; transition: opacity .16s ease;
+  font-family: var(--mono);
+}
+.scale-bar:hover b, .scale-bar:focus-visible b { opacity: 1; }
+.scale-bar:focus-visible { outline: 1px solid var(--acc); outline-offset: 1px; }
+
 /* ── shell ───────────────────────────────────────────────────────────── */
 #app{display:none;min-height:100%;flex-direction:column}
 #app.on{display:flex}
@@ -211,6 +253,15 @@ h2{
 <div id="app">
   <header>
     <div class="brand"><i id="dot"></i>Ultron <small id="ver"></small></div>
+    <!-- The scale. One bar per tool the agent exposes, in the order the registry
+         lists them. A bar's height is how often that tool has run this session,
+         its colour is whether it can run at all. The nav tabs are the leftmost
+         bars, so the instrument and the menu are the same object: you navigate
+         by touching a measurement. When nothing has happened yet the scale
+         still draws — an empty instrument is information. -->
+    <div class="scale" id="scale" role="navigation" aria-label="narzędzia i widoki">
+      <div class="scale-track" id="scale-track"></div>
+    </div>
     <nav class="tabs">
       <button class="tab on" data-view="overview">Stan</button>
       <button class="tab" data-view="chat">Rozmowa</button>
@@ -352,9 +403,77 @@ function enter() {
   setInterval(refreshOverview, 15000);
 }
 
+/* ── the scale ──────────────────────────────────────────────────────────
+   Draws one bar per tool the server says it has, plus one per view. The bar is
+   the navigation: clicking a view bar switches the tab, hovering any bar names
+   it. Heights come from the real call counts the API reports, so a quiet
+   session is a flat scale and a session that used one tool twice shows it.
+   Nothing here invents activity — an empty instrument is information.        */
+const VIEWS = [
+  ["overview", "Stan"], ["chat", "Rozmowa"], ["perms", "Uprawnienia"],
+  ["brain", "Pamięć"], ["history", "Dziennik"],
+];
+
+function drawScale(status) {
+  const track = $("scale-track");
+  if (!track) return;
+  const tools = status.tools || [];
+  const counts = status.tool_calls || {};
+  const peak = Math.max(1, ...Object.values(counts));
+  const now = new Date().toISOString().slice(0, 19);   // a stable timestamp
+
+  track.textContent = "";
+
+  // The views come first, leftmost, so the instrument doubles as the menu.
+  VIEWS.forEach(([view, label]) => {
+    const bar = document.createElement("button");
+    bar.className = "scale-bar";
+    bar.type = "button";
+    bar.setAttribute("data-view", view);
+    bar.setAttribute("aria-label", label);
+    const active = document.querySelector('.tab.on');
+    bar.setAttribute("data-active",
+      active && active.dataset.view === view ? "1" : "0");
+    bar.appendChild(document.createElement("i"));
+    const tip = document.createElement("b");
+    tip.textContent = label;
+    bar.appendChild(tip);
+    bar.addEventListener("click", () => {
+      const tab = document.querySelector('.tab[data-view="' + view + '"]');
+      if (tab) tab.click();
+    });
+    track.appendChild(bar);
+  });
+
+  tools.forEach((name) => {
+    const used = counts[name] || 0;
+    const bar = document.createElement("button");
+    bar.className = "scale-bar";
+    bar.type = "button";
+    const state = used > 0 ? (used >= peak * 0.6 ? "hot" : "warm") : "off";
+    bar.setAttribute("data-state", state);
+    bar.setAttribute("aria-label", name + " — " + used + " wywołań");
+    const fill = document.createElement("i");
+    // 8% is the floor: a tool that exists but has never run is a short mark,
+    // not nothing. Absence of a mark would read as absence of a tool.
+    fill.style.height = used > 0 ? Math.max(14, Math.round((used / peak) * 100)) + "%" : "8%";
+    bar.appendChild(fill);
+    const tip = document.createElement("b");
+    tip.textContent = name.replace(/^ultron_/, "") + (used ? " · " + used : "");
+    bar.appendChild(tip);
+    track.appendChild(bar);
+  });
+
+  track.setAttribute("data-drawn", now);
+}
+
 /* ── tabs ───────────────────────────────────────────────────────────── */
 document.querySelectorAll(".tab").forEach((tab) => {
   tab.addEventListener("click", () => {
+    document.querySelectorAll(".scale-bar[data-view]").forEach((bar) => {
+      bar.setAttribute("data-active",
+        bar.dataset.view === tab.dataset.view ? "1" : "0");
+    });
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t === tab));
     document.querySelectorAll(".view").forEach((v) => {
       v.classList.toggle("on", v.id === "view-" + tab.dataset.view);
@@ -392,6 +511,7 @@ async function refreshOverview() {
   try { status = await api("/api/status"); } catch (e) { return; }
 
   $("ver").textContent = status.version ? "v" + status.version : "";
+  drawScale(status);
 
   const verbs = $("verbs");
   verbs.textContent = "";

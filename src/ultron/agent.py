@@ -281,6 +281,19 @@ class Agent:
             )
         return "".join(parts)
 
+    def tool_names(self) -> List[str]:
+        """Every tool this agent exposes, sorted.
+
+        One method, so the dashboard cannot drift from the catalogue: the scale
+        on the status page draws exactly what the model can call, and a test
+        asserts the two are the same set.
+        """
+        return sorted(
+            (tool.get("function") or {}).get("name", "")
+            for tool in self._build_tools()
+            if (tool.get("function") or {}).get("name")
+        )
+
     def _build_tools(self) -> List[Dict[str, Any]]:
         tools = list(self.registry.tool_declarations())
         if self.mcp is not None:
