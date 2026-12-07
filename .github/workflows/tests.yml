@@ -40,7 +40,13 @@ jobs:
             python: "3.11"
           - os: windows-latest
             python: "3.12"
-          - os: macos-latest
+          # macos-14, not macos-latest. "latest" resolves at queue time; twice
+          # today it resolved to a label with no runner behind it, and GitHub
+          # started then cancelled the job at 15m01s with zero steps run. A
+          # pinned image is a runner that either exists or fails to be found
+          # immediately, instead of quietly burning fifteen minutes and
+          # reporting the same red X as a failing test.
+          - os: macos-14
             python: "3.12"
         exclude: ${{ fromJSON(inputs.os_exclude || '[]') }}
 
