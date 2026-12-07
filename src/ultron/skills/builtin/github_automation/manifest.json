@@ -1,0 +1,31 @@
+{
+  "name": "github_automation",
+  "description": "Read and act on GitHub without the gh CLI: list issues (without counting pull requests as issues), find which job failed and in which step, and plan a pull request merge before merging it. The plan is the point — it refuses while a check is still running or has failed, and names which. The token goes in a header, never a URL.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "merguj pr",
+    "co sie wysypalo w ci",
+    "sprawdz pull request",
+    "github issues",
+    "merge the pr",
+    "ci failed"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "repo": {"type": "STRING", "description": "OWNER/REPO"},
+      "number": {"type": "INTEGER", "description": "Pull request number."},
+      "action": {"type": "STRING", "description": "plan | issues | runs"},
+      "merge": {"type": "BOOLEAN", "description": "Merge, but only if the plan allows it."}
+    },
+    "required": ["repo"]
+  },
+  "permissions": {
+    "network": true,
+    "files": "none",
+    "subprocess": false
+  },
+  "tags": ["everyday", "builtin"],
+  "author": "ultron-builtin"
+}

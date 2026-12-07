@@ -580,6 +580,62 @@ def cmd_briefing(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_gh(args: argparse.Namespace) -> int:
+    """Plan a pull request merge, or list issues. Never merges by accident."""
+    from . import github_api
+
+    print(BANNER)
+    client = github_api.Client(args.token or None)
+    try:
+        if args.action == "issues":
+            items = client.issues(args.repo, state=args.state, limit=args.limit)
+            if not items:
+                print(f"  brak zgłoszeń ({args.state})")
+            for item in items:
+                labels = ", ".join(item["labels"])
+                print(f"  #{item['number']:<5} {item['title'][:60]}" + (f"  [{labels}]" if labels else ""))
+            return 0
+        if args.action == "runs":
+            runs = client.workflows(args.repo, limit=args.limit)
+            for run in runs:
+                print(f"  {run['status']:<10} {(run['conclusion'] or '-'):<10} {run['branch']:<20} {run['name']}")
+            return 0
+        if args.number is None:
+            print("  podaj numer PR: ultron gh OWNER/REPO 42")
+            return 2
+        plan = client.plan_merge(args.repo, int(args.number))
+    except github_api.RateLimited as exc:
+        print(f"  {exc}")
+        return 3
+    except github_api.GitHubError as exc:
+        print(f"  {exc}")
+        return 2
+
+    pr = plan["pr"]
+    print(f"  #{pr['number']} {pr['title']}\n")
+    checks = plan["checks"]
+    print(f"  {checks['total']} testów: {len(checks['ok'])} ok, "
+          f"{len(checks['pending'])} trwa, {len(checks['failed'])} padło")
+    for name in checks["pending"]:
+        print(f"    … {name}")
+    for name in checks["failed"]:
+        print(f"    ✗ {name}")
+    print()
+    print("  MERGE" if plan["would_merge"] else "  NIE MERGUJ")
+    for blocker in plan["blockers"]:
+        print(f"    {blocker}")
+    for step in github_api.advise(plan):
+        print(f"  → {step}")
+    if args.merge:
+        if not plan["would_merge"]:
+            print("\n  --merge pominięty: plan mówi nie")
+            return 1
+        result = client.merge(args.repo, int(args.number), method=args.method)
+        print(f"\n  zmergowano: {result['sha'][:8]}")
+        return 0
+    return 0 if plan["would_merge"] else 1
+
+
 def cmd_docker(args: argparse.Namespace) -> int:
     """Read a Dockerfile or compose and name what will bite. Never runs docker."""
     from . import dockercheck
@@ -1856,6 +1912,17 @@ def build_parser() -> argparse.ArgumentParser:
     briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
     briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
     briefing_parser.set_defaults(func=cmd_briefing)
+
+    gh_parser = sub.add_parser("gh", help="plan a pull request merge, list issues or runs")
+    gh_parser.add_argument("repo", help="OWNER/REPO")
+    gh_parser.add_argument("number", nargs="?", type=int, default=None, help="pull request number")
+    gh_parser.add_argument("--action", choices=("plan", "issues", "runs"), default="plan")
+    gh_parser.add_argument("--state", default="open", help="issue state")
+    gh_parser.add_argument("--limit", type=int, default=20)
+    gh_parser.add_argument("--merge", action="store_true", help="merge if the plan allows it")
+    gh_parser.add_argument("--method", choices=("merge", "squash", "rebase"), default="merge")
+    gh_parser.add_argument("--token", default="", help="defaults to GITHUB_TOKEN / GH_TOKEN")
+    gh_parser.set_defaults(func=cmd_gh)
 
     docker_parser = sub.add_parser("docker", help="review a Dockerfile and compose without running docker")
     docker_parser.add_argument("path", nargs="?", default=".")
