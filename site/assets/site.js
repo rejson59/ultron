@@ -531,3 +531,178 @@
     if (year) year.textContent = new Date().getFullYear();
   });
 })();
+
+/* ── the build card ────────────────────────────────────────────────────────
+   A Download button with nothing behind it is the oldest lie on a project page.
+   This asks the releases API and prints what came back: tag, date, and every
+   asset with its size. "No releases" is a real answer and is shown as one. */
+(function () {
+  const card = document.getElementById("build-card");
+  if (!card) return;
+  const tagEl = document.getElementById("build-tag");
+  const whenEl = document.getElementById("build-when");
+  const listEl = document.getElementById("build-assets");
+  const noteEl = document.getElementById("build-note");
+  const fallback = document.getElementById("build-fallback");
+
+  const setText = (el, en, pl) => {
+    if (!el) return;
+    const lang = document.documentElement.getAttribute("data-lang") || "en";
+    el.textContent = lang === "pl" ? pl : en;
+  };
+
+  const humanSize = (bytes) => {
+    if (!bytes) return "";
+    const mb = bytes / (1024 * 1024);
+    return mb >= 1 ? mb.toFixed(1) + " MB" : Math.round(bytes / 1024) + " kB";
+  };
+
+  const fail = (reason) => {
+    card.setAttribute("data-state", "error");
+    setText(tagEl, "No build found", "Nie znalazłem wydania");
+    setText(whenEl, "", "");
+    listEl.innerHTML = "";
+    const li = document.createElement("li");
+    li.className = "build-quiet";
+    const lang = document.documentElement.getAttribute("data-lang") || "en";
+    li.textContent = lang === "pl"
+      ? "API odpowiedziało: " + reason
+      : "The API answered: " + reason;
+    listEl.appendChild(li);
+    if (fallback) fallback.hidden = false;
+    if (noteEl) noteEl.style.display = "none";
+  };
+
+  // An old browser (or a test harness) with no `fetch` must still get a page
+  // that works, not a blank section and a stack trace in the console.
+  if (typeof fetch !== "function") {
+    fail("this browser has no fetch()", "ta przeglądarka nie ma fetch()");
+    return;
+  }
+
+  fetch("https://api.github.com/repos/rejson59/ultron/releases/latest", {
+    headers: { Accept: "application/vnd.github+json" }
+  })
+    .then((response) => {
+      if (response.status === 404) return { none: true };
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.json();
+    })
+    .then((release) => {
+      if (release.none) {
+        card.setAttribute("data-state", "none");
+        setText(tagEl, "No releases yet — source is the real download",
+                     "Nie ma jeszcze wydań — prawdziwym pobraniem jest źródło");
+        listEl.innerHTML = "";
+        if (fallback) fallback.hidden = false;
+        if (noteEl) noteEl.style.display = "none";
+        return;
+      }
+      const assets = release.assets || [];
+      card.setAttribute("data-state", assets.length ? "ok" : "none");
+      tagEl.textContent = release.tag_name || "release";
+      if (whenEl && release.published_at) {
+        const date = new Date(release.published_at);
+        whenEl.textContent = date.toISOString().slice(0, 10);
+      }
+      listEl.innerHTML = "";
+      if (!assets.length) {
+        const li = document.createElement("li");
+        li.className = "build-quiet";
+        setText(li, "This release publishes no files — only a tag.",
+                     "To wydanie nie publikuje plików — tylko tag.");
+        listEl.appendChild(li);
+        return;
+      }
+      assets.forEach((asset) => {
+        const li = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = asset.browser_download_url;
+        link.textContent = asset.name;
+        link.rel = "noopener";
+        const size = document.createElement("span");
+        size.className = "sz";
+        size.textContent = humanSize(asset.size);
+        li.appendChild(link);
+        li.appendChild(size);
+        const digest = asset.digest && asset.digest.indexOf("sha256:") === 0 ? asset.digest.slice(7) : "";
+        if (digest) {
+          const sha = document.createElement("span");
+          sha.className = "sha";
+          sha.textContent = digest;
+          li.appendChild(sha);
+        }
+        listEl.appendChild(li);
+      });
+    })
+    .catch((error) => fail(error.message || String(error)));
+})();
+
+/* ── the feedback form: it either sends or says it cannot ──────────────────
+   No pretend success. The form posts to the Ultron instance serving this page,
+   which stores it locally with e-mails and card numbers scrubbed first. On a
+   static copy there is no endpoint, and the visitor is told exactly that. */
+(function () {
+  const form = document.getElementById("feedback-form");
+  if (!form) return;
+  const status = document.getElementById("fb-status");
+  const message = document.getElementById("fb-message");
+  const contact = document.getElementById("fb-contact");
+  const lang = () => document.documentElement.getAttribute("data-lang") || "en";
+  const say = (kind, en, pl) => {
+    if (!status) return;
+    status.setAttribute("data-kind", kind);
+    status.textContent = lang() === "pl" ? pl : en;
+  };
+  const started = Date.now();
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = (message && message.value || "").trim();
+    if (text.length < 3) {
+      say("err", "Write at least a sentence.", "Napisz choć zdanie.");
+      return;
+    }
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    say("", "Sending…", "Wysyłam…");
+
+    if (typeof fetch !== "function") {
+      say("err",
+          "This browser cannot submit a form (no fetch). File an issue on GitHub instead.",
+          "Ta przeglądarka nie umie wysłać formularza (brak fetch). Zgłoś issue na GitHubie.");
+      if (button) button.disabled = false;
+      return;
+    }
+
+    fetch("/api/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: text,
+        contact: (contact && contact.value) || "",
+        elapsed: (Date.now() - started) / 1000
+      })
+    })
+      .then((response) => response.json().then((body) => ({ ok: response.ok, body })))
+      .then((result) => {
+        if (result.ok) {
+          say("ok", "Sent. It is on the machine you sent it to.",
+                     "Wysłane. Jest na maszynie, do której to wysłałeś.");
+          form.reset();
+        } else {
+          say("err", result.body.error || "Refused.", result.body.error || "Odmowa.");
+        }
+      })
+      .catch(() => {
+        /* A static page has no endpoint. Saying "sent" here would be the exact
+           lie this section exists to avoid. */
+        say("err",
+            "This page is a static copy — there is no Ultron here to receive it. Run `ultron serve` and open the page from it, or file an issue on GitHub.",
+            "Ta strona to statyczna kopia — nie ma tu Ultrona, który by to przyjął. Uruchom `ultron serve` i otwórz stronę z niego albo zgłoś issue na GitHubie.");
+      })
+      .finally(() => {
+        if (button) button.disabled = false;
+      });
+  });
+})();

@@ -1021,3 +1021,68 @@ nav a.navlink { position: relative; }
 /* Spacing after the briefing block. A class, not an inline style: inline wins
    over every media query, which is how a layout becomes unmaintainable. */
 .after-brief { margin-top: 26px; }
+
+/* ── the build card: a download section that reports what it found ─────── */
+#build .build-card {
+  margin-top: 2rem;
+  padding: 1.35rem 1.5rem;
+  border: 1px solid var(--line, rgba(127, 127, 127, .28));
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--bg, #0b0d10) 88%, currentColor 4%);
+}
+#build .build-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+#build .build-head .dot {
+  width: 8px; height: 8px; border-radius: 50%; background: #7a7a7a; flex: none;
+}
+#build-card[data-state="ok"] .build-head .dot { background: #35c07a; box-shadow: 0 0 10px #35c07a66; }
+#build-card[data-state="none"] .build-head .dot { background: #d0a12b; }
+#build-card[data-state="error"] .build-head .dot { background: #d0553b; }
+#build .build-when { margin-left: auto; opacity: .62; font-size: .82rem; }
+#build .build-assets { list-style: none; margin: 1rem 0 0; padding: 0; }
+#build .build-assets li {
+  display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: baseline;
+  padding: .62rem 0; border-top: 1px solid color-mix(in oklab, currentColor 12%, transparent);
+}
+#build .build-assets li:first-child { border-top: 0; }
+#build .build-assets a { font-weight: 600; text-decoration: none; border-bottom: 1px solid currentColor; }
+#build .build-assets .sz { opacity: .68; font-variant-numeric: tabular-nums; font-size: .88rem; }
+#build .build-assets .sha {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .74rem;
+  opacity: .55; word-break: break-all;
+}
+#build .build-quiet { opacity: .7; }
+#build .build-note { margin: 1rem 0 0; font-size: .85rem; opacity: .62; }
+#build .build-fallback {
+  margin-top: 1rem; display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; font-size: .9rem;
+}
+#build .build-fallback code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .82rem;
+  padding: .3rem .55rem; border-radius: 6px;
+  background: color-mix(in oklab, currentColor 9%, transparent);
+}
+
+/* ── the feedback form ────────────────────────────────────────────────── */
+#feedback .feedback { margin-top: 2rem; display: grid; gap: .55rem; max-width: 40rem; }
+#feedback label { font-size: .85rem; letter-spacing: .02em; opacity: .78; margin-top: .7rem; }
+#feedback textarea, #feedback input {
+  width: 100%; font: inherit; padding: .75rem .85rem; border-radius: 10px;
+  border: 1px solid var(--line, rgba(127, 127, 127, .3));
+  background: color-mix(in oklab, var(--bg, #0b0d10) 92%, currentColor 4%);
+  color: inherit; resize: vertical;
+}
+#feedback textarea:focus, #feedback input:focus {
+  outline: 2px solid color-mix(in oklab, #4aa3ff 70%, transparent); outline-offset: 1px;
+}
+#feedback .fb-row { display: flex; align-items: center; gap: 1rem; margin-top: .9rem; flex-wrap: wrap; }
+#feedback button[type="submit"] {
+  font: inherit; font-weight: 600; padding: .7rem 1.5rem; border-radius: 9px; cursor: pointer;
+  border: 1px solid color-mix(in oklab, currentColor 35%, transparent);
+  background: color-mix(in oklab, currentColor 9%, transparent); color: inherit;
+}
+#feedback button[type="submit"]:hover { background: color-mix(in oklab, currentColor 15%, transparent); }
+#feedback button[type="submit"][disabled] { opacity: .5; cursor: progress; }
+#feedback .fb-status { font-size: .88rem; }
+#feedback .fb-status[data-kind="ok"] { color: #35c07a; }
+#feedback .fb-status[data-kind="err"] { color: #d0553b; }
+#feedback .fb-note { margin: .9rem 0 0; font-size: .84rem; opacity: .6; }
+#feedback .wrap.narrow { max-width: 46rem; }
