@@ -47,8 +47,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     # A hung job never concludes, so the check-run API reports
     # "in_progress" forever and nothing can be merged or diagnosed. Three
-    # Windows runs sat on their Test step for over forty minutes.
-    timeout-minutes: 15
+    # Windows runs sat on their Test step for over forty minutes, so this cap
+    # exists and should stay.
+    #
+    # 25, not 15, and measured: the step itself takes 40s on macOS and 4m on
+    # Windows. Everything before it — the queue, the runner image pull, the
+    # Python install — is GitHub's, and on a busy morning it took over fifteen
+    # minutes for the macOS runner to *start*. That cancelled a job that had
+    # not run a single step, which looks identical in the checks list to a
+    # failing test and is not one. The cap still catches a hung Test step
+    # (40s, not twenty minutes); it no longer catches a busy queue.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
