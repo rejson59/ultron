@@ -218,7 +218,7 @@ class Agent:
         "ultron_calendar", "ultron_system", "ultron_space", "ultron_remember",
         "ultron_recall", "ultron_memory", "ultron_review_code", "ultron_triage_tests",
         "ultron_profile", "ultron_read_document", "ultron_permissions",
-        "ultron_meeting", "ultron_mock_api", "ultron_read_page",
+        "ultron_meeting", "ultron_mock_api", "ultron_read_page", "ultron_fill_form",
         # The three that change the program itself. A model that has to be told
         # these exist will never reach for them, and they are the reason this
         # project exists rather than being a chat window with a file browser.
@@ -829,6 +829,28 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_fill_form",
+                    "description": (
+                        "Open a page, read it as a form, and plan or perform the actions a goal needs "
+                        "(log in, search). Values must be supplied — a placeholder is refused before it is "
+                        "sent. Send defaults to false: inspect first, then send. It does not run JavaScript; "
+                        "a page that needs script says so."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "url": {"type": "STRING", "description": "The page with the form."},
+                            "goal": {"type": "STRING", "description": "What to do in words, e.g. 'log in'."},
+                            "values": {"type": "OBJECT", "description": "Field name to value."},
+                            "send": {"type": "BOOLEAN", "description": "Actually submit. Default false."},
+                        },
+                        "required": ["url"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_read_page",
                     "description": (
                         "Read a web page as text: the main content only, with navigation, sidebars, "
@@ -1191,6 +1213,19 @@ class Agent:
                 change = codereview.review_change(args.get("path") or ".")
                 review.findings.extend(change.findings)
             return review.to_dict()
+        if name == "ultron_fill_form":
+            from . import browser as browser_mod
+
+            note("tool", tool=name, url=args.get("url"), send=bool(args.get("send")))
+            try:
+                if not args.get("goal"):
+                    return browser_mod.open_page(str(args["url"])).to_dict()
+                return browser_mod.run(
+                    str(args["url"]), str(args["goal"]),
+                    values=dict(args.get("values") or {}), send=bool(args.get("send")),
+                )
+            except browser_mod.BrowserError as exc:
+                return {"error": str(exc)}
         if name == "ultron_read_page":
             from . import scraper
 

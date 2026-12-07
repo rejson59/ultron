@@ -1,0 +1,31 @@
+{
+  "name": "browser_automation",
+  "description": "Read a page as a form, plan the shortest set of actions for a goal, and submit it — fill, check, select, submit. Every step is a value, so a run is reproducible and a refusal names the field. It does not run JavaScript; a page that needs script says so instead of offering a form that will not work.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "wypelnij formularz",
+    "zaloguj sie na stronie",
+    "kliknij",
+    "fill the form",
+    "submit the form",
+    "open this page and"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "url": {"type": "STRING", "description": "The page with the form."},
+      "goal": {"type": "STRING", "description": "What to do, in words: 'log in', 'search for X'."},
+      "values": {"type": "OBJECT", "description": "Field name to value. Placeholders must be replaced here."},
+      "send": {"type": "BOOLEAN", "description": "Actually POST the form. Default false: inspect first."}
+    },
+    "required": ["url"]
+  },
+  "permissions": {
+    "network": true,
+    "files": "none",
+    "subprocess": false
+  },
+  "tags": ["everyday", "builtin"],
+  "author": "ultron-builtin"
+}
