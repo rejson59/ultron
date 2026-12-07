@@ -580,6 +580,47 @@ def cmd_briefing(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mock(args: argparse.Namespace) -> int:
+    """Answer one request from a contract, or serve the whole thing."""
+    import json
+
+    from . import apimock
+
+    try:
+        routes = apimock.load_contract(args.contract)
+    except apimock.ContractError as exc:
+        print(f"  {exc}")
+        return 2
+
+    if args.serve:
+        server = apimock.serve(routes, host=args.host, port=args.port,
+                               seed=args.seed, delay_ms=args.delay)
+        mock = server.mock
+        print(BANNER)
+        print(f"  {len(routes)} routes from {args.contract}")
+        print(f"  http://{args.host}:{server.server_address[1]}/  (Ctrl+C to stop)")
+        print("  catalogue: /_mock\n")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nstopping…")
+        finally:
+            server.server_close()
+        unused = mock.unused()
+        if unused:
+            print(f"  never called: {', '.join(unused)}")
+        return 0
+
+    mock = apimock.MockAPI(routes, seed=args.seed)
+    reply = mock.handle(args.method, args.path)
+    print(BANNER)
+    print(f"  {args.method} {args.path} → {reply.status}\n")
+    print(json.dumps(reply.body, indent=2, ensure_ascii=False))
+    for key, value in (reply.headers or {}).items():
+        print(f"  {key}: {value}")
+    return 0 if reply.status < 400 else 1
+
+
 def cmd_meeting(args: argparse.Namespace) -> int:
     """Turn a transcript into decisions, tasks and open questions."""
     from . import meeting
@@ -1697,6 +1738,17 @@ def build_parser() -> argparse.ArgumentParser:
     briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
     briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
     briefing_parser.set_defaults(func=cmd_briefing)
+
+    mock_parser = sub.add_parser("mock", help="answer from an API contract (OpenAPI or a path map)")
+    mock_parser.add_argument("contract", help="the JSON contract")
+    mock_parser.add_argument("method", nargs="?", default="GET", help="HTTP method for a one-shot request")
+    mock_parser.add_argument("path", nargs="?", default="/", help="the path to answer")
+    mock_parser.add_argument("--serve", action="store_true", help="serve every route instead of one request")
+    mock_parser.add_argument("--host", default="127.0.0.1", help="bind address (loopback by default)")
+    mock_parser.add_argument("--port", type=int, default=8787)
+    mock_parser.add_argument("--seed", type=int, default=0)
+    mock_parser.add_argument("--delay", type=int, default=0, help="milliseconds per response")
+    mock_parser.set_defaults(func=cmd_mock)
 
     meeting_parser = sub.add_parser("meeting", help="turn a transcript into decisions, tasks and questions")
     meeting_parser.add_argument("path", nargs="?", default="", help="transcript file (omit to read stdin)")

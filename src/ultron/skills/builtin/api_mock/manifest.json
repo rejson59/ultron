@@ -1,0 +1,29 @@
+{
+  "name": "api_mock",
+  "description": "Answer requests from an API contract. Give it an OpenAPI document or a path-to-schema map and it serves plausible data for the routes the contract declares — and 404 for the ones it does not, which is the part that catches a client calling a typo'd path.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "mock api",
+    "zrob mocka",
+    "fake api",
+    "stub the endpoint",
+    "openapi mock"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "contract": {"type": "STRING", "description": "Path to the JSON contract (OpenAPI 3 or a path map)."},
+      "method": {"type": "STRING", "description": "HTTP method to answer."},
+      "path": {"type": "STRING", "description": "The path to answer."}
+    },
+    "required": ["contract", "path"]
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": false
+  },
+  "tags": ["everyday", "builtin", "offline"],
+  "author": "ultron-builtin"
+}
