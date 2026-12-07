@@ -326,6 +326,7 @@ ultron read URL [--selector S] [--depth N]  a web page as text, robots.txt respe
 ultron browse URL [--goal G] [--set F=V] [--send]  read a page as a form and fill it
 ultron db FILE [--verbose]          read a SQLite schema: what will hurt later
 ultron docker [PATH] [--verbose]    review a Dockerfile and compose, without docker
+ultron gh OWNER/REPO [PR] [--merge]  plan a pull request merge, list issues or runs
 ultron space [PATH] [--files]     what is filling the disk; deletes nothing
 ultron network [--probe]          who is on the network; scans only with --probe
 ultron desk save NAME             record the apps, folders and tabs you have open

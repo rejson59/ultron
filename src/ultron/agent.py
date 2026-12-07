@@ -219,7 +219,7 @@ class Agent:
         "ultron_recall", "ultron_memory", "ultron_review_code", "ultron_triage_tests",
         "ultron_profile", "ultron_read_document", "ultron_permissions",
         "ultron_meeting", "ultron_mock_api", "ultron_read_page", "ultron_fill_form",
-        "ultron_check_schema", "ultron_check_docker",
+        "ultron_check_schema", "ultron_check_docker", "ultron_github",
         # The three that change the program itself. A model that has to be told
         # these exist will never reach for them, and they are the reason this
         # project exists rather than being a chat window with a file browser.
@@ -830,6 +830,28 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_github",
+                    "description": (
+                        "Work with GitHub without the gh CLI: plan a pull request merge (refuses while a "
+                        "check is running or failed, and names which), merge only if the plan allows it, "
+                        "list issues (pull requests are not counted as issues), or say which job failed "
+                        "and in which step. Needs GITHUB_TOKEN or GH_TOKEN in the environment."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "repo": {"type": "STRING", "description": "OWNER/REPO"},
+                            "number": {"type": "INTEGER", "description": "Pull request number."},
+                            "action": {"type": "STRING", "description": "plan | issues | runs"},
+                            "merge": {"type": "BOOLEAN", "description": "Merge only if the plan allows."},
+                        },
+                        "required": ["repo"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_check_docker",
                     "description": (
                         "Review a Dockerfile and compose file without running docker: no USER (root "
@@ -1253,6 +1275,29 @@ class Agent:
                 change = codereview.review_change(args.get("path") or ".")
                 review.findings.extend(change.findings)
             return review.to_dict()
+        if name == "ultron_github":
+            from . import github_api
+
+            note("tool", tool=name, repo=args.get("repo"), action=args.get("action") or "plan")
+            client = github_api.Client()
+            try:
+                action = str(args.get("action") or "plan")
+                if action == "issues":
+                    return {"issues": client.issues(str(args["repo"]))}
+                if action == "runs":
+                    return {"runs": client.workflows(str(args["repo"]))}
+                number = int(args.get("number") or 0)
+                if not number:
+                    return {"error": "podaj numer PR"}
+                plan = client.plan_merge(str(args["repo"]), number)
+                plan["advice"] = github_api.advise(plan)
+                if args.get("merge"):
+                    plan["merge"] = client.merge(str(args["repo"]), number)
+                return plan
+            except github_api.RateLimited as exc:
+                return {"error": str(exc), "rate_limited": True}
+            except github_api.GitHubError as exc:
+                return {"error": str(exc)}
         if name == "ultron_check_docker":
             from . import dockercheck
 
