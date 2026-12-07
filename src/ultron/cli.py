@@ -665,6 +665,36 @@ def cmd_docker(args: argparse.Namespace) -> int:
     return 1 if any(f["severity"] == "error" for f in findings) else 0
 
 
+def cmd_scaffold(args: argparse.Namespace) -> int:
+    """Write a project, then run its own checks and say what they said."""
+    from . import scaffold
+
+    print(BANNER)
+    try:
+        report = scaffold.build(args.name, args.template, args.path,
+                                run_tests=not args.no_test)
+    except scaffold.ScaffoldError as exc:
+        print(f"  {exc}")
+        return 2
+
+    print(f"  {report['name']} ({report['template']}) w {report['root']}\n")
+    for path in report["files"]:
+        print(f"    {path}")
+    print()
+    for check in report["checks"]:
+        mark = "✓" if check["ok"] else "✗"
+        detail = f"  {check['detail']}" if check["detail"] else ""
+        print(f"  {mark} {check['name']}{detail}")
+    print()
+    for note in report["notes"]:
+        print(f"  → {note}")
+    if not report["verified"]:
+        print("\n  Projekt zapisany, ale NIE przeszedł własnej weryfikacji — patrz ✗ wyżej.")
+        return 1
+    print("\n  Gotowe. Projekt przeszedł własne testy i audyty, zanim go dostałeś.")
+    return 0
+
+
 def cmd_db(args: argparse.Namespace) -> int:
     """Read a SQLite schema and name what will hurt later. Never migrates."""
     from . import dbcheck
@@ -1928,6 +1958,13 @@ def build_parser() -> argparse.ArgumentParser:
     docker_parser.add_argument("path", nargs="?", default=".")
     docker_parser.add_argument("--verbose", action="store_true", help="show the fix for each finding")
     docker_parser.set_defaults(func=cmd_docker)
+
+    scaffold_parser = sub.add_parser("scaffold", help="write a project that passes its own checks")
+    scaffold_parser.add_argument("name", help="project name; becomes a module name")
+    scaffold_parser.add_argument("--template", default="api", choices=["api", "static"])
+    scaffold_parser.add_argument("--path", default=".", help="where to write it")
+    scaffold_parser.add_argument("--no-test", action="store_true", help="skip running the generated tests")
+    scaffold_parser.set_defaults(func=cmd_scaffold)
 
     db_parser = sub.add_parser("db", help="read a SQLite schema and name what will hurt later")
     db_parser.add_argument("path")
