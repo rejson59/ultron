@@ -363,6 +363,18 @@ class _Handler(BaseHTTPRequestHandler):
             return self._serve_static("dashboard.html")
         if path in ("/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-512.png"):
             return self._serve_static(path.lstrip("/"))
+        if path == "/api/release":
+            # Public on purpose: the landing page asks "is there a build?" before
+            # anyone has signed in, and the answer is a fact about a file on disk,
+            # not about the user's data.
+            from . import landing
+
+            return self._json(landing.release_manifest(self._release_dir()))
+        if path == "/api/feedback":
+            from . import landing
+            from .paths import ultron_home
+
+            return self._json({"entries": landing.read_feedback(ultron_home())})
         if path == "/api/undo":
             from . import undo as undo_module
 
@@ -430,8 +442,37 @@ class _Handler(BaseHTTPRequestHandler):
             })
         return self._json({"error": "not found"}, status=404)
 
+    def _release_dir(self) -> Path:
+        """Where a built installer would be. One place, so the page cannot point
+        at a directory that is not the one the build writes to."""
+        from .paths import ultron_home
+
+        return ultron_home() / "releases"
+
     def do_POST(self) -> None:  # noqa: N802
         path = "/" + urlparse(self.path).path.strip("/")
+
+        if path == "/api/feedback":
+            # Deliberately before the token check: a stranger leaving feedback is
+            # exactly the person who does not have the token. The limits live in
+            # `landing.submit` — length cap, rate limit, bot-speed check — because
+            # "no auth" must not mean "no limits".
+            from . import landing
+            from .paths import ultron_home
+
+            try:
+                body = self._read_json()
+                stored = landing.submit(str(body.get("message") or ""),
+                                        home=ultron_home(),
+                                        kind=str(body.get("kind") or "feedback"),
+                                        contact=str(body.get("contact") or ""),
+                                        elapsed=body.get("elapsed"))
+            except landing.FeedbackError as exc:
+                return self._json({"error": str(exc)}, status=422)
+            except ValueError as exc:
+                return self._json({"error": str(exc)}, status=400)
+            return self._json(stored, status=201)
+
         if not self._authorised():
             return self._deny()
         try:

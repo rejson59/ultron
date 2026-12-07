@@ -419,11 +419,44 @@
 </section>
 
 <!-- ── trust ───────────────────────────────────────────────────────── -->
+<section id="build">
+  <div class="wrap">
+    <p class="eyebrow"><b class="num">06</b><span data-en="The build" data-pl="Wydanie">The build</span></p>
+    <h2 data-html="1"
+        data-en="Does the file <em>actually exist</em>?"
+        data-pl="Czy ten plik <em>naprawdę istnieje</em>?">Does the file <em>actually exist</em>?</h2>
+    <p class="sec-lede"
+       data-en="Every project has a Download button. Few answer the only question that matters: is there a build behind it right now, and can you check what you got? This asks GitHub Releases when the page loads and prints what it found — the tag, the size, and each asset. If there is nothing, it says so instead of leaving a dead link."
+       data-pl="Każdy projekt ma przycisk Pobierz. Niewiele odpowiada na jedyne pytanie, które się liczy: czy za nim naprawdę stoi build i czy możesz sprawdzić, co dostałeś? To pyta GitHub Releases przy załadowaniu strony i wypisuje, co znalazło — tag, rozmiar i każdy plik. Gdy nic nie ma, mówi to zamiast zostawiać martwy link.">Every project has a Download button. Few answer the only question that matters: is there a build behind it right now, and can you check what you got? This asks GitHub Releases when the page loads and prints what it found — the tag, the size, and each asset. If there is nothing, it says so instead of leaving a dead link.</p>
+
+    <div class="build-card" id="build-card" data-state="checking">
+      <div class="build-head">
+        <span class="dot"></span>
+        <b id="build-tag" data-en="Checking…" data-pl="Sprawdzam…">Checking…</b>
+        <span class="build-when" id="build-when"></span>
+      </div>
+      <ul class="build-assets" id="build-assets">
+        <li class="build-quiet" data-en="Asking the GitHub API for the latest release…"
+            data-pl="Pytam API GitHuba o najnowsze wydanie…">Asking the GitHub API for the latest release…</li>
+      </ul>
+      <p class="build-note" id="build-note"
+         data-en="Hashes are shown when the release publishes them. A download you cannot check is a download you have to take on faith — this says which one it is."
+         data-pl="Skróty są pokazywane, gdy wydanie je publikuje. Pobranie, którego nie możesz sprawdzić, jest pobraniem na wiarę — a to mówi, które jest które.">Hashes are shown when the release publishes them. A download you cannot check is a download you have to take on faith — this says which one it is.</p>
+    </div>
+
+    <div class="build-fallback" id="build-fallback" hidden>
+      <span data-en="No answer from the API (network, rate limit, or no releases yet). The source is always real:"
+            data-pl="Brak odpowiedzi z API (sieć, limit albo brak wydań). Źródło jest zawsze prawdziwe:">No answer from the API (network, rate limit, or no releases yet). The source is always real:</span>
+      <code>git clone https://github.com/rejson59/ultron</code>
+    </div>
+  </div>
+</section>
+
 <section id="trust">
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">06</b><span data-en="Before it acts" data-pl="Zanim zadziała">Before it acts</span></p>
+        <p class="eyebrow"><b class="num">07</b><span data-en="Before it acts" data-pl="Zanim zadziała">Before it acts</span></p>
         <h2 data-html="1"
             data-en="Consent is <em>a dialog, not a checkbox</em>"
             data-pl="Zgoda to <em>dialog, nie checkbox</em>">Consent is <em>a dialog, not a checkbox</em></h2>
@@ -461,7 +494,7 @@
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">07</b><span data-en="What it can touch" data-pl="Czego może dotknąć">What it can touch</span></p>
+        <p class="eyebrow"><b class="num">08</b><span data-en="What it can touch" data-pl="Czego może dotknąć">What it can touch</span></p>
         <h2 data-html="1"
             data-en="Thirty-nine tools. <em>This is the whole list.</em>"
             data-pl="Trzydzieści dziewięć narzędzi. <em>To cała lista.</em>">Thirty-nine tools. <em>This is the whole list.</em></h2>
@@ -517,7 +550,7 @@
 <!-- ── how ─────────────────────────────────────────────────────────── -->
 <section id="how">
   <div class="wrap">
-    <p class="eyebrow"><b class="num">08</b><span data-en="The loop" data-pl="Pętla">The loop</span></p>
+    <p class="eyebrow"><b class="num">09</b><span data-en="The loop" data-pl="Pętla">The loop</span></p>
     <h2 data-html="1"
         data-en="Autonomy with <em>a seatbelt</em>"
         data-pl="Autonomia <em>z pasami</em>">Autonomy with <em>a seatbelt</em></h2>
@@ -605,7 +638,7 @@
 <!-- ── compare ─────────────────────────────────────────────────────── -->
 <section id="compare">
   <div class="wrap">
-    <p class="eyebrow"><b class="num">09</b><span data-en="Where it sits" data-pl="Gdzie to stoi">Where it sits</span></p>
+    <p class="eyebrow"><b class="num">10</b><span data-en="Where it sits" data-pl="Gdzie to stoi">Where it sits</span></p>
     <h2 data-html="1"
         data-en="Compared honestly, <em>including what we lack</em>"
         data-pl="Uczciwie, <em>także z tym, czego nam brakuje</em>">Compared honestly, <em>including what we lack</em></h2>
@@ -740,7 +773,7 @@
 <!-- ── install ─────────────────────────────────────────────────────── -->
 <section id="install">
   <div class="wrap">
-    <p class="eyebrow"><b class="num">10</b><span data-en="Download" data-pl="Pobierz">Download</span></p>
+    <p class="eyebrow"><b class="num">11</b><span data-en="Download" data-pl="Pobierz">Download</span></p>
     <h2 data-html="1"
         data-en="Install once. <em>It updates itself.</em>"
         data-pl="Zainstaluj raz. <em>Samo się aktualizuje.</em>">Install once. <em>It updates itself.</em></h2>
@@ -865,7 +898,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">11</b><span data-en="The command book" data-pl="Książka komend">The command book</span></p>
+        <p class="eyebrow"><b class="num">12</b><span data-en="The command book" data-pl="Książka komend">The command book</span></p>
         <!-- BEGIN GENERATED HEADING -->
         <h2 data-html="1"
             data-en="Every command, worth knowing. <em>All 56, generated from the parser.</em>"
@@ -1031,7 +1064,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">12</b><span data-en="Try it" data-pl="Wypróbuj">Try it</span></p>
+        <p class="eyebrow"><b class="num">13</b><span data-en="Try it" data-pl="Wypróbuj">Try it</span></p>
         <h2 data-html="1"
             data-en="Type a sentence. <em>See what it would do.</em>"
             data-pl="Wpisz zdanie. <em>Zobacz, co by zrobił.</em>">Type a sentence. <em>See what it would do.</em></h2>
@@ -1070,7 +1103,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">13</b><span data-en="The morning" data-pl="Poranek">The morning</span></p>
+        <p class="eyebrow"><b class="num">14</b><span data-en="The morning" data-pl="Poranek">The morning</span></p>
         <h2 data-html="1"
             data-en="Tomorrow starts with <em>six facts, not a guess</em>"
             data-pl="Jutro zaczyna się od <em>sześciu faktów, nie domysłu</em>">Tomorrow starts with <em>six facts, not a guess</em></h2>
@@ -1139,7 +1172,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">14</b><span data-en="The review" data-pl="Przegląd">The review</span></p>
+        <p class="eyebrow"><b class="num">15</b><span data-en="The review" data-pl="Przegląd">The review</span></p>
         <h2 data-html="1"
             data-en="A reviewer that <em>points at a line</em> or says nothing"
             data-pl="Recenzent, który <em>wskazuje linię</em> albo milczy">A reviewer that <em>points at a line</em> or says nothing</h2>
@@ -1216,7 +1249,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">15</b><span data-en="Status" data-pl="Status">Status</span></p>
+        <p class="eyebrow"><b class="num">16</b><span data-en="Status" data-pl="Status">Status</span></p>
         <h2 data-html="1"
             data-en="What exists, <em>what is next</em>"
             data-pl="Co jest, <em>co dalej</em>">What exists, <em>what is next</em></h2>
@@ -1263,7 +1296,7 @@ ultron gui
   <div class="wrap">
     <div class="sec-head split">
       <div>
-        <p class="eyebrow"><b class="num">16</b><span data-en="Where to find us" data-pl="Gdzie nas znaleźć">Where to find us</span></p>
+        <p class="eyebrow"><b class="num">17</b><span data-en="Where to find us" data-pl="Gdzie nas znaleźć">Where to find us</span></p>
         <h2 data-html="1"
             data-en="One author, one repository, <em>no support theatre</em>"
             data-pl="Jeden autor, jedno repozytorium, <em>bez teatru wsparcia</em>">One author, one repository, <em>no support theatre</em></h2>
@@ -1294,6 +1327,35 @@ ultron gui
         <span data-en="It is an agent that touches your machine. The whole thing is one clone away — verify the claims on this page." data-pl="To agent, który dotyka Twojej maszyny. Całość jest jedno `git clone` stąd — sprawdź twierdzenia z tej strony.">It is an agent that touches your machine. The whole thing is one clone away — verify the claims on this page.</span>
       </a>
     </div>
+  </div>
+</section>
+
+<section id="feedback">
+  <div class="wrap narrow">
+    <p class="eyebrow"><b class="num">18</b><span data-en="Feedback" data-pl="Opinia">Feedback</span></p>
+    <h2 data-html="1"
+        data-en="Tell me <em>what broke</em>"
+        data-pl="Powiedz, <em>co się zepsuło</em>">Tell me <em>what broke</em></h2>
+    <p class="sec-lede"
+       data-en="This form posts to a running Ultron over your own network — there is no server of mine in the middle collecting it. If you are reading a static copy of this page, the form will say plainly that it has nowhere to send to, rather than pretend it worked."
+       data-pl="Ten formularz wysyła do działającego Ultrona w twojej własnej sieci — nie ma pośrodku mojego serwera, który to zbiera. Jeśli czytasz statyczną kopię tej strony, formularz powie wprost, że nie ma gdzie wysłać, zamiast udawać, że zadziałał.">This form posts to a running Ultron over your own network — there is no server of mine in the middle collecting it. If you are reading a static copy of this page, the form will say plainly that it has nowhere to send to, rather than pretend it worked.</p>
+
+    <form class="feedback" id="feedback-form" novalidate>
+      <label for="fb-message" data-en="What broke, or what is missing" data-pl="Co się zepsuło albo czego brakuje">What broke, or what is missing</label>
+      <textarea id="fb-message" name="message" rows="4" maxlength="4000"
+                data-ph-en="The window is too large on a 1366×768 screen."
+                data-ph-pl="Okno jest za duże na ekranie 1366×768."
+                placeholder="The window is too large on a 1366&#215;768 screen."></textarea>
+      <label for="fb-contact" data-en="How to reach you (optional)" data-pl="Jak się z tobą skontaktować (opcjonalnie)">How to reach you (optional)</label>
+      <input id="fb-contact" name="contact" type="text" maxlength="200" autocomplete="off">
+      <div class="fb-row">
+        <button type="submit" data-en="Send" data-pl="Wyślij">Send</button>
+        <span class="fb-status" id="fb-status" role="status" aria-live="polite"></span>
+      </div>
+      <p class="fb-note"
+         data-en="Your text is stored on the machine you sent it to, with e-mail addresses and card-like numbers replaced before it is written. A form that says “we will never share your data” is a promise; this is a description of what the code does."
+         data-pl="Twój tekst jest zapisywany na maszynie, do której go wysłałeś, z adresami e-mail i numerami podobnymi do kart podmienionymi, zanim zostanie zapisany. Formularz mówiący „nie udostępnimy twoich danych” składa obietnicę; to jest opis tego, co robi kod.">Your text is stored on the machine you sent it to, with e-mail addresses and card-like numbers replaced before it is written. A form that says “we will never share your data” is a promise; this is a description of what the code does.</p>
+    </form>
   </div>
 </section>
 

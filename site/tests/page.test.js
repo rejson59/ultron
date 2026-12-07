@@ -39,6 +39,9 @@ function boot() {
     disconnect() {}
   };
   window.requestAnimationFrame = (fn) => fn();
+  // jsdom has no fetch. A stub that never resolves keeps the two blocks that
+  // use it quiet, so the rest of the page can be tested exactly as before.
+  window.fetch = () => new Promise(() => {});
   window.navigator.clipboard = {
     writeText: async (text) => { window.__copied = text; },
   };
@@ -188,7 +191,51 @@ setTimeout(() => {
     console.log(`${r.ok ? "PASS" : "FAIL"}  ${r.name}${r.note ? "  → " + r.note : ""}`);
   }
   const failed = results.filter((r) => !r.ok).length;
-  console.log(`\n${results.length - failed}/${results.length} passed`);
+  
+// ── the build card reports what it found, not what it hopes ──────────────
+{
+  const card = d.getElementById("build-card");
+  check("the build card exists and starts in a checking state",
+    !!card && ["checking", "error"].includes(card.getAttribute("data-state")));
+  check("the fallback offers the source when there is no build",
+    !!d.getElementById("build-fallback"));
+  check("the build card does not claim a download before the API answers",
+    !d.getElementById("build-tag").textContent.match(/v?\d+\.\d+\.\d+/));
+}
+
+// A page whose only download link is dead is the thing this section avoids.
+{
+  const html = require("fs").readFileSync(require("path").join(__dirname, "..", "index.html"), "utf8");
+  check("no hard-coded installer link that could 404",
+    !/href="[^"]+\.exe"/.test(html));
+}
+
+// ── the feedback form ────────────────────────────────────────────────────
+{
+  const form = d.getElementById("feedback-form");
+  const status = d.getElementById("fb-status");
+  check("the feedback form exists", !!form);
+  check("the form says where the text goes", /machine you sent it to|maszynie/i.test(
+    (form.textContent || "") + " " + (form.parentElement.textContent || "")));
+
+  // Submitting with an empty box must complain, not silently send nothing.
+  const message = d.getElementById("fb-message");
+  message.value = "";
+  form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  check("an empty feedback form is refused with a sentence", status.textContent.length > 5);
+
+  // A real submission on a static page has no endpoint; it must say so rather
+  // than claim success. The stub rejects, which is the static-page case.
+  message.value = "Okno jest za duze na 1366x768";
+  window.fetch = () => Promise.reject(new Error("static"));
+  form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  setTimeout(() => {
+    check("a form that cannot send says it cannot send",
+      /static|GitHub|Ultron|nie ma/i.test(status.textContent));
+  }, 0);
+}
+
+console.log(`\n${results.length - failed}/${results.length} passed`);
   process.exit(failed ? 1 : 0);
 }, 10);
 
