@@ -219,6 +219,7 @@ class Agent:
         "ultron_recall", "ultron_memory", "ultron_review_code", "ultron_triage_tests",
         "ultron_profile", "ultron_read_document", "ultron_permissions",
         "ultron_meeting", "ultron_mock_api", "ultron_read_page", "ultron_fill_form",
+        "ultron_check_schema",
         # The three that change the program itself. A model that has to be told
         # these exist will never reach for them, and they are the reason this
         # project exists rather than being a chat window with a file browser.
@@ -829,6 +830,25 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_check_schema",
+                    "description": (
+                        "Read a SQLite database's schema and report what will hurt later: an unindexed "
+                        "foreign key (quadratic on delete), money stored as a float, a date kept as free "
+                        "text, a table with no primary key, a boolean SQLite will accept anything for. "
+                        "Read-only — it never migrates."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "path": {"type": "STRING", "description": "The SQLite file."},
+                        },
+                        "required": ["path"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_fill_form",
                     "description": (
                         "Open a page, read it as a form, and plan or perform the actions a goal needs "
@@ -1213,6 +1233,14 @@ class Agent:
                 change = codereview.review_change(args.get("path") or ".")
                 review.findings.extend(change.findings)
             return review.to_dict()
+        if name == "ultron_check_schema":
+            from . import dbcheck
+
+            note("tool", tool=name, path=args.get("path"))
+            try:
+                return dbcheck.check(str(args.get("path") or ""))
+            except FileNotFoundError as exc:
+                return {"error": str(exc)}
         if name == "ultron_fill_form":
             from . import browser as browser_mod
 
