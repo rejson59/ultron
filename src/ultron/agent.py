@@ -218,7 +218,7 @@ class Agent:
         "ultron_calendar", "ultron_system", "ultron_space", "ultron_remember",
         "ultron_recall", "ultron_memory", "ultron_review_code", "ultron_triage_tests",
         "ultron_profile", "ultron_read_document", "ultron_permissions",
-        "ultron_meeting", "ultron_mock_api",
+        "ultron_meeting", "ultron_mock_api", "ultron_read_page",
         # The three that change the program itself. A model that has to be told
         # these exist will never reach for them, and they are the reason this
         # project exists rather than being a chat window with a file browser.
@@ -829,6 +829,27 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_read_page",
+                    "description": (
+                        "Read a web page as text: the main content only, with navigation, sidebars, "
+                        "footers and scripts removed. Respects robots.txt and refuses a disallowed path. "
+                        "Optional selector reads just one part; optional depth follows links on the same "
+                        "host. Use it when the user gives a URL and wants what the page says."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "url": {"type": "STRING", "description": "The page to read."},
+                            "selector": {"type": "STRING", "description": "Read only this part (tag, .class, #id)."},
+                            "depth": {"type": "INTEGER", "description": "Follow same-host links this many levels."},
+                        },
+                        "required": ["url"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_mock_api",
                     "description": (
                         "Answer one request from an API contract: an OpenAPI document or a JSON map of "
@@ -1170,6 +1191,19 @@ class Agent:
                 change = codereview.review_change(args.get("path") or ".")
                 review.findings.extend(change.findings)
             return review.to_dict()
+        if name == "ultron_read_page":
+            from . import scraper
+
+            note("tool", tool=name, url=args.get("url"))
+            try:
+                depth = int(args.get("depth") or 0)
+                if depth > 0:
+                    pages = scraper.crawl(str(args["url"]), depth=depth, limit=5)
+                    return {"pages": [p.to_dict() for p in pages], "count": len(pages)}
+                page = scraper.scrape(str(args["url"]), selector=str(args.get("selector") or ""))
+                return page.to_dict()
+            except scraper.ScrapeError as exc:
+                return {"error": str(exc)}
         if name == "ultron_mock_api":
             from . import apimock
 

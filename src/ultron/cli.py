@@ -580,6 +580,28 @@ def cmd_briefing(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_read(args: argparse.Namespace) -> int:
+    """Read a web page as text: main content, no navigation, robots respected."""
+    from . import scraper
+
+    print(BANNER)
+    try:
+        if args.depth is not None:
+            pages = scraper.crawl(args.url, depth=args.depth, limit=args.limit, delay=args.delay)
+        else:
+            pages = [scraper.scrape(args.url, selector=args.selector,
+                                    ignore_robots=args.ignore_robots)]
+    except scraper.ScrapeError as exc:
+        print(f"  {exc}")
+        return 2
+
+    for page in pages:
+        print(f"  {page.status}  {page.url}  ({len(page.text)} znaków, {page.bytes_read} B)\n")
+        print(page.text or "  (pusto)")
+        print()
+    return 0
+
+
 def cmd_mock(args: argparse.Namespace) -> int:
     """Answer one request from a contract, or serve the whole thing."""
     import json
@@ -1738,6 +1760,15 @@ def build_parser() -> argparse.ArgumentParser:
     briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
     briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
     briefing_parser.set_defaults(func=cmd_briefing)
+
+    read_parser = sub.add_parser("read", help="read a web page as text, navigation removed")
+    read_parser.add_argument("url")
+    read_parser.add_argument("--selector", default="", help="read only this part (tag, .class, #id)")
+    read_parser.add_argument("--depth", type=int, default=None, help="follow links this many levels")
+    read_parser.add_argument("--limit", type=int, default=10, help="max pages when crawling")
+    read_parser.add_argument("--delay", type=float, default=1.0, help="seconds between requests")
+    read_parser.add_argument("--ignore-robots", action="store_true", help="for a page you own")
+    read_parser.set_defaults(func=cmd_read)
 
     mock_parser = sub.add_parser("mock", help="answer from an API contract (OpenAPI or a path map)")
     mock_parser.add_argument("contract", help="the JSON contract")
