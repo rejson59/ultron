@@ -1,0 +1,27 @@
+{
+  "name": "database_architect",
+  "description": "Read a SQLite schema and name the decisions a database will make you regret: a foreign key with no index (quadratic, silent), money in a float, a date stored as free text, a table with no primary key, a boolean SQLite will happily store as 'false' or ''. Read-only: it inspects and advises, it never migrates.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "sprawdz baze",
+    "przejrzyj schemat",
+    "review my schema",
+    "db check",
+    "indeksy w bazie"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "path": {"type": "STRING", "description": "The SQLite file to inspect."}
+    },
+    "required": ["path"]
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": false
+  },
+  "tags": ["everyday", "builtin", "offline"],
+  "author": "ultron-builtin"
+}

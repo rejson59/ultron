@@ -324,6 +324,7 @@ ultron meeting [FILE] [--title T]  a transcript into decisions, tasks and open q
 ultron mock CONTRACT [METHOD PATH]  answer from an API contract (--serve for all routes)
 ultron read URL [--selector S] [--depth N]  a web page as text, robots.txt respected
 ultron browse URL [--goal G] [--set F=V] [--send]  read a page as a form and fill it
+ultron db FILE [--verbose]          read a SQLite schema: what will hurt later
 ultron space [PATH] [--files]     what is filling the disk; deletes nothing
 ultron network [--probe]          who is on the network; scans only with --probe
 ultron desk save NAME             record the apps, folders and tabs you have open

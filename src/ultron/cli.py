@@ -580,6 +580,39 @@ def cmd_briefing(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_db(args: argparse.Namespace) -> int:
+    """Read a SQLite schema and name what will hurt later. Never migrates."""
+    from . import dbcheck
+
+    print(BANNER)
+    try:
+        report = dbcheck.check(args.path)
+    except (FileNotFoundError, Exception) as exc:  # sqlite3 errors name the problem
+        print(f"  {exc}")
+        return 2
+
+    schema = report["schema"]
+    print(f"  {schema['count']} tabel, {sum(t['rows'] for t in schema['tables'])} wierszy\n")
+    for table in schema["tables"]:
+        print(f"  {table['name']:<20} {table['rows']:>7} wierszy  "
+              f"{len(table['columns'])} kol., {len(table['indexes'])} indeksów")
+    findings = report["findings"]
+    print()
+    if not findings:
+        print("  brak ustaleń")
+    for finding in findings:
+        where = finding["table"] + ("." + finding["column"] if finding.get("column") else "")
+        print(f"  [{finding['severity']:<7}] {finding['code']:<22} {where}")
+        print(f"            {finding['message']}")
+        if finding.get("fix") and args.verbose:
+            print(f"            → {finding['fix']}")
+    print()
+    for step in report["advice"]:
+        print(f"  → {step}")
+    errors = [f for f in findings if f["severity"] == "error"]
+    return 1 if errors else 0
+
+
 def cmd_browse(args: argparse.Namespace) -> int:
     """Read a page as a form, plan a goal, and only send it if asked."""
     from . import browser
@@ -1794,6 +1827,11 @@ def build_parser() -> argparse.ArgumentParser:
     briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
     briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
     briefing_parser.set_defaults(func=cmd_briefing)
+
+    db_parser = sub.add_parser("db", help="read a SQLite schema and name what will hurt later")
+    db_parser.add_argument("path")
+    db_parser.add_argument("--verbose", action="store_true", help="show the fix for each finding")
+    db_parser.set_defaults(func=cmd_db)
 
     browse_parser = sub.add_parser("browse", help="read a page as a form and fill it")
     browse_parser.add_argument("url")
