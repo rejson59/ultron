@@ -1,0 +1,8 @@
+# The pinned runtime dependencies, for a reproducible container build.
+# `pyproject.toml` says ">=0.27" on purpose — a library should not force an
+# exact version on whoever installs it. An image should. This file is what the
+# Dockerfile installs, and `ultron docker .` checks that it is used at all.
+#
+# Refresh with: pip freeze | grep -iE '^(httpx|pyyaml|psutil)==' > requirements.lock
+httpx==0.29.0
+pyyaml==6.0.4

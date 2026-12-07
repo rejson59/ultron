@@ -351,7 +351,8 @@ def test_the_tool_count_on_the_page_matches_the_table():
                24: "Twenty-four", 25: "Twenty-five", 26: "Twenty-six", 27: "Twenty-seven",
                28: "Twenty-eight", 29: "Twenty-nine", 30: "Thirty", 31: "Thirty-one",
                32: "Thirty-two", 33: "Thirty-three", 34: "Thirty-four", 35: "Thirty-five",
-               36: "Thirty-six", 37: "Thirty-seven", 38: "Thirty-eight"}
+               36: "Thirty-six", 37: "Thirty-seven", 38: "Thirty-eight",
+               39: "Thirty-nine", 40: "Forty"}
     assert f"{spelled[count]} tools" in table, f"the table has {count} rows but says something else"
 
 

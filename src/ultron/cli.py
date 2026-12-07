@@ -580,6 +580,35 @@ def cmd_briefing(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_docker(args: argparse.Namespace) -> int:
+    """Read a Dockerfile or compose and name what will bite. Never runs docker."""
+    from . import dockercheck
+
+    print(BANNER)
+    try:
+        report = dockercheck.audit(args.path)
+    except FileNotFoundError as exc:
+        print(f"  {exc}")
+        return 2
+
+    if not report["files"]:
+        print("  brak Dockerfile i compose w tym katalogu")
+        return 0
+    print(f"  {len(report['files'])} plik(ów): {', '.join(Path(f).name for f in report['files'])}\n")
+    findings = report["findings"]
+    if not findings:
+        print("  brak ustaleń")
+    for finding in findings:
+        print(f"  [{finding['severity']:<7}] {finding['code']:<24} {finding['where']}")
+        print(f"            {finding['message']}")
+        if finding.get("fix") and args.verbose:
+            print(f"            → {finding['fix']}")
+    print()
+    for step in report["advice"]:
+        print(f"  → {step}")
+    return 1 if any(f["severity"] == "error" for f in findings) else 0
+
+
 def cmd_db(args: argparse.Namespace) -> int:
     """Read a SQLite schema and name what will hurt later. Never migrates."""
     from . import dbcheck
@@ -1827,6 +1856,11 @@ def build_parser() -> argparse.ArgumentParser:
     briefing_parser = sub.add_parser("briefing", help="today at a glance, assembled locally")
     briefing_parser.add_argument("--spoken", action="store_true", help="the shorter form, for reading aloud")
     briefing_parser.set_defaults(func=cmd_briefing)
+
+    docker_parser = sub.add_parser("docker", help="review a Dockerfile and compose without running docker")
+    docker_parser.add_argument("path", nargs="?", default=".")
+    docker_parser.add_argument("--verbose", action="store_true", help="show the fix for each finding")
+    docker_parser.set_defaults(func=cmd_docker)
 
     db_parser = sub.add_parser("db", help="read a SQLite schema and name what will hurt later")
     db_parser.add_argument("path")

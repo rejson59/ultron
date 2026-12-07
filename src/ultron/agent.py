@@ -219,7 +219,7 @@ class Agent:
         "ultron_recall", "ultron_memory", "ultron_review_code", "ultron_triage_tests",
         "ultron_profile", "ultron_read_document", "ultron_permissions",
         "ultron_meeting", "ultron_mock_api", "ultron_read_page", "ultron_fill_form",
-        "ultron_check_schema",
+        "ultron_check_schema", "ultron_check_docker",
         # The three that change the program itself. A model that has to be told
         # these exist will never reach for them, and they are the reason this
         # project exists rather than being a chat window with a file browser.
@@ -830,6 +830,26 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_check_docker",
+                    "description": (
+                        "Review a Dockerfile and compose file without running docker: no USER (root "
+                        "owns every file the container writes), a secret in ENV (in image history "
+                        "forever), a floating base tag, COPY . before the install, curl piped to shell, "
+                        "a privileged container or a mounted docker socket, a database published on "
+                        "0.0.0.0. Give it a directory or a single file."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "path": {"type": "STRING", "description": "Directory or one Dockerfile/compose file."},
+                        },
+                        "required": ["path"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_check_schema",
                     "description": (
                         "Read a SQLite database's schema and report what will hurt later: an unindexed "
@@ -1233,6 +1253,14 @@ class Agent:
                 change = codereview.review_change(args.get("path") or ".")
                 review.findings.extend(change.findings)
             return review.to_dict()
+        if name == "ultron_check_docker":
+            from . import dockercheck
+
+            note("tool", tool=name, path=args.get("path"))
+            try:
+                return dockercheck.audit(str(args.get("path") or "."))
+            except FileNotFoundError as exc:
+                return {"error": str(exc)}
         if name == "ultron_check_schema":
             from . import dbcheck
 

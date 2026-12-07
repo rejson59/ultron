@@ -1,0 +1,27 @@
+{
+  "name": "docker_devops",
+  "description": "Read a Dockerfile and a compose file and name what makes an image either reproducible and small, or a slow unauditable thing: no USER (root owns every file it writes), a floating base tag, a secret in ENV (in image history forever), COPY . before the install (every edit reinstalls the world), curl-piped-to-shell, privileged containers, a database published on 0.0.0.0. Reads text — never runs docker.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "sprawdz dockerfile",
+    "przejrzyj docker",
+    "review my dockerfile",
+    "docker audit",
+    "compose check"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "path": {"type": "STRING", "description": "A Dockerfile, a compose file, or a directory with both."}
+    },
+    "required": ["path"]
+  },
+  "permissions": {
+    "network": false,
+    "files": "read",
+    "subprocess": false
+  },
+  "tags": ["everyday", "builtin", "offline"],
+  "author": "ultron-builtin"
+}
