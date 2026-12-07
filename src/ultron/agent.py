@@ -218,7 +218,7 @@ class Agent:
         "ultron_calendar", "ultron_system", "ultron_space", "ultron_remember",
         "ultron_recall", "ultron_memory", "ultron_review_code", "ultron_triage_tests",
         "ultron_profile", "ultron_read_document", "ultron_permissions",
-        "ultron_meeting",
+        "ultron_meeting", "ultron_mock_api",
         # The three that change the program itself. A model that has to be told
         # these exist will never reach for them, and they are the reason this
         # project exists rather than being a chat window with a file browser.
@@ -829,6 +829,27 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_mock_api",
+                    "description": (
+                        "Answer one request from an API contract: an OpenAPI document or a JSON map of "
+                        "path to method to schema. Returns plausible, seeded data for a declared route and "
+                        "404 for anything the contract does not declare. Use it to build a client against "
+                        "a written contract before the real service exists."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "contract": {"type": "STRING", "description": "Path to the JSON contract."},
+                            "path": {"type": "STRING", "description": "The path to answer, e.g. /api/users/42."},
+                            "method": {"type": "STRING", "description": "HTTP method, GET by default."},
+                        },
+                        "required": ["contract", "path"],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_meeting",
                     "description": (
                         "Read a meeting transcript (inline text or a saved file) and return the record: "
@@ -1149,6 +1170,23 @@ class Agent:
                 change = codereview.review_change(args.get("path") or ".")
                 review.findings.extend(change.findings)
             return review.to_dict()
+        if name == "ultron_mock_api":
+            from . import apimock
+
+            note("tool", tool=name, contract=args.get("contract"), path=args.get("path"))
+            try:
+                routes = apimock.load_contract(str(args.get("contract") or ""))
+            except apimock.ContractError as exc:
+                return {"error": str(exc)}
+            mock = apimock.MockAPI(routes)
+            reply = mock.handle(str(args.get("method") or "GET"), str(args.get("path") or "/"))
+            return {
+                "status": reply.status,
+                "body": reply.body,
+                "headers": reply.headers,
+                "routes": [r.to_dict() for r in routes],
+                "unused": mock.unused(),
+            }
         if name == "ultron_meeting":
             from . import meeting
 

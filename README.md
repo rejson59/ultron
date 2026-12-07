@@ -321,6 +321,7 @@ ultron triage [--rerun]           run the tests, then diagnose by cause; --rerun
 ultron perf [--scaling]           hotspots, peak memory, and how the time grows
 ultron git [--range R] [--commit C]  read the history: messages, size, lost work
 ultron meeting [FILE] [--title T]  a transcript into decisions, tasks and open questions
+ultron mock CONTRACT [METHOD PATH]  answer from an API contract (--serve for all routes)
 ultron space [PATH] [--files]     what is filling the disk; deletes nothing
 ultron network [--probe]          who is on the network; scans only with --probe
 ultron desk save NAME             record the apps, folders and tabs you have open
