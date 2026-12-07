@@ -107,7 +107,7 @@ setTimeout(() => {
     28: "Twenty-eight", 29: "Twenty-nine", 30: "Thirty", 31: "Thirty-one",
     32: "Thirty-two", 33: "Thirty-three", 34: "Thirty-four", 35: "Thirty-five",
     36: "Thirty-six", 37: "Thirty-seven", 38: "Thirty-eight",
-    39: "Thirty-nine", 40: "Forty", 41: "Forty-one", 42: "Forty-two" };
+    39: "Thirty-nine", 40: "Forty", 41: "Forty-one", 42: "Forty-two", 43: "Forty-three" };
   check("the tool list matches the number in its heading",
     toolsHeading.startsWith(spelled[toolRows] || "\u0000"),
     `${toolRows} rows, heading: ${toolsHeading}`);

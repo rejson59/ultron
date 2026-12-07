@@ -1,0 +1,29 @@
+{
+  "name": "fullstack_scaffolder",
+  "description": "Write a small project that already passes its own checks: a JSON API with SQLite, or a single page with no build step. Unlike most scaffolders, it runs the generated tests, the schema checker and the Dockerfile checker before telling you it is done \u2014 and if any of them fails, it says so and exits nonzero.",
+  "version": "1.0.0",
+  "entrypoint": "skill.py",
+  "triggers": [
+    "nowy projekt",
+    "postaw szkielet",
+    "scaffold an api",
+    "create a starter project",
+    "wygeneruj projekt"
+  ],
+  "parameters": {
+    "type": "OBJECT",
+    "properties": {
+      "name": {"type": "STRING", "description": "Project name; becomes the Python module name."},
+      "template": {"type": "STRING", "description": "api | static"},
+      "path": {"type": "STRING", "description": "Where to write it."}
+    },
+    "required": ["name"]
+  },
+  "permissions": {
+    "network": false,
+    "files": "write",
+    "subprocess": true
+  },
+  "tags": ["everyday", "builtin"],
+  "author": "ultron-builtin"
+}
