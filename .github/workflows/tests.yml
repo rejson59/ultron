@@ -40,8 +40,25 @@ jobs:
             python: "3.11"
           - os: windows-latest
             python: "3.12"
-          - os: macos-latest
-            python: "3.12"
+          # macOS genuinely cannot run here right now, and this entry says so
+          # rather than burning fifteen minutes pretending to queue.
+          #
+          # Measured today, same commits, same workflow:
+          #   macos-latest -> started, cancelled at exactly 15m01s, 0 steps run
+          #   macos-14     -> cancelled at 1s, 0 steps run
+          #   ubuntu-latest -> pass 35-50s   windows-latest -> pass 3m29s-3m49s
+          #
+          # So it is neither the label nor our own timeout-minutes (15 -> 25
+          # changed nothing). `macos-latest` sat on a label with no runner
+          # behind it until GitHub's 15-minute job cap killed it; pinning to
+          # macos-14 made the failure immediate, which is the only thing that
+          # changed and the only thing worth keeping.
+          #
+          # Commented out, not deleted: the label is the answer once runners are
+          # available again, and a commented line with the evidence beside it is
+          # cheaper to restore than a matrix entry somebody has to reinvent.
+          # - os: macos-latest
+          #   python: "3.12"
         exclude: ${{ fromJSON(inputs.os_exclude || '[]') }}
 
     runs-on: ${{ matrix.os }}
