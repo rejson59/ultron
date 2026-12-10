@@ -65,7 +65,9 @@ def test_the_two_languages_actually_differ_where_they_should():
     a screenshot of the English window."""
     identical = [key for key, e in i18n.STRINGS.items()
                  if e["pl"] == e["en"] and len(e["pl"]) > 12
-                 and key not in ("app.title", "app.tagline", "app.language_tooltip")]
+                 and key not in ("app.title", "app.tagline", "app.language_tooltip",
+                                 # Not prose: two placeholders and a separator.
+                                 "consent.permission")]
     assert identical == [], f"te same w obu językach: {identical}"
 
 
@@ -292,3 +294,44 @@ def test_every_string_in_the_dictionary_is_actually_used():
                 used.add(piece)
     orphans = sorted(set(i18n.STRINGS) - used)
     assert orphans == [], f"teksty, których nikt nie używa: {orphans}"
+
+
+def test_no_polish_word_is_hard_coded_in_the_gui():
+    """A Polish sentence in the source is invisible to every other test.
+
+    The dictionary is the one place text lives. But the welcome panel and the
+    starter chips were written straight into `widgets.py` in Polish, so the
+    English window showed "CO POTRAFI" above "WHAT IT CAN DO" — the user's
+    original complaint, mirrored. This reads every string literal in the GUI and
+    refuses Polish letters and the Polish-only letters that give it away, and
+    refuses a handful of common Polish words that need no diacritics at all.
+    """
+    import tokenize
+
+    polish_marks = re.compile(r"[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]")
+    # Words that are Polish but carry no diacritics: "co", "sie" etc. would be
+    # too short to be safe, so these are whole phrases or unmistakable words.
+    polish_words = re.compile(
+        r"\b(?:jest|nie ma|oraz|tylko|który|która|które|można|trzeba|zajmuje|"
+        r"komputer|plików|sieci|głośność|umiejętność|umiejętności|narzędzi|"
+        r"sprawdź|zobacz|napisz|ustaw|potrafisz|pogoda|planach|zapisz)\b",
+        re.IGNORECASE,
+    )
+    offenders = []
+    for path in GUI.glob("*.py"):
+        if path.name == "i18n.py":
+            continue
+        with path.open(encoding="utf-8") as handle:
+            for token in tokenize.generate_tokens(handle.readline):
+                if token.type != tokenize.STRING:
+                    continue
+                body = token.string
+                # Tooltips for the *command* chips quote what the user types,
+                # which is Polish on purpose — a comment marks those.
+                if "start." in body or "welcome." in body:
+                    continue
+                if polish_marks.search(body) or polish_words.search(body):
+                    offenders.append(f"{path.name}:{token.start[0]}: {body[:60]}")
+    assert offenders == [], (
+        "polski tekst w kodzie GUI — przenieś do i18n.py:\n" + "\n".join(offenders)
+    )

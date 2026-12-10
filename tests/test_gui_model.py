@@ -66,6 +66,12 @@ def test_the_window_does_not_start_on_an_empty_transcript():
     assert "Ready. Paste a traceback into SELF-HEAL" not in source
 
     # And the panel must actually describe the program, not decorate it.
+    # The column titles belong to the dictionary now, so the check follows
+    # them there instead of looking for Polish words in the widget source.
     widgets = (GUI_APP.parent / "widgets.py").read_text(encoding="utf-8")
-    for phrase in ("CO POTRAFI", "OD CZEGO ZACZĄĆ", "CZEGO NIE ZROBI"):
-        assert phrase in widgets, f"the welcome panel is missing its '{phrase}' column"
+    for key in ("welcome.col.can", "welcome.col.start", "welcome.col.wont"):
+        assert key in widgets, f"the welcome panel is missing its '{key}' column"
+    from ultron.gui import i18n
+
+    for key in ("welcome.col.can", "welcome.col.start", "welcome.col.wont"):
+        assert key in i18n.STRINGS, f"{key} has no text"

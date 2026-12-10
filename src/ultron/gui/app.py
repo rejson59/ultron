@@ -98,16 +98,19 @@ class Heartbeat(QWidget):
         painter.drawEllipse(1, 1, 10, 10)
 
 
-GROUP_LABELS = {
-    "device": "Urządzenie",
-    "files": "Pliki",
-    "network": "Sieć",
-    "apps": "Aplikacje i okna",
-    "vision": "Wzrok",
-    "automation": "Automatyzacja",
+# Built through `t()` when used, not at import time: the language can change
+# while the program runs, and a dict captured at import would freeze the first
+# one — which is how the English window ended up Polish.
+GROUP_LABEL_KEYS = {
+    "device": "consent.group.device",
+    "files": "consent.group.files",
+    "network": "consent.group.network",
+    "apps": "consent.group.apps",
+    "vision": "consent.group.vision",
+    "automation": "consent.group.automation",
 }
 
-RISK_LABELS = {"low": "niskie ryzyko", "medium": "średnie ryzyko", "high": "wysokie ryzyko"}
+RISK_LABEL_KEYS = {"low": "risk.low", "medium": "risk.medium", "high": "risk.high"}
 
 
 class PermissionSetup(QDialog):
@@ -154,9 +157,7 @@ class PermissionSetup(QDialog):
         title.setObjectName("h1")
         layout.addWidget(title)
         intro = QLabel(
-            "Zaznacz, na co Ultron może mieć dostęp. Ten wybór jest zapamiętany "
-            "i obowiązuje zawsze; nie zapyta ponownie przy każdej czynności. "
-            + t("consent.intro")
+            t("consent.remembered") + " " + t("consent.intro")
         )
         intro.setWordWrap(True)
         intro.setObjectName("muted")
@@ -166,14 +167,23 @@ class PermissionSetup(QDialog):
         for permission in perms.CATALOG:
             groups.setdefault(permission.group, []).append(permission)
         for group, items in groups.items():
-            header = QLabel(GROUP_LABELS.get(group, group))
+            header = QLabel(t(GROUP_LABEL_KEYS.get(group, group)))
             header.setObjectName("section")
             layout.addWidget(header)
             for permission in items:
-                box = QCheckBox(f"{permission.title_pl}   ·   {RISK_LABELS[permission.risk]}")
+                # The catalog carries both languages (`title_pl`/`title_en`).
+                # The screen always showed the Polish pair, so an English user
+                # consented to permissions described in a language they may not
+                # read. Pick by the window's language, not by the field name.
+                polish = i18n.current_language() == "pl"
+                title = permission.title_pl if polish else permission.title_en
+                why = permission.why_pl if polish else permission.why_en
+                box = QCheckBox(t("consent.permission",
+                                  title=title,
+                                  risk=t(RISK_LABEL_KEYS[permission.risk])))
                 box.setChecked(permission.id in perms.PRESELECTED)
-                box.setToolTip(permission.why_pl)
-                detail = QLabel(permission.why_pl)
+                box.setToolTip(why)
+                detail = QLabel(why)
                 detail.setWordWrap(True)
                 detail.setObjectName("muted")
                 detail.setContentsMargins(24, 0, 0, 6)
@@ -646,12 +656,12 @@ class UltronWindow(QMainWindow):
         self.forge_goal = QLineEdit()
         self.forge_goal.setObjectName("input")
         self.forge_goal.setPlaceholderText(
-            "czego ma się nauczyć, np. „zamień plik CSV na JSON i podsumuj kolumny”"
+            t("forge.goal.placeholder")
         )
         self.forge_context = QLineEdit()
         self.forge_context.setObjectName("input")
         self.forge_context.setPlaceholderText(
-            "opcjonalnie: ograniczenia, np. „bez wysyłania danych do sieci”"
+            t("forge.context.placeholder")
         )
         self.btn_forge = QPushButton(t("forge.button"))
         self.btn_forge.setObjectName("primary")
@@ -722,7 +732,7 @@ class UltronWindow(QMainWindow):
         self.rea_target = QLineEdit()
         self.rea_target.setObjectName("input")
         self.rea_target.setPlaceholderText(
-            "cel: lokalna ścieżka do twojej aplikacji albo adres URL"
+            t("read.target.placeholder")
         )
         self.rea_question = QLineEdit()
         self.rea_question.setObjectName("input")

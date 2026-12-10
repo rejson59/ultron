@@ -501,24 +501,24 @@ class WelcomePanel(QFrame):
         columns = QHBoxLayout()
         columns.setSpacing(18)
         columns.addWidget(self._column(
-            "CO POTRAFI",
-            [("16 umiejętności", "pliki, sieć, ekran, schowek, system"),
-             ("25 narzędzi", "dla modelu, z prawami i audytem"),
-             ("Kucie i leczenie", "pisze nowe umiejętności, naprawia własne błędy")],
+            t("welcome.col.can"),
+            [(t("welcome.col.can.1"), t("welcome.col.can.1.d")),
+             (t("welcome.col.can.2"), t("welcome.col.can.2.d")),
+             (t("welcome.col.can.3"), t("welcome.col.can.3.d"))],
             theme.CYAN,
         ), 1)
         columns.addWidget(self._column(
-            "OD CZEGO ZACZĄĆ",
-            [("Sprawdź maszynę", "„sprawdź komputer”"),
-             ("Zobacz, co zajmuje dysk", "„co zajmuje dysk”"),
-             ("Napisz nową umiejętność", "„uczę się czytać CSV”")],
+            t("welcome.col.start"),
+            [(t("welcome.col.start.1"), t("welcome.col.start.1.d")),
+             (t("welcome.col.start.2"), t("welcome.col.start.2.d")),
+             (t("welcome.col.start.3"), t("welcome.col.start.3.d"))],
             theme.GREEN,
         ), 1)
         columns.addWidget(self._column(
-            "CZEGO NIE ZROBI",
-            [("Nie usunie plików", "bez pytania i bez cofnięcia"),
-             ("Nie wyjdzie do sieci", "bez twojej zgody"),
-             ("Nie zadziała po cichu", "każdy krok trafia do dziennika")],
+            t("welcome.col.wont"),
+            [(t("welcome.col.wont.1"), t("welcome.col.wont.1.d")),
+             (t("welcome.col.wont.2"), t("welcome.col.wont.2.d")),
+             (t("welcome.col.wont.3"), t("welcome.col.wont.3.d"))],
             theme.AMBER,
         ), 1)
         layout.addLayout(columns)
@@ -537,14 +537,19 @@ class WelcomePanel(QFrame):
         silence.
         """
         parts = []
-        parts.append(f"<span style='color:{theme.GREEN}'>●</span> model: {html.escape(provider or 'brak')}")
         parts.append(
-            f"<span style='color:{theme.GREEN if gui else theme.AMBER}'>●</span> okno: "
-            + ("działa" if gui else "brak")
+            f"<span style='color:{theme.GREEN}'>●</span> {t('welcome.ready.model')}: "
+            + html.escape(provider or t("welcome.ready.none"))
         )
         parts.append(
-            f"<span style='color:{theme.GREEN if can_online else theme.MUTED}'>●</span> sieć: "
-            + ("dozwolona" if can_online else "zablokowana")
+            f"<span style='color:{theme.GREEN if gui else theme.AMBER}'>●</span> "
+            + t("welcome.ready.window") + ": "
+            + t("welcome.ready.ok" if gui else "welcome.ready.none")
+        )
+        parts.append(
+            f"<span style='color:{theme.GREEN if can_online else theme.MUTED}'>●</span> "
+            + t("welcome.ready.net") + ": "
+            + t("welcome.ready.net.on" if can_online else "welcome.ready.net.off")
         )
         self.readiness.setText("   ·   ".join(parts))
 
@@ -594,16 +599,20 @@ class StarterGrid(QWidget):
         # them first means a fresh install with no API key still does something
         # useful on the first click — which is the whole argument for the
         # everyday skills existing at all.
+        # Labels and the command they send are separate keys: in English the
+        # chip says "Inspect the machine" but still asks "sprawdź komputer",
+        # because the rule that answers it matches Polish. Translating the
+        # command would translate it away from the only thing that handles it.
         starters = [
-            ("Jaka pogoda?", "jaka pogoda"),
-            ("Co mam w planach?", "co mam w kalendarzu"),
-            ("Sprawdź w sieci", "kto to był Kopernik"),
-            ("Sprawdź maszynę", "sprawdź komputer"),
-            ("Co zajmuje dysk", "co zajmuje dysk"),
-            ("Kto jest w sieci", "kto jest w sieci"),
-            ("Zapisz stan pracy", "zapisz stan pracy"),
-            ("Co potrafisz", "co potrafisz"),
-            ("Ustaw głośność", "ustaw głośność na 30%"),
+            (t("start.weather"), t("start.weather.cmd")),
+            (t("start.plan"), t("start.plan.cmd")),
+            (t("start.net"), t("start.net.cmd")),
+            (t("start.machine"), t("start.machine.cmd")),
+            (t("start.disk"), t("start.disk.cmd")),
+            (t("start.lan"), t("start.lan.cmd")),
+            (t("start.save"), t("start.save.cmd")),
+            (t("start.abilities"), t("start.abilities.cmd")),
+            (t("start.volume"), t("start.volume.cmd")),
         ]
         for index, (label, command) in enumerate(starters):
             chip = QPushButton(label)
