@@ -373,8 +373,16 @@ class SkillList(QListWidget):
     of text, which is exactly what a new user saw.
     """
 
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        # Kept so the rows can be re-measured when the sidebar changes width.
+        # Declared here because `resizeEvent` can fire before the first
+        # `populate`.
+        self._rows: list = []
+
     def populate(self, skills: List[Any]) -> None:
         self.clear()
+        self._rows = []
         if not skills:
             item = QListWidgetItem(t("side.nothing_installed"))
             item.setForeground(Qt.GlobalColor.gray)
@@ -396,13 +404,33 @@ class SkillList(QListWidget):
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, manifest.name)
             item.setToolTip(getattr(manifest, "description", "") or manifest.name)
-            # The width is known here (the sidebar is a fixed column), so the
-            # wrapped height can be asked for directly.
-            width = self.viewport().width() or self.width() or 220
-            item.setSizeHint(row.sizeHint().expandedTo(
-                row.sizeHint().__class__(width, row.heightForWidth(width))))
             self.addItem(item)
             self.setItemWidget(item, row)
+            self._rows.append((item, row))
+        self._fit_rows()
+
+    def _fit_rows(self) -> None:
+        """Size every row to the width the list actually has.
+
+        Fitting once, at populate time, measured a viewport that was still
+        empty — and the vertical scrollbar took its width afterwards, so each
+        row stayed a few pixels too wide and its wrapped text was cut
+        mid-word. The bar overlaps the row, so the row must be told the width
+        it has *now*.
+        """
+        width = self.viewport().width()
+        if width <= 0:
+            return
+        for item, row in self._rows:
+            row.setFixedWidth(width)
+            size = row.sizeHint()
+            size.setWidth(width)
+            size.setHeight(row.heightForWidth(width))
+            item.setSizeHint(size)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt's spelling
+        super().resizeEvent(event)
+        self._fit_rows()
 
 
 class WelcomePanel(QFrame):
