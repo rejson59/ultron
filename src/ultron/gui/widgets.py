@@ -7,7 +7,7 @@ import json
 import time
 from typing import Any, Dict, List, Optional
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QRect, Qt
 from PyQt6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -350,18 +350,32 @@ class SkillRow(QWidget):
     def hasHeightForWidth(self) -> bool:  # noqa: N802 - Qt's spelling
         # Without this, `sizeHint()` reports the *unwrapped* description height,
         # the list gives every row one fixed slot, and the text is cut off
-        # mid-sentence — which is what the sidebar showed: lines that ended in
-        # the middle of a word.
+        # mid-sentence.
         return True
 
     def heightForWidth(self, width: int) -> int:  # noqa: N802 - Qt's spelling
-        if not getattr(self, "_desc", None):
-            return self.sizeHint().height()
-        inner = max(width - 20, 60)  # the row's own 10 px margins, both sides
-        text_height = self._desc.heightForWidth(inner)
-        if text_height <= 0:
-            return self.sizeHint().height()
-        return self.sizeHint().height() - self._desc.sizeHint().height() + text_height
+        """The height this row needs when wrapped to *width*.
+
+        Qt's own `heightForWidth` on a word-wrapped label came out one line
+        short here — the rows overlapped and each description lost its last
+        line, so the count is done against the font metrics instead of guessed.
+        """
+        margins = self.layout().contentsMargins()
+        inner = max(width - margins.left() - margins.right(), 40)
+        height = margins.top() + margins.bottom()
+        height += self.layout().spacing()  # between the title line and the text
+        title_row = self.layout().itemAt(0).sizeHint().height()
+        height += title_row
+        desc = getattr(self, "_desc", None)
+        if desc is not None:
+            metrics = desc.fontMetrics()
+            needed = metrics.boundingRect(
+                QRect(0, 0, inner, 10_000),
+                int(Qt.TextFlag.TextWordWrap) | int(Qt.AlignmentFlag.AlignLeft),
+                desc.text(),
+            )
+            height += max(needed.height(), metrics.height())
+        return height
 
 
 class SkillList(QListWidget):
