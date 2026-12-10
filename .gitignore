@@ -36,3 +36,4 @@ htmlcov/
 # tree it lands in is not part of the app.
 node_modules/
 site/.node_modules/
+.git-msg.txt
