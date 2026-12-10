@@ -62,6 +62,21 @@ def main() -> int:
         window.memory.record_event("skill:file_search", "render")
         window._refresh_skills()
 
+        # The welcome panel must actually contain its three columns. Clearing a
+        # live layout twice produced two sets drawn on top of each other and
+        # then none at all — both times the source looked right and only the
+        # picture showed it.
+        columns = window.welcome.findChildren(object)
+        headings = [w for w in columns if hasattr(w, "text") and callable(w.text)
+                    and w.text() in (i18n.t("welcome.col.can"),
+                                     i18n.t("welcome.col.start"),
+                                     i18n.t("welcome.col.wont"))]
+        if len(headings) != 3:
+            raise RuntimeError(
+                f"welcome panel has {len(headings)} column headings, expected 3 — "
+                "the column block was not rebuilt correctly"
+            )
+
         stage = "grab idle"
         window.grab().save(f"{out}-idle.png")
         print(f"saved {out}-idle.png  lang={i18n.current_language()}")

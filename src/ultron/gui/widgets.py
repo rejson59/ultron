@@ -637,14 +637,8 @@ class WelcomePanel(QFrame):
         # Kept so `set_counts` can rebuild it: the panel is constructed before
         # the registry has loaded, so the counts are not known yet and "0
         # umiejętności" is a worse first impression than any number.
-        self._columns_host = QWidget()
-        self._columns_layout = QVBoxLayout(self._columns_host)
-        self._columns_layout.setContentsMargins(0, 0, 0, 0)
+        self._columns_host = self._build_columns_host()
         layout.addWidget(self._columns_host)
-
-        # Inside the host, so `set_counts` can throw it away and rebuild it
-        # without touching the panel's title or readiness line.
-        self._columns_layout.addLayout(self._build_columns())
 
         self.readiness = QLabel("")
 
@@ -683,37 +677,42 @@ class WelcomePanel(QFrame):
         return columns
 
     def set_counts(self, *, skills: int, tools: int) -> None:
-        """Put the real numbers in the panel, rebuilding its columns.
+        """Put the real numbers in the panel, by rebuilding its column block.
 
         The panel used to claim "16 skills / 25 tools" in the source, which was
         true on the day it was written and stayed on screen while the program
         grew to 35 and 74. A number in a label that nobody updates is a lie
         with a delay.
+
+        The whole host widget is replaced rather than emptied: taking widgets
+        out of a live layout and re-adding them left either two sets drawn on
+        top of each other (`deleteLater` is queued) or nothing at all
+        (`setParent(None)` detaches without the parent reclaiming the space).
         """
         self._counts = {"skills": skills, "tools": tools}
         if not hasattr(self, "_columns_host"):
             return
-        layout = self._columns_host.layout()
-        self._clear_layout(layout)
-        layout.addLayout(self._build_columns())
+        parent_layout = self._columns_host.parentWidget().layout() if self._columns_host.parentWidget() else None
+        if parent_layout is None:
+            return
+        index = parent_layout.indexOf(self._columns_host)
+        old = self._columns_host
+        fresh = self._build_columns_host()
+        if index >= 0:
+            parent_layout.insertWidget(index, fresh)
+        else:
+            parent_layout.addWidget(fresh)
+        old.setParent(None)
+        old.deleteLater()
+        self._columns_host = fresh
 
-    @staticmethod
-    def _clear_layout(layout) -> None:
-        """Remove a layout's widgets *now*.
-
-        `deleteLater` only queues the deletion until the event loop runs, so the
-        old columns were still laid out when the new ones were added — the
-        screenshot showed two sets of the same three columns drawn on top of
-        each other. `setParent(None)` detaches immediately.
-        """
-        while layout.count():
-            item = layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.setParent(None)
-                widget.deleteLater()
-            elif item.layout() is not None:
-                WelcomePanel._clear_layout(item.layout())
+    def _build_columns_host(self) -> QWidget:
+        host = QWidget()
+        host_layout = QVBoxLayout(host)
+        host_layout.setContentsMargins(0, 0, 0, 0)
+        host_layout.setSpacing(0)
+        host_layout.addLayout(self._build_columns())
+        return host
 
     def set_readiness(self, *, provider: str, gui: bool, can_online: bool) -> None:
         """One honest line about what is switched on right now.
