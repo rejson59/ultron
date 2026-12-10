@@ -50,6 +50,17 @@ class TextToSpeech:
         self.last_backend = ""
 
     # ── backend probing ────────────────────────────────────────────────
+    def available(self) -> bool:
+        """Whether anything can actually turn text into sound.
+
+        The window needs this to decide whether the read-aloud toggle is a
+        control or a dead button with a reason in its tooltip. `TextToSpeech`
+        had no such method — `Transcriber` did — and calling it crashed the
+        whole window at construction, which the screenshot job caught before
+        anyone else saw it.
+        """
+        return bool(self.available_backends())
+
     @staticmethod
     def available_backends() -> List[str]:
         found = []

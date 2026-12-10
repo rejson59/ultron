@@ -493,3 +493,52 @@ def test_a_transcript_lands_in_the_input_and_is_not_sent_automatically():
     body = match.group(1)
     assert "self.input.setText(text)" in body
     assert "self._send(" not in body, "the transcript is sent without a chance to correct it"
+
+
+# ── the window's voice contract ───────────────────────────────────────
+def test_every_voice_method_the_window_calls_really_exists():
+    """The window is not importable without Qt, so a missing method on the voice
+    objects only showed up when the screenshot job built the window:
+
+        AttributeError: 'TextToSpeech' object has no attribute 'available'
+
+    `Transcriber` had one and `TextToSpeech` did not. This reads the attribute
+    chain out of `app.py` and checks each one against the real classes, so the
+    next one is caught by the suite instead of by a red CI run.
+    """
+    import ast
+
+    from ultron.voice import Microphone, SpeakStream, TextToSpeech, Transcriber
+
+    owners = {
+        "microphone": Microphone,
+        "transcriber": Transcriber,
+        "tts": TextToSpeech,
+        "speaker": SpeakStream,
+    }
+    tree = ast.parse((GUI / "app.py").read_text(encoding="utf-8"))
+    checked = 0
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Attribute):
+            continue
+        inner = node.value
+        if not isinstance(inner, ast.Attribute) or inner.attr not in owners:
+            continue
+        if not isinstance(inner.value, ast.Name) or inner.value.id != "self":
+            continue
+        cls = owners[inner.attr]
+        members = set(dir(cls))
+        if isinstance(members, type(None)):  # pragma: no cover — defensive
+            continue
+        if node.attr in members:
+            checked += 1
+            continue
+        # Methods defined on the class are listed; instance attributes set in
+        # __init__ are not, so check the instance too before failing.
+        instance = cls()
+        assert hasattr(instance, node.attr), (
+            f"`self.{inner.attr}.{node.attr}` does not exist on {cls.__name__}: "
+            "the window will crash when it reaches that line"
+        )
+        checked += 1
+    assert checked >= 8, f"only {checked} voice attributes were checked — the scan found too few"
