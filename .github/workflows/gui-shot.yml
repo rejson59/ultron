@@ -33,8 +33,16 @@ jobs:
       - name: Render both languages
         run: |
           set -o pipefail
-          python scripts/gui_render.py "$RUNNER_TEMP/ultron-gui-pl" pl 2>&1 | tee err-pl.txt || true
-          python scripts/gui_render.py "$RUNNER_TEMP/ultron-gui-en" en 2>&1 | tee err-en.txt || true
+          # `|| true` is not enough: with pipefail the failing renderer's exit
+          # status still surfaces, so capture it deliberately. A renderer that
+          # exits non-zero means a traceback is already in the error file, and
+          # the two steps below will say so.
+          if ! python scripts/gui_render.py "$RUNNER_TEMP/ultron-gui-pl" pl 2>&1 | tee err-pl.txt; then
+            echo "::warning::render pl exited non-zero (continuing to the busy check)"
+          fi
+          if ! python scripts/gui_render.py "$RUNNER_TEMP/ultron-gui-en" en 2>&1 | tee err-en.txt; then
+            echo "::warning::render en exited non-zero (continuing to the busy check)"
+          fi
           # A renderer that crashes must not fail silently behind a log endpoint
           # this environment cannot reach: the traceback goes to the summary.
           if [ ! -f "$RUNNER_TEMP/ultron-gui-pl-busy.png" ]; then
@@ -70,14 +78,19 @@ jobs:
           # Annotations are the one part of a run that the API returns as text,
           # so the traceback goes there: %0A is a newline, and the whole file
           # becomes one annotation a person (or an agent) can read.
+          # A green run has no error file and nothing to shout about. Only the
+          # genuinely missing-error-file case (renderer died before it could
+          # write one) falls through to the log tail.
           if [ -f site/assets/gui-error.txt ]; then
             BODY=$(sed -n '1,40p' site/assets/gui-error.txt \
               | sed -e 's/%/%25/g' -e 's/\r//g' | awk 'BEGIN{ORS="%0A"} {print}')
             echo "::error title=GUI render failed::${BODY}"
-          else
+          elif [ ! -f "$RUNNER_TEMP/ultron-gui-pl-busy.png" ]; then
             TAIL=$(tail -25 err-pl.txt 2>/dev/null | sed -e 's/%/%25/g' -e 's/\r//g' \
               | awk 'BEGIN{ORS="%0A"} {print}')
             echo "::error title=GUI render failed (no error file)::${TAIL}"
+          else
+            echo "render jest czysty — brak pliku błędu do zgłoszenia"
           fi
 
       - name: Keep the error file, if there was one
@@ -85,7 +98,10 @@ jobs:
         run: |
           git config user.name "ultron-ci"
           git config user.email "ci@ultron.local"
-          git add site/assets/gui-error.txt 2>/dev/null || true
+          # `git add` on a path the renderer just deleted stages nothing, so a
+          # recovered build kept publishing the old traceback. `-A` stages the
+          # deletion too.
+          git add -A site/assets/gui-error.txt 2>/dev/null || true
           if git diff --staged --quiet; then
             echo "brak pliku błędu"
           else
