@@ -167,6 +167,31 @@ STRINGS: Dict[str, Dict[str, str]] = {
     "side.tools": {"pl": "NARZĘDZIA", "en": "TOOLS"},
     "side.capabilities": {"pl": "CO POTRAFI", "en": "WHAT IT CAN DO"},
     "side.refresh": {"pl": "odśwież listę", "en": "refresh the list"},
+    # The filter and the badges all read manifest fields. A badge the manifest
+    # cannot back is a badge that lies, so there are only these three.
+    "side.filter": {"pl": "szukaj umiejętności…", "en": "search skills…"},
+    "side.count": {"pl": "{shown} z {total}", "en": "{shown} of {total}"},
+    "side.no_match": {"pl": "nic nie pasuje do filtra", "en": "nothing matches the filter"},
+    "side.badge.network": {"pl": "sieć", "en": "network"},
+    "side.badge.process": {"pl": "procesy", "en": "runs programs"},
+    "side.badge.offline": {"pl": "offline", "en": "offline"},
+    "side.badge.tip": {"pl": "{name} — {tip}", "en": "{name} — {tip}"},
+    "side.legend": {
+        "pl": "N sieć · P procesy · O offline",
+        "en": "N network · P runs programs · O offline",
+    },
+    "side.badge.network_tip": {
+        "pl": "ta umiejętność może wyjść do sieci",
+        "en": "this skill may reach the network",
+    },
+    "side.badge.process_tip": {
+        "pl": "ta umiejętność uruchamia programy na komputerze",
+        "en": "this skill runs programs on this machine",
+    },
+    "side.badge.offline_tip": {
+        "pl": "ta umiejętność pracuje bez sieci",
+        "en": "this skill works without a network",
+    },
     "console.use_skill": {"pl": "użyj umiejętności {name}", "en": "use the skill {name}"},
     "console.want_to": {"pl": "Chcę to zrobić: {command}", "en": "I want to do this: {command}"},
     "app.language_tooltip": {"pl": "Język / Language", "en": "Language / Język"},
@@ -378,6 +403,14 @@ STRINGS: Dict[str, Dict[str, str]] = {
     "consent.accept": {"pl": "Zapisz i uruchom", "en": "Save and start"},
 
     # the state orb and the live counter
+    # Short labels for the line beside the orb (the `orb.*` entries above are
+    # full tooltip sentences — a tooltip and a caption are not the same text).
+    "orb.label.idle": {"pl": "gotów", "en": "ready"},
+    "orb.label.listening": {"pl": "słucham", "en": "listening"},
+    "orb.label.thinking": {"pl": "myślę", "en": "thinking"},
+    "orb.label.acting": {"pl": "wykonuję", "en": "running"},
+    "orb.label.muted": {"pl": "wyciszony", "en": "muted"},
+    "orb.label.error": {"pl": "błąd", "en": "error"},
     "orb.idle": {"pl": "Bezczynny", "en": "Idle"},
     "orb.listening": {"pl": "Słucham", "en": "Listening"},
     "orb.thinking": {"pl": "Myślę", "en": "Thinking"},

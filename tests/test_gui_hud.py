@@ -282,3 +282,108 @@ def test_the_autonomy_level_is_a_word_not_a_settings_value():
             assert word.isupper() or " " in word
     finally:
         i18n.set_language("pl")
+
+
+def test_a_failed_tool_result_is_not_marked_green():
+    """`tool_result` carries the verdict; a failure arrives as one too.
+
+    The agent emits `tool_result` with `ok: False` when a tool errored. The
+    tracker keyed the verdict off the event *name*, so every failed tool got a
+    green tick — the one thing a status display must never do is report a
+    failure as a success.
+    """
+    tracker = _tracker()["StepTracker"]()
+    tracker.handle({"kind": "tool_call", "tool": "disk_report", "args": {}})
+    finished = tracker.handle({"kind": "tool_result", "tool": "disk_report", "ok": False})
+    assert finished is not None
+    assert finished.ok is False, "a failed tool was marked finished-and-fine"
+
+
+def test_a_successful_tool_result_is_green():
+    tracker = _tracker()["StepTracker"]()
+    tracker.handle({"kind": "tool_call", "tool": "system_info", "args": {}})
+    finished = tracker.handle({"kind": "tool_result", "tool": "system_info", "ok": True})
+    assert finished.ok is True
+
+
+def test_the_step_card_shows_what_the_tool_returned():
+    """Arguments alone answer "what did it try", never "what did it get"."""
+    Step = _tracker()["Step"]
+    step = Step(name="disk_report", args={"path": "C:/"})
+    step.ok, step.finished, step.result = True, step.started + 0.2, "cache 2.1 GB"
+    card = step.to_html()
+    assert "cache 2.1 GB" in card, "the card hid the tool's answer"
+    assert "disk_report" in card and "200 ms" in card
+
+
+def test_updating_a_step_replaces_its_card_instead_of_adding_a_second():
+    """A tool that ran once must leave one card, not a stuck one and a twin.
+
+    Two attempts did this by editing the document in place, and both failed for
+    the same reason: a card is an HTML table, and Qt lays a table out as
+    several blocks, so a block number is not an address for it. The transcript
+    now keeps its pieces in a list and re-renders.
+    """
+    source = (GUI / "widgets.py").read_text(encoding="utf-8")
+    body = source.split("def update_step", 1)[1].split("\n    def ", 1)[0]
+    assert "self._pieces[index] = (\"step\", step)" in body, (
+        "update_step does not replace the stored piece"
+    )
+    assert "QTextCursor" not in body, (
+        "editing the document in place splits a table card — the bug this replaced"
+    )
+    container = source.split("class Transcript", 1)[1].split("\ndef ", 1)[0]
+    assert "self._pieces" in container and "def _render" in container
+
+
+def test_the_step_card_times_the_tool_from_the_agents_own_clock():
+    """Two clocks in one window is two stories about the same tool.
+
+    The agent already stamps every event with `t` — seconds since the turn
+    began. Ignoring it and timing between two Qt slots gave cards reading
+    "0 ms" beside a trace line reading 210 ms, for the same call.
+    """
+    tracker = _tracker()["StepTracker"]()
+    tracker.handle({"kind": "tool_call", "tool": "disk_report", "t": 0.12, "args": {}})
+    finished = tracker.handle({"kind": "tool_result", "tool": "disk_report",
+                               "t": 0.30, "ok": True})
+    assert finished is not None
+    assert abs(finished.duration - 0.18) < 1e-6, (
+        f"karta liczy własny czas ({finished.duration}) zamiast t z eventu"
+    )
+
+
+def test_the_trace_timestamps_from_the_event_not_from_itself():
+    source = (GUI / "widgets.py").read_text(encoding="utf-8")
+    body = source.split("def add_event", 1)[1].split("\ndef ", 1)[0]
+    assert 'event.get("t")' in body, (
+        "the trace times events with its own clock, so it disagrees with the cards"
+    )
+
+
+def test_the_orb_caption_follows_the_orb_whichever_way_it_is_set():
+    """The first screenshot of this feature showed an amber orb captioned
+    "ready". The readout listened only to its own `set_state`, so anything
+    that set the orb directly left the caption a state behind. The orb now
+    announces its own change and the caption follows it."""
+    source = (GUI / "hud.py").read_text(encoding="utf-8")
+    orb = source.split("class StateOrb", 1)[1].split("\ndef _orb_texts", 1)[0]
+    assert "changed = pyqtSignal" in orb, "the orb announces nothing"
+    assert "self.changed.emit(state)" in orb, "the change is never emitted"
+    readout = source.split("class OrbReadout", 1)[1]
+    assert "self.orb.changed.connect" in readout, (
+        "the caption does not listen to the orb, so it can drift out of date"
+    )
+
+
+def test_the_orb_and_the_counter_react_to_the_event_the_agent_sends():
+    """`tool_call` is the event; `tool` is one the window invented.
+
+    The orb's "acting" branch and the counter were keyed on `tool`, which the
+    tool-calling loop never emits — so the orb never went amber for a real
+    turn and the header counted zero events over a trace full of them.
+    """
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    body = source.split("def _on_event", 1)[1].split("\n    def ", 1)[0]
+    assert '"tool_call"' in body, "the acting branch ignores the event the agent emits"
+    assert "counter.bump()" in body

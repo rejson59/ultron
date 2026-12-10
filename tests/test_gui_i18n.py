@@ -67,7 +67,7 @@ def test_the_two_languages_actually_differ_where_they_should():
                  if e["pl"] == e["en"] and len(e["pl"]) > 12
                  and key not in ("app.title", "app.tagline", "app.language_tooltip",
                                  # Not prose: two placeholders and a separator.
-                                 "consent.permission")]
+                                 "consent.permission", "side.badge.tip")]
     assert identical == [], f"te same w obu językach: {identical}"
 
 

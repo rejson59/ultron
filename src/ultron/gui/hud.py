@@ -37,7 +37,7 @@ from PyQt6.QtGui import (
     QPen,
     QRadialGradient,
 )
-from PyQt6.QtWidgets import QLabel, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from . import theme
 from .i18n import t
@@ -83,9 +83,20 @@ class StateOrb(QWidget):
     *how long* — in one object the eye can read without text.
     """
 
+    #: Emitted on every tick so a label beside the orb can show the same
+    #: elapsed time the rings are drawn from — one clock, not two.
+    tick = pyqtSignal(float)
+    #: Emitted when the state changes, so a caption beside it can follow along.
+    changed = pyqtSignal(str)
+
+    #: 40 px, not 26. At 26 the rings had six pixels to expand into and the
+    #: whole indicator read as a coloured dot in a corner; the point of it is
+    #: that somebody can tell "thinking for 30 s" apart without reading a word.
+    DIAMETER = 40
+
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self.setFixedSize(26, 26)
+        self.setFixedSize(self.DIAMETER, self.DIAMETER)
         self._state = "idle"
         self._started = time.monotonic()
         self._phase = 0.0
@@ -109,6 +120,7 @@ class StateOrb(QWidget):
             # the kind of thing that silently grows a hole.
             self.setToolTip(_orb_texts().get(state, ""))
             self.update()
+            self.changed.emit(state)
 
     def state(self) -> str:
         return self._state
@@ -121,6 +133,7 @@ class StateOrb(QWidget):
             return  # a timer that runs off-screen is a fan on somebody's desk
         self._phase = (self._phase + 0.04) % 1.0
         self.update()
+        self.tick.emit(self.elapsed())
 
     # ── paint ───────────────────────────────────────────────────────────
     def paintEvent(self, _event) -> None:  # noqa: N802
@@ -133,12 +146,13 @@ class StateOrb(QWidget):
         # state has lasted. Capped, so a stuck turn does not fill the header.
         seconds = self.elapsed()
         halo = min(1.0, seconds / 12.0)
-        gradient = QRadialGradient(centre, 8 + halo * 6)
-        gradient.setColorAt(0.0, QColor(colour.red(), colour.green(), colour.blue(), 110))
+        outer = self.width() / 2
+        gradient = QRadialGradient(centre, outer * (0.62 + halo * 0.38))
+        gradient.setColorAt(0.0, QColor(colour.red(), colour.green(), colour.blue(), 120))
         gradient.setColorAt(1.0, QColor(colour.red(), colour.green(), colour.blue(), 0))
         painter.setBrush(gradient)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawEllipse(centre, 13, 13)
+        painter.drawEllipse(centre, outer, outer)
 
         # Two rings, offset, expanding outward. Nothing when the state is idle:
         # a still window should read as still.
@@ -146,13 +160,13 @@ class StateOrb(QWidget):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             for offset in (0.0, 0.5):
                 phase = (self._phase + offset) % 1.0
-                radius = 5 + phase * 8
+                radius = outer * (0.4 + phase * 0.6)
                 alpha = int(150 * (1.0 - phase))
                 painter.setPen(QPen(QColor(colour.red(), colour.green(), colour.blue(), alpha), 1.2))
                 painter.drawEllipse(centre, radius, radius)
 
         # The core.
-        core = 4.2 if self._state == "idle" else 4.8
+        core = outer * (0.33 if self._state == "idle" else 0.38)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(colour)
         painter.drawEllipse(centre, core, core)
@@ -202,7 +216,12 @@ class Step:
         if len(self.args) > 3:
             args += ", …"
         mark = "•" if self.ok is None else ("✓" if self.ok else "✗")
+        # The card showed the arguments and never the answer, so a step that
+        # returned `{"error": "no such path"}` looked exactly like one that
+        # returned a report. The result is the part a person checks.
         body = html.escape(args)[:120]
+        if self.result:
+            body += html.escape("  →  " + self.result.replace("\n", " ")[:90])
         return (
             f'<table width="100%" cellpadding="6" cellspacing="0" '
             f'style="margin:6px 0; background:{theme.PANEL_2};'
@@ -229,17 +248,26 @@ class StepTracker:
         self.steps: List[Step] = []
         self._open: Dict[str, Step] = {}
 
-    def begin(self, name: str, args: Optional[Dict[str, Any]] = None) -> Step:
+    def begin(self, name: str, args: Optional[Dict[str, Any]] = None,
+              at: Optional[float] = None) -> Step:
         step = Step(name=name, args=dict(args or {}))
+        # The agent stamps every event with `t`, seconds since the turn began.
+        # That is the honest timeline: it is the time the tool actually took,
+        # not the time between two Qt slots firing. Without it the card said
+        # "0 ms" for work the trace showed taking 210 ms — two clocks in one
+        # window, disagreeing.
+        if at is not None:
+            step.started = at
         self.steps.append(step)
         self._open[name] = step
         return step
 
-    def finish(self, name: str, ok: bool, result: str = "") -> Optional[Step]:
+    def finish(self, name: str, ok: bool, result: str = "",
+               at: Optional[float] = None) -> Optional[Step]:
         step = self._open.pop(name, None)
         if step is None:
             return None
-        step.finished = time.monotonic()
+        step.finished = at if at is not None else time.monotonic()
         step.ok = ok
         step.result = result
         return step
@@ -247,15 +275,25 @@ class StepTracker:
     def handle(self, event: Dict[str, Any]) -> Optional[Step]:
         """Consume one agent event. Returns a step if it completed one."""
         kind = event.get("kind")
-        if kind == "tool":
+        # The agent emits `tool_call` before dispatching and `tool_result`
+        # after, and it puts the verdict in `ok` — a tool that failed still
+        # arrives as `tool_result`. Reading the verdict off the *name* marked
+        # every failure green, which is worse than showing nothing.
+        stamp = event.get("t")
+        stamp = float(stamp) if isinstance(stamp, (int, float)) else None
+        if kind in ("tool", "tool_call"):
             name = str(event.get("tool") or "")
             if name:
-                return self.begin(name, event.get("args") or {})
+                return self.begin(name, event.get("args") or {}, at=stamp)
         if kind in ("tool_result", "tool_error", "result", "error"):
             name = str(event.get("tool") or "")
             if not name and self._open:
                 name = next(reversed(self._open))
-            return self.finish(name, ok=kind not in ("tool_error", "error"),
+            if kind == "tool_result" and "ok" in event:
+                ok = bool(event.get("ok"))
+            else:
+                ok = kind not in ("tool_error", "error")
+            return self.finish(name, ok=ok, at=stamp,
                                result=str(event.get("result") or event.get("error") or "")[:200])
         return None
 
@@ -316,3 +354,82 @@ class StepCard(QWidget):
 
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(140, 44)
+
+
+class OrbReadout(QWidget):
+    """The orb with the two facts a picture alone cannot state: its state, and
+    how long it has been in it.
+
+    Brahma puts the orb alone in the corner. A colour can say "busy"; it cannot
+    say *which* kind of busy, and it cannot say whether the turn has been going
+    for two seconds or forty. Those two facts sit next to it in words and
+    seconds, driven by the orb's own clock, so the label and the rings can never
+    disagree about how long this has been happening.
+    """
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.orb = StateOrb(self)
+        self._label = QLabel()
+        self._elapsed = QLabel("")
+        for widget in (self._label, self._elapsed):
+            widget.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+
+        column = QVBoxLayout()
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        column.addWidget(self._label)
+        column.addWidget(self._elapsed)
+
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        row.addWidget(self.orb)
+        row.addLayout(column)
+        row.addStretch(1)
+
+        self.orb.tick.connect(self._on_tick)
+        self.orb.changed.connect(lambda _state: self.orb_state_changed())
+        self.set_state("idle")
+
+    # ── state ───────────────────────────────────────────────────────────
+    # Both entry points are exposed: the window calls the readout, but the
+    # render script (and any older caller) calls the orb. A readout that
+    # follows only one of them shows "ready" while the orb is amber — which is
+    # exactly what the first screenshot of this feature showed.
+    def orb_state_changed(self) -> None:
+        self._label.setText(_orb_labels().get(self.orb.state(), ""))
+        self._on_tick(self.orb.elapsed())
+
+    def set_state(self, state: str) -> None:
+        self.orb.set_state(state)
+        self._label.setText(_orb_labels().get(self.orb.state(), ""))
+        self._on_tick(self.orb.elapsed())
+
+    def state(self) -> str:
+        return self.orb.state()
+
+    def _on_tick(self, seconds: float) -> None:
+        # Nothing to time when nothing is happening: "gotów 0,0 s" is noise.
+        if self.orb.state() == "idle":
+            self._elapsed.setText("")
+            return
+        # Seconds stay visible past a minute; MM:SS for a long turn reads as a
+        # clock, which is the thing a stuck turn needs to look like.
+        if seconds < 60:
+            text = f"{seconds:.0f} s"
+        else:
+            text = f"{int(seconds // 60)}:{int(seconds % 60):02d}"
+        self._elapsed.setText(text)
+
+
+def _orb_labels() -> Dict[str, str]:
+    """The short caption per state, spelled out for the orphan test."""
+    return {
+        "idle": t("orb.label.idle"),
+        "listening": t("orb.label.listening"),
+        "thinking": t("orb.label.thinking"),
+        "acting": t("orb.label.acting"),
+        "muted": t("orb.label.muted"),
+        "error": t("orb.label.error"),
+    }

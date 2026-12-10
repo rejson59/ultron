@@ -85,7 +85,11 @@ class ActivityTrace(QTextEdit):
 
     def add_event(self, event: Dict[str, Any]) -> None:
         kind = event.get("kind", "?")
-        dt = time.monotonic() - self._start
+        # The agent stamps each event with `t`; falling back to this widget's
+        # own clock only when an event has none. The trace and the step cards
+        # used two different clocks, so they disagreed about the same tool.
+        stamp = event.get("t")
+        dt = float(stamp) if isinstance(stamp, (int, float)) else time.monotonic() - self._start
         colour = theme.event_colour(kind)
         payload = {k: v for k, v in event.items() if k not in ("kind", "t")}
         body = html.escape(json.dumps(payload, ensure_ascii=False, default=str)[:220])
@@ -97,27 +101,49 @@ class ActivityTrace(QTextEdit):
 
 
 class Transcript(QTextEdit):
-    """Chat transcript with markdown-ish rendering for code blocks."""
+    """Chat transcript, rendered from a list of pieces rather than edited in place.
+
+    A step card is a table, and Qt lays a table out as *several* document blocks.
+    So a block number is not a stable address for a card: rewriting that block
+    split the card and left half of it on screen, which is what the screenshots
+    showed twice — a finished card nested inside its own "running" copy.
+
+    This keeps the transcript as an ordered list of pieces and re-renders the
+    document whenever one changes. A turn has a handful of pieces, so the cost
+    is nothing next to being right.
+    """
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.setReadOnly(True)
         self.setObjectName("transcript")
-        # Where each running step's card lives, so it can be rewritten when the
-        # tool reports back. Declared here so a transcript can take its first
-        # step, not only its second.
-        self._step_anchors: dict[str, int] = {}
+        # The pieces in order: ("html", str) or ("step", Step).
+        self._pieces: list = []
+        # Step name -> index in `_pieces`, so a finish finds its own card.
+        self._step_index: dict[str, int] = {}
 
+    # ── rendering ───────────────────────────────────────────────────────
+    def _render(self) -> None:
+        parts = []
+        for kind, value in self._pieces:
+            parts.append(value.to_html() if kind == "step" else value)
+        self.setHtml("".join(parts))
+        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+
+    def _append_html(self, markup: str) -> None:
+        self._pieces.append(("html", markup))
+        self._render()
+
+    # ── public ──────────────────────────────────────────────────────────
     def _bubble(self, author: str, text: str, colour: str) -> None:
         safe = html.escape(text).replace("\n", "<br>")
         safe = _code_blocks(safe)
-        self.append(
+        self._append_html(
             f'<div style="margin:10px 0 4px 0">'
             f'<span style="color:{colour}; font-size:10px; font-weight:700; letter-spacing:2px">{author}</span>'
             f'</div>'
             f'<div style="color:{theme.TEXT}; font-size:13px; line-height:1.5">{safe}</div>'
         )
-        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
     def add_user(self, text: str) -> None:
         self._bubble("YOU", text, theme.CYAN)
@@ -126,41 +152,43 @@ class Transcript(QTextEdit):
         self._bubble("ULTRON", text, theme.GREEN)
 
     def add_system(self, text: str) -> None:
-        self.append(
+        self._append_html(
             f'<div style="color:{theme.MUTED}; font-size:11px; margin:8px 0; '
             f'border-left:2px solid {theme.BORDER}; padding-left:8px">{html.escape(text)}</div>'
         )
-        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
     def add_error(self, text: str) -> None:
-        self.append(
+        self._append_html(
             f'<div style="color:{theme.RED}; font-size:12px; margin:8px 0">{html.escape(text)}</div>'
         )
-        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
     def add_step(self, step: Any) -> None:
         """A tool call, as a card that starts unfinished.
 
-        The card is appended when the tool starts and rewritten when it ends, so
-        a turn that is still running still shows *what* it is running. A
+        The card is added when the tool starts and replaced when it ends, so a
+        turn that is still running still shows *what* it is running. A
         transcript that only appears when everything is done is a transcript
         that looks frozen for forty seconds.
         """
-        self.append(step.to_html())
-        self._step_anchors[step.name] = self.document().blockCount() - 1
-        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+        self._step_index[step.name] = len(self._pieces)
+        self._pieces.append(("step", step))
+        self._render()
 
     def update_step(self, step: Any) -> None:
-        """Redraw a step card with its real duration and outcome.
+        """Replace this step's card with the finished one.
 
-        Qt's QTextEdit cannot edit one block in place cheaply, so the transcript
-        is rebuilt only when a card actually changed — which is once per tool,
-        not once per event.
+        By name, not by position: the list holds the card, so the card that
+        changes is the card that was drawn, wherever it sits.
         """
-        if step.name not in self._step_anchors:
+        index = self._step_index.pop(step.name, None)
+        if index is None:
+            self.add_step(step)
             return
-        self.append(step.to_html())
-        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+        self._pieces[index] = ("step", step)
+        self._render()
+
+    def steps_shown(self) -> int:
+        return sum(1 for kind, _ in self._pieces if kind == "step")
 
 
 def _code_blocks(text: str) -> str:
@@ -330,10 +358,12 @@ class SkillRow(QWidget):
     """
 
     def __init__(self, name: str, description: str = "", *, forged: bool = False,
+                 permissions: Optional[Dict[str, Any]] = None,
                  parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.skill_name = name
         self._full_description = description
+        self.permissions = dict(permissions or {})
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 6)
         layout.setSpacing(1)
@@ -346,6 +376,8 @@ class SkillRow(QWidget):
         title = QLabel(name.replace("_", " "))
         title.setStyleSheet(f"color:{theme.TEXT}; font-size:12px; font-weight:600;")
         top.addWidget(title, 1)
+        for badge in self._badges():
+            top.addWidget(badge)
         layout.addLayout(top)
 
         if description:
@@ -376,6 +408,35 @@ class SkillRow(QWidget):
             + layout.spacing()
         )
         self.setFixedHeight(self._row_height)
+
+    def _badges(self) -> List[QLabel]:
+        """What the manifest lets this skill do, as one letter each.
+
+        The three facts come straight out of `permissions` — network, running
+        programs, and "neither, so it works offline". Nothing is inferred and
+        nothing is decorative: if the manifest says `network: False` there is no
+        network badge, and a skill that claims neither gets the offline one
+        because the absence itself is the relevant fact.
+        """
+        marks = []
+        network = bool(self.permissions.get("network"))
+        process = bool(self.permissions.get("subprocess"))
+        if network:
+            marks.append(("N", t("side.badge.network"), t("side.badge.network_tip"), theme.AMBER))
+        if process:
+            marks.append(("P", t("side.badge.process"), t("side.badge.process_tip"), theme.RED))
+        if not network and not process:
+            marks.append(("O", t("side.badge.offline"), t("side.badge.offline_tip"), theme.GREEN))
+        labels = []
+        for letter, name, tip, colour in marks:
+            badge = QLabel(letter)
+            badge.setToolTip(t("side.badge.tip", name=name, tip=tip))
+            badge.setStyleSheet(
+                f"color:{colour}; font-size:8px; font-weight:700; "
+                f"border:1px solid {colour}; border-radius:3px; padding:0 2px;"
+            )
+            labels.append(badge)
+        return labels
 
     def _elide(self) -> None:
         """Fit the one line to the width the row actually has.
@@ -413,12 +474,49 @@ class SkillList(QListWidget):
         # Declared here because `resizeEvent` can fire before the first
         # `populate`.
         self._rows: list = []
+        # What `populate` was given, kept so the filter can re-render without
+        # asking the registry again — a search must not hit the disk.
+        self._all: List[Any] = []
+        self._empty_state = ""
 
     def populate(self, skills: List[Any]) -> None:
+        self._all = list(skills)
+        self._render(self._all)
+
+    @property
+    def total(self) -> int:
+        return len(self._all)
+
+    def set_filter(self, text: str) -> None:
+        """Show only the skills whose name, description or tags match.
+
+        Matching the tags is the point: typing "offline" finds the skills that
+        work without a network, which is a question about the manifest that the
+        user cannot answer from a name.
+        """
+        needle = text.strip().lower()
+        if not needle:
+            self._empty_state = ""
+            self._render(self._all)
+            return
+        # "nothing matches the filter" and "nothing is installed" are different
+        # facts and must not share a sentence.
+        self._empty_state = t("side.no_match")
+        def matches(skill: Any) -> bool:
+            manifest = getattr(skill, "manifest", skill)
+            haystack = " ".join([
+                str(getattr(manifest, "name", "")),
+                str(getattr(manifest, "description", "")),
+                " ".join(getattr(manifest, "tags", []) or []),
+            ]).lower()
+            return needle in haystack
+        self._render([skill for skill in self._all if matches(skill)])
+
+    def _render(self, skills: List[Any]) -> None:
         self.clear()
         self._rows = []
         if not skills:
-            item = QListWidgetItem(t("side.nothing_installed"))
+            item = QListWidgetItem(self._empty_state or t("side.nothing_installed"))
             item.setForeground(Qt.GlobalColor.gray)
             self.addItem(item)
             return
@@ -434,6 +532,7 @@ class SkillList(QListWidget):
                 manifest.name,
                 getattr(manifest, "description", "") or "",
                 forged=not getattr(skill, "builtin", False),
+                permissions=getattr(manifest, "permissions", None),
             )
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, manifest.name)

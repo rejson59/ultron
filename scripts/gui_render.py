@@ -59,18 +59,63 @@ def main() -> int:
         print(f"saved {out}-idle.png  lang={i18n.current_language()}")
 
         stage = "busy frame"
-        from ultron.gui.hud import Step
-
         window.welcome.hide()
         window.starters.hide()
         window.transcript.show()
+        window.trace.show()
         window.transcript.add_user("Co zajmuje dysk?")
-        window.orb.set_state("acting")
-        window.counter.bump(3)
-        first = Step(name="disk_report", args={"path": "C:/", "top": 10})
-        first.ok, first.finished = True, first.started + 0.18
-        window.transcript.add_step(first)
-        window.transcript.add_step(Step(name="system_info", args={"metric": "cpu"}))
+
+        # The frame is built by feeding the same `_on_event` the agent feeds at
+        # runtime, with the same shapes `Agent.chat` notes. Setting the orb and
+        # the counter by hand produced a picture of a HUD doing work that no
+        # handler had reported — a mock dressed as evidence, and it could not
+        # show the trace panel at all.
+        events = [
+            {"kind": "intent", "intent": "chat", "t": 0.01},
+            {"kind": "tool_call", "tool": "disk_report", "t": 0.12,
+             "args": {"path": "C:/", "top": 10}},
+            {"kind": "tool_result", "tool": "disk_report", "ok": True, "t": 0.30},
+            {"kind": "tool_call", "tool": "system_info", "t": 0.35,
+             "args": {"metric": "cpu"}},
+            {"kind": "tool_result", "tool": "system_info", "ok": True, "t": 0.52,
+             "result": "cpu 12% · 8 rdzeni"},
+            # A third tool that fails, so the frame proves a failure is shown as
+            # one (red, ✗) rather than as another green tick.
+            {"kind": "tool_call", "tool": "file_read", "t": 0.60,
+             "args": {"path": "C:/brak.txt"}},
+            {"kind": "tool_error", "tool": "file_read", "t": 0.64,
+             "error": "no such file: C:/brak.txt"},
+        ]
+        for event in events:
+            window._on_event(event)
+
+        # The frame is only honest if the handler actually reacted. This is the
+        # check that a screenshot cannot make for itself: the previous run
+        # showed "0 zdarzeń" over a trace full of events, because the orb and
+        # the counter listened for an event name the agent never sends.
+        if window.counter.value() != 3:
+            raise RuntimeError(
+                f"counter says {window.counter.value()}, expected 3 — "
+                "the event handler is not wired to what the agent emits"
+            )
+        if window.orb.state() != "thinking":
+            raise RuntimeError(
+                f"orb is {window.orb.state()!r} after the turn, expected 'thinking'"
+            )
+        # Three tools ran, so three cards — not six. The transcript holds the
+        # cards in a list, so this count is exact rather than inferred from a
+        # document layout.
+        steps = window.steps.steps
+        shown = window.transcript.steps_shown()
+        if len(steps) != 3 or shown != 3:
+            raise RuntimeError(
+                f"tracker has {len(steps)} steps but the transcript shows {shown} cards — "
+                "a finished step left its running copy behind"
+            )
+        # Nothing is patched in afterwards: `t` on each event is the turn's own
+        # clock, so the cards already say what the trace says. The earlier
+        # version rewrote the times by hand and appended a second card per step,
+        # which is precisely the shape of a mock — and it showed on the picture.
         window.transcript.add_ultron("Najwięcej zajmuje cache przeglądarki — 2,1 GB.")
         for _ in range(40):
             app.processEvents()

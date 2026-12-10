@@ -43,7 +43,7 @@ from PyQt6.QtWidgets import (
 
 from .. import __codename__, __version__
 from . import i18n
-from .hud import Counter, StateOrb, StepTracker
+from .hud import Counter, OrbReadout, StepTracker
 from .i18n import t
 from ..agent import Agent
 from ..config import Settings
@@ -412,9 +412,12 @@ class UltronWindow(QMainWindow):
 
         # The state orb replaces the decorative heartbeat dot: it says *what*
         # the agent is doing and *how long* it has been doing it, and it is
-        # driven by the same events the transcript shows.
-        self.orb = StateOrb()
-        header.addWidget(self.orb)
+        # driven by the same events the transcript shows. It carries its own
+        # caption and clock, because a colour alone cannot say "running a tool
+        # for 26 seconds" — and that is the fact a stuck turn needs to show.
+        self.orb_readout = OrbReadout()
+        self.orb = self.orb_readout.orb
+        header.addWidget(self.orb_readout)
 
         # A live count of what happened this session. It changes the moment a
         # tool runs, which is feedback a static number cannot give.
@@ -546,12 +549,38 @@ class UltronWindow(QMainWindow):
             tiles.setColumnStretch(column, 1)
         layout.addLayout(tiles)
 
+        # Title and a live count on one line: "CO POTRAFI   35 z 35". The count
+        # is the honest size of the list, and it moves when the filter does.
+        head = QHBoxLayout()
+        head.setSpacing(6)
         label = QLabel(t("side.capabilities"))
         label.setObjectName("section")
-        layout.addWidget(label)
+        head.addWidget(label)
+        head.addStretch(1)
+        self.skill_count = QLabel("")
+        self.skill_count.setStyleSheet(f"color:{theme.MUTED}; font-size:9px;")
+        head.addWidget(self.skill_count)
+        layout.addLayout(head)
+
+        self.skill_filter = QLineEdit()
+        self.skill_filter.setObjectName("input")
+        self.skill_filter.setPlaceholderText(t("side.filter"))
+        self.skill_filter.setClearButtonEnabled(True)
+        self.skill_filter.textChanged.connect(self._filter_skills)
+        layout.addWidget(self.skill_filter)
+
         self.skill_list = SkillList()
         self.skill_list.itemDoubleClicked.connect(self._on_skill_activated)
         layout.addWidget(self.skill_list, 1)
+
+        # The badges use single letters to fit a 220 px column, so the letters
+        # are explained once, under the list, in the same place every time.
+        legend = QLabel(t("side.legend"))
+        legend.setStyleSheet(f"color:{theme.MUTED}; font-size:9px;")
+        legend.setToolTip(t("side.badge.network_tip") + "\n"
+                          + t("side.badge.process_tip") + "\n"
+                          + t("side.badge.offline_tip"))
+        layout.addWidget(legend)
 
         self.btn_refresh = QPushButton(t("side.refresh"))
         self.btn_refresh.clicked.connect(self._refresh_skills)
@@ -929,7 +958,11 @@ class UltronWindow(QMainWindow):
         step = self.steps.handle(event)
         kind = str(event.get("kind") or "")
 
-        if kind == "tool":
+        if kind in ("tool", "tool_call"):
+            # `tool_call` is what the tool-calling loop emits; this branch used
+            # to test for `tool` alone, so a model-driven turn never turned the
+            # orb amber and the event counter never counted. Caught by a
+            # screenshot showing "0 zdarzeń" over a trace full of events.
             self.orb.set_state("acting")
             self.counter.bump()
             if step is not None:
@@ -960,6 +993,21 @@ class UltronWindow(QMainWindow):
     def _refresh_skills(self) -> None:
         self.registry.discover()
         self.skill_list.populate(self.registry.list())
+        self._filter_skills(self.skill_filter.text())
+
+    def _filter_skills(self, text: str) -> None:
+        """Apply the sidebar filter and keep the count honest.
+
+        The count is `shown of total`, not `total`: a filter that leaves three
+        rows under a header saying 35 is a header that stopped describing the
+        list under it.
+        """
+        self.skill_list.set_filter(text)
+        total = self.skill_list.total
+        # An empty list shows its own "nothing here" row, which is not a skill;
+        # counting it would report "1 z 35" for a search that found nothing.
+        shown = self.skill_list.count() if total else 0
+        self.skill_count.setText(t("side.count", shown=shown, total=total))
 
     def _refresh_readiness(self) -> None:
         """Tell the welcome panel what is switched on, in one line."""
