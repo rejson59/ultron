@@ -958,7 +958,11 @@ class UltronWindow(QMainWindow):
         step = self.steps.handle(event)
         kind = str(event.get("kind") or "")
 
-        if kind == "tool":
+        if kind in ("tool", "tool_call"):
+            # `tool_call` is what the tool-calling loop emits; this branch used
+            # to test for `tool` alone, so a model-driven turn never turned the
+            # orb amber and the event counter never counted. Caught by a
+            # screenshot showing "0 zdarzeń" over a trace full of events.
             self.orb.set_state("acting")
             self.counter.bump()
             if step is not None:

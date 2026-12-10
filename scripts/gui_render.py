@@ -88,6 +88,20 @@ def main() -> int:
         ]
         for event in events:
             window._on_event(event)
+
+        # The frame is only honest if the handler actually reacted. This is the
+        # check that a screenshot cannot make for itself: the previous run
+        # showed "0 zdarzeń" over a trace full of events, because the orb and
+        # the counter listened for an event name the agent never sends.
+        if window.counter.value() != 3:
+            raise RuntimeError(
+                f"counter says {window.counter.value()}, expected 3 — "
+                "the event handler is not wired to what the agent emits"
+            )
+        if window.orb.state() != "thinking":
+            raise RuntimeError(
+                f"orb is {window.orb.state()!r} after the turn, expected 'thinking'"
+            )
         # Nothing is patched in afterwards: `t` on each event is the turn's own
         # clock, so the cards already say what the trace says. The earlier
         # version rewrote the times by hand and appended a second card per step,

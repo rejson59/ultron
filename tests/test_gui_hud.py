@@ -366,3 +366,16 @@ def test_the_orb_caption_follows_the_orb_whichever_way_it_is_set():
     assert "self.orb.changed.connect" in readout, (
         "the caption does not listen to the orb, so it can drift out of date"
     )
+
+
+def test_the_orb_and_the_counter_react_to_the_event_the_agent_sends():
+    """`tool_call` is the event; `tool` is one the window invented.
+
+    The orb's "acting" branch and the counter were keyed on `tool`, which the
+    tool-calling loop never emits — so the orb never went amber for a real
+    turn and the header counted zero events over a trace full of them.
+    """
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    body = source.split("def _on_event", 1)[1].split("\n    def ", 1)[0]
+    assert '"tool_call"' in body, "the acting branch ignores the event the agent emits"
+    assert "counter.bump()" in body

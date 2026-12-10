@@ -1,10 +1,11 @@
-fix(gui): the orb caption follows the orb, and the badges explain themselves
+fix(gui): the orb goes amber for real turns, and the counter counts
 
-The readout listened only to its own set_state, so anything that set the orb
-directly — the render script, or the older call in the window — left the caption
-one state behind: an amber orb labelled "ready". The orb now emits `changed` and
-the caption follows, whichever way the state is set.
+The `_on_event` handler tested for a "tool" event; the tool-calling loop emits
+"tool_call". So on every model-driven turn the orb stayed purple and the header
+counter stayed at zero while a trace full of events scrolled underneath it —
+the HUD reporting calm over work in progress, which is the one thing it must
+never do.
 
-The single-letter permission badges (N/P/O) got a legend under the list, with
-the full sentences in its tooltip: a letter that has to be guessed is decoration
-with extra steps.
+The screenshot run now asserts the handler reacted: counter == 3 and the orb
+ends on "thinking". A picture that proves the wiring is worth more than a test
+that only proves the source contains a string.
