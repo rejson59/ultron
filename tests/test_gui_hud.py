@@ -282,3 +282,47 @@ def test_the_autonomy_level_is_a_word_not_a_settings_value():
             assert word.isupper() or " " in word
     finally:
         i18n.set_language("pl")
+
+
+def test_a_failed_tool_result_is_not_marked_green():
+    """`tool_result` carries the verdict; a failure arrives as one too.
+
+    The agent emits `tool_result` with `ok: False` when a tool errored. The
+    tracker keyed the verdict off the event *name*, so every failed tool got a
+    green tick — the one thing a status display must never do is report a
+    failure as a success.
+    """
+    tracker = _tracker()["StepTracker"]()
+    tracker.handle({"kind": "tool_call", "tool": "disk_report", "args": {}})
+    finished = tracker.handle({"kind": "tool_result", "tool": "disk_report", "ok": False})
+    assert finished is not None
+    assert finished.ok is False, "a failed tool was marked finished-and-fine"
+
+
+def test_a_successful_tool_result_is_green():
+    tracker = _tracker()["StepTracker"]()
+    tracker.handle({"kind": "tool_call", "tool": "system_info", "args": {}})
+    finished = tracker.handle({"kind": "tool_result", "tool": "system_info", "ok": True})
+    assert finished.ok is True
+
+
+def test_the_step_card_shows_what_the_tool_returned():
+    """Arguments alone answer "what did it try", never "what did it get"."""
+    Step = _tracker()["Step"]
+    step = Step(name="disk_report", args={"path": "C:/"})
+    step.ok, step.finished, step.result = True, step.started + 0.2, "cache 2.1 GB"
+    card = step.to_html()
+    assert "cache 2.1 GB" in card, "the card hid the tool's answer"
+    assert "disk_report" in card and "200 ms" in card
+
+
+def test_updating_a_step_replaces_its_card_instead_of_adding_a_second():
+    """A tool that ran once must leave one card, not a stuck one and a twin.
+
+    `update_step` appended, so every finished step sat under its own
+    still-running copy — the transcript read as if each tool ran twice.
+    """
+    source = (GUI / "widgets.py").read_text(encoding="utf-8")
+    body = source.split("def update_step", 1)[1].split("\ndef ", 1)[0]
+    assert "QTextCursor" in body, "update_step appends instead of rewriting the block"
+    assert "_step_anchors.pop" in body, "the anchor is never consumed, so it cannot be reused"

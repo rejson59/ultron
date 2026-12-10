@@ -202,7 +202,12 @@ class Step:
         if len(self.args) > 3:
             args += ", …"
         mark = "•" if self.ok is None else ("✓" if self.ok else "✗")
+        # The card showed the arguments and never the answer, so a step that
+        # returned `{"error": "no such path"}` looked exactly like one that
+        # returned a report. The result is the part a person checks.
         body = html.escape(args)[:120]
+        if self.result:
+            body += html.escape("  →  " + self.result.replace("\n", " ")[:90])
         return (
             f'<table width="100%" cellpadding="6" cellspacing="0" '
             f'style="margin:6px 0; background:{theme.PANEL_2};'
@@ -247,7 +252,11 @@ class StepTracker:
     def handle(self, event: Dict[str, Any]) -> Optional[Step]:
         """Consume one agent event. Returns a step if it completed one."""
         kind = event.get("kind")
-        if kind == "tool":
+        # The agent emits `tool_call` before dispatching and `tool_result`
+        # after, and it puts the verdict in `ok` — a tool that failed still
+        # arrives as `tool_result`. Reading the verdict off the *name* marked
+        # every failure green, which is worse than showing nothing.
+        if kind in ("tool", "tool_call"):
             name = str(event.get("tool") or "")
             if name:
                 return self.begin(name, event.get("args") or {})
@@ -255,7 +264,11 @@ class StepTracker:
             name = str(event.get("tool") or "")
             if not name and self._open:
                 name = next(reversed(self._open))
-            return self.finish(name, ok=kind not in ("tool_error", "error"),
+            if kind == "tool_result" and "ok" in event:
+                ok = bool(event.get("ok"))
+            else:
+                ok = kind not in ("tool_error", "error")
+            return self.finish(name, ok=ok,
                                result=str(event.get("result") or event.get("error") or "")[:200])
         return None
 

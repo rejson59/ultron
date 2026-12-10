@@ -151,15 +151,32 @@ class Transcript(QTextEdit):
         self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
     def update_step(self, step: Any) -> None:
-        """Redraw a step card with its real duration and outcome.
+        """Replace a step's card with the finished one, in place.
 
-        Qt's QTextEdit cannot edit one block in place cheaply, so the transcript
-        is rebuilt only when a card actually changed — which is once per tool,
-        not once per event.
+        This used to append a *second* card, so every tool that ran left two:
+        one stuck on "• running" and a finished twin below it. The transcript
+        looked like each tool ran twice. The block is rewritten with a cursor
+        instead, so the card the user is watching is the one that changes.
         """
-        if step.name not in self._step_anchors:
+        block_number = self._step_anchors.pop(step.name, None)
+        if block_number is None:
+            # A card with no anchor (a step that began before the transcript was
+            # built): appending is the only honest option.
+            self.append(step.to_html())
+            self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
             return
-        self.append(step.to_html())
+
+        from PyQt6.QtGui import QTextCursor
+
+        document = self.document()
+        block = document.findBlockByNumber(block_number)
+        if not block.isValid():
+            self.append(step.to_html())
+            return
+        cursor = QTextCursor(block)
+        cursor.select(QTextCursor.SelectionType.BlockUnderCursor)
+        cursor.removeSelectedText()
+        cursor.insertHtml(step.to_html())
         self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
 

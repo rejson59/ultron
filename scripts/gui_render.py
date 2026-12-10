@@ -59,18 +59,37 @@ def main() -> int:
         print(f"saved {out}-idle.png  lang={i18n.current_language()}")
 
         stage = "busy frame"
-        from ultron.gui.hud import Step
-
         window.welcome.hide()
         window.starters.hide()
         window.transcript.show()
+        window.trace.show()
         window.transcript.add_user("Co zajmuje dysk?")
-        window.orb.set_state("acting")
-        window.counter.bump(3)
-        first = Step(name="disk_report", args={"path": "C:/", "top": 10})
-        first.ok, first.finished = True, first.started + 0.18
-        window.transcript.add_step(first)
-        window.transcript.add_step(Step(name="system_info", args={"metric": "cpu"}))
+
+        # The frame is built by feeding the same `_on_event` the agent feeds at
+        # runtime, with the same shapes `Agent.chat` notes. Setting the orb and
+        # the counter by hand produced a picture of a HUD doing work that no
+        # handler had reported — a mock dressed as evidence, and it could not
+        # show the trace panel at all.
+        events = [
+            {"kind": "intent", "intent": "chat", "t": 0.01},
+            {"kind": "tool_call", "tool": "disk_report", "t": 0.12,
+             "args": {"path": "C:/", "top": 10}},
+            {"kind": "tool_result", "tool": "disk_report", "ok": True, "t": 0.30},
+            {"kind": "tool_call", "tool": "system_info", "t": 0.35,
+             "args": {"metric": "cpu"}},
+            {"kind": "tool_result", "tool": "system_info", "ok": True, "t": 0.52,
+             "result": "cpu 12% · 8 rdzeni"},
+        ]
+        for event in events:
+            window._on_event(event)
+        # The steps' stored durations come from real monotonic time; the frame
+        # is grabbed milliseconds later, so make them the numbers the events
+        # describe rather than "0 ms" for every card.
+        for step, seconds in zip(window.steps.steps, (0.18, 0.17)):
+            step.started = 1000.0
+            step.finished = 1000.0 + seconds
+        for step in window.steps.steps:
+            window.transcript.update_step(step)
         window.transcript.add_ultron("Najwięcej zajmuje cache przeglądarki — 2,1 GB.")
         for _ in range(40):
             app.processEvents()
