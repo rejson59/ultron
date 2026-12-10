@@ -629,18 +629,16 @@ class WelcomePanel(QFrame):
         # Fixed height on purpose: the panel has a fixed amount of content, and
         # letting it stretch turned a third of the window into empty black
         # space between the columns and the input row.
-        # Filled in by `set_counts` once the registry and the tool list exist.
-        # Kept on the instance so the columns can be rebuilt when it changes.
-        self._counts = {"skills": 0, "tools": 0}
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
-        # Kept so `set_counts` can rebuild it: the panel is constructed before
-        # the registry has loaded, so the counts are not known yet and "0
-        # umiejętności" is a worse first impression than any number.
+        # Filled in by `set_counts` once the registry and the tool list exist.
+        # Declared *before* the columns are built: building them first read an
+        # attribute that did not exist yet, the panel came out with an empty
+        # column block, and the later rebuild replaced a host that was never in
+        # the layout. The screenshot showed a gap with nothing in it.
+        self._counts = {"skills": 0, "tools": 0}
         self._columns_host = self._build_columns_host()
         layout.addWidget(self._columns_host)
-
-        self.readiness = QLabel("")
 
         self.readiness = QLabel("")
         self.readiness.setWordWrap(True)

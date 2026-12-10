@@ -67,10 +67,14 @@ def main() -> int:
         # then none at all — both times the source looked right and only the
         # picture showed it.
         columns = window.welcome.findChildren(object)
+        # `isVisible()` matters: the first version of this check found three
+        # labels in detached widgets that had never been added to the window,
+        # passed, and the screenshot showed an empty panel.
         headings = [w for w in columns if hasattr(w, "text") and callable(w.text)
                     and w.text() in (i18n.t("welcome.col.can"),
                                      i18n.t("welcome.col.start"),
-                                     i18n.t("welcome.col.wont"))]
+                                     i18n.t("welcome.col.wont"))
+                    and w.isVisible()]
         if len(headings) != 3:
             raise RuntimeError(
                 f"welcome panel has {len(headings)} column headings, expected 3 — "
