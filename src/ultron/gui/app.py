@@ -724,6 +724,9 @@ class UltronWindow(QMainWindow):
         row = QHBoxLayout()
         self.input = QLineEdit()
         self.input.setObjectName("input")
+        # Five controls live in this row; without a floor the input is the one
+        # that shrinks, and it is the one people type into.
+        self.input.setMinimumWidth(260)
         self.input.setPlaceholderText(
             t("console.placeholder")
         )
