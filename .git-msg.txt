@@ -1,7 +1,5 @@
-fix(tests): the perf test measured the machine, not the code
+fix(gui): the scrolling body of a dialog is not a light panel
 
-"test_quadratic_code_is_called_quadratic" passed alone and failed in the full
-suite: a scheduler hiccup during one of two runs at 300 -> 1200 was enough to
-drag the measured growth under the threshold. The ratio is now 100 -> 1600, so
-the signal is hundreds of times larger than the noise, and the test still fails
-for code that really is linear.
+`QScrollArea` paints its own viewport, so the QDialog rule reached the dialog
+and not the part inside it: the settings screen came out as a light body with
+dark cards floating on it. Painted explicitly, viewport included.

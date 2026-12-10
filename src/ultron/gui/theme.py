@@ -34,6 +34,10 @@ QMainWindow, QWidget#root {{ background: {BG}; }}
    window colour behind a dark body — a white/grey frame around a black card,
    which looks like a different program than the one behind it. */
 QDialog {{ background: {BG}; }}
+/* A QScrollArea paints its own viewport, so a dialog whose body scrolls stayed
+   light while the dialog around it was dark. Painted explicitly, viewport
+   included — this is what the settings screen looked like. */
+QScrollArea, QScrollArea > QWidget > QWidget {{ background: {BG}; border: 0; }}
 QLabel {{ color: {TEXT}; }}
 
 QLabel#title {{ color: {CYAN}; font-size: 15px; font-weight: 700; letter-spacing: 3px; }}
