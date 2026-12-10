@@ -130,6 +130,22 @@ QStatusBar {{ background: {PANEL}; color: {MUTED}; font-size: 11px; }}
     letter-spacing: 1.5px;
 }}
 #updateButton:hover {{ background: rgba(251, 191, 36, 0.22); }}
+/* The language switch. Deliberately quiet: it is a preference, not an action,
+   and a loud control next to the update button would compete with it. Wide
+   enough for "PL" and "EN" but never for a word, so it cannot be mistaken for
+   a command. */
+#langButton {{
+    background: transparent;
+    color: {MUTED};
+    border: 1px solid {BORDER};
+    border-radius: 6px;
+    padding: 3px 9px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    min-width: 0;
+}}
+#langButton:hover {{ color: {CYAN}; border-color: {CYAN_DIM}; }}
 #updateButton:disabled {{ color: {MUTED}; border-color: {BORDER}; background: transparent; }}
 """
 
