@@ -7,7 +7,7 @@ import json
 import time
 from typing import Any, Dict, List, Optional
 
-from PyQt6.QtCore import QRect, Qt
+from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -320,14 +320,22 @@ class SkillRow(QWidget):
     appeared at all — and the empty state was one clipped sentence
     ("no skills yet — ask Ultron to forge on…") that told a new user nothing
     about the sixteen capabilities already installed.
+
+    The description is one elided line, not a wrapped paragraph. Wrapped rows
+    need a height that matches what Qt will actually lay out, and every attempt
+    to predict that came out a line short: the rows overlapped and each
+    description lost its ending. A single line has one height by construction,
+    the full text stays one hover away, and seventeen of them can be scanned
+    without scrolling through the same number of paragraphs.
     """
 
     def __init__(self, name: str, description: str = "", *, forged: bool = False,
                  parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.skill_name = name
+        self._full_description = description
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 7, 10, 7)
+        layout.setContentsMargins(10, 6, 10, 6)
         layout.setSpacing(1)
 
         top = QHBoxLayout()
@@ -341,41 +349,32 @@ class SkillRow(QWidget):
         layout.addLayout(top)
 
         if description:
-            desc = QLabel(description)
-            desc.setWordWrap(True)
+            desc = QLabel()
             desc.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+            desc.setTextFormat(Qt.TextFormat.PlainText)
             layout.addWidget(desc)
             self._desc = desc
+            self._elide()
 
-    def hasHeightForWidth(self) -> bool:  # noqa: N802 - Qt's spelling
-        # Without this, `sizeHint()` reports the *unwrapped* description height,
-        # the list gives every row one fixed slot, and the text is cut off
-        # mid-sentence.
-        return True
+    def _elide(self) -> None:
+        """Fit the one line to the width the row actually has.
 
-    def heightForWidth(self, width: int) -> int:  # noqa: N802 - Qt's spelling
-        """The height this row needs when wrapped to *width*.
-
-        Qt's own `heightForWidth` on a word-wrapped label came out one line
-        short here — the rows overlapped and each description lost its last
-        line, so the count is done against the font metrics instead of guessed.
+        Called on every resize, because the elided text depends on the width —
+        and the width changes when the scrollbar appears.
         """
-        margins = self.layout().contentsMargins()
-        inner = max(width - margins.left() - margins.right(), 40)
-        height = margins.top() + margins.bottom()
-        height += self.layout().spacing()  # between the title line and the text
-        title_row = self.layout().itemAt(0).sizeHint().height()
-        height += title_row
         desc = getattr(self, "_desc", None)
-        if desc is not None:
-            metrics = desc.fontMetrics()
-            needed = metrics.boundingRect(
-                QRect(0, 0, inner, 10_000),
-                int(Qt.TextFlag.TextWordWrap) | int(Qt.AlignmentFlag.AlignLeft),
-                desc.text(),
+        if desc is None:
+            return
+        inner = max(self.width() - 20, 60)
+        desc.setText(
+            desc.fontMetrics().elidedText(
+                self._full_description, Qt.TextElideMode.ElideRight, inner
             )
-            height += max(needed.height(), metrics.height())
-        return height
+        )
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt's spelling
+        super().resizeEvent(event)
+        self._elide()
 
 
 class SkillList(QListWidget):
@@ -437,10 +436,7 @@ class SkillList(QListWidget):
             return
         for item, row in self._rows:
             row.setFixedWidth(width)
-            size = row.sizeHint()
-            size.setWidth(width)
-            size.setHeight(row.heightForWidth(width))
-            item.setSizeHint(size)
+            item.setSizeHint(QSize(width, row.sizeHint().height()))
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt's spelling
         super().resizeEvent(event)
