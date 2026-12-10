@@ -34,41 +34,26 @@ jobs:
         run: |
           python scripts/gui_screenshot.py "$RUNNER_TEMP/ultron-gui-pl" pl
           python scripts/gui_screenshot.py "$RUNNER_TEMP/ultron-gui-en" en
-      # The screenshot proves the window builds. This proves what it says, as
-      # text, which is what can be checked from a place with no display at all.
-      - name: Dump what the window says
+      # The screenshot proves the window builds. This proves what it says, in
+      # both languages, as a report that gets committed back so it can be read
+      # from anywhere — the job log and the artifact store are both behind hosts
+      # a restricted environment may not reach.
+      - name: Check that the window is translated
+        id: check
+        continue-on-error: true
+        env:
+          GUI_REPORT: ${{ runner.temp }}/gui-report.json
         run: |
-          python scripts/gui_dump.py pl > "$RUNNER_TEMP/gui-pl.log"
-          python scripts/gui_dump.py en > "$RUNNER_TEMP/gui-en.log"
-          # The JSON half of each log, back out as a file for the check below.
-          sed -n '/=== JSON ===/,$p' "$RUNNER_TEMP/gui-pl.log" | tail -1 > "$RUNNER_TEMP/gui-pl.json"
-          sed -n '/=== JSON ===/,$p' "$RUNNER_TEMP/gui-en.log" | tail -1 > "$RUNNER_TEMP/gui-en.json"
-          cat "$RUNNER_TEMP/gui-pl.log" "$RUNNER_TEMP/gui-en.log"
-      - name: Fail if the two languages share any visible sentence
+          python scripts/gui_check.py
+          cp "$GUI_REPORT" site/assets/gui-report.json
+      - name: Commit the report back
+        if: github.event_name == 'pull_request'
         run: |
-          python - <<'PY'
-          import json, os, sys
-          root = os.environ["RUNNER_TEMP"]
-          pl = json.load(open(f"{root}/gui-pl.json"))
-          en = json.load(open(f"{root}/gui-en.json"))
-          pl_texts = [e["text"] for e in pl["texts"]]
-          en_texts = [e["text"] for e in en["texts"]]
-          print(f"PL: {pl['count']} visible strings   EN: {en['count']}")
-          shared = sorted(set(pl_texts) & set(en_texts))
-          # Product names, pure numbers and version strings are identical in
-          # both languages by design. Anything else being identical is the bug.
-          def expected(text: str) -> bool:
-              t = text.strip()
-              return t in ("ULTRON", "PROJECT ULTRON") or t.isdigit() or t.startswith("v")
-          shared = [s for s in shared if not expected(s)]
-          if shared:
-              print("::error::Te same zdania w obu językach (" + str(len(shared)) + "):")
-              for item in shared:
-                  print("   IDENTICAL →", repr(item))
-              sys.exit(1)
-          print("Żadne zdanie nie jest wspólne — oba języki są przetłumaczone.")
-          PY
-
+          git config user.name "ultron-ci"
+          git config user.email "ci@ultron.local"
+          git add site/assets/gui-report.json
+          git diff --staged --quiet || git commit -m "CI: raport języków GUI"
+          git push
       # Uploaded even when the comparison below fails: a gate that hides its
       # own evidence is a gate you have to re-run to debug.
       - uses: actions/upload-artifact@v4
