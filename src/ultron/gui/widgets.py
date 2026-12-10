@@ -75,9 +75,11 @@ class ActivityTrace(QTextEdit):
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.setReadOnly(True)
-        self.setObjectName("transcript")
+        # Its own name: it used to call itself "transcript", so the trace wore
+        # the conversation's style and any lookup by name found the wrong one.
+        self.setObjectName("trace")
         self.setStyleSheet(
-            f"QTextEdit#transcript {{ font-family:{theme.MONO}; font-size:11px; background:{theme.PANEL}; }}"
+            f"QTextEdit#trace {{ font-family:{theme.MONO}; font-size:11px; background:{theme.PANEL}; }}"
         )
         self._start = time.monotonic()
 
@@ -101,6 +103,10 @@ class Transcript(QTextEdit):
         super().__init__(parent)
         self.setReadOnly(True)
         self.setObjectName("transcript")
+        # Where each running step's card lives, so it can be rewritten when the
+        # tool reports back. Declared here so a transcript can take its first
+        # step, not only its second.
+        self._step_anchors: dict[str, int] = {}
 
     def _bubble(self, author: str, text: str, colour: str) -> None:
         safe = html.escape(text).replace("\n", "<br>")
