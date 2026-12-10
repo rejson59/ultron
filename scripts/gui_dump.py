@@ -54,5 +54,12 @@ def walk(widget: QWidget) -> None:
 walk(window)
 for entry in seen:
     entry["text"] = entry["text"].replace("\n", " ⏎ ")
-print(json.dumps({"lang": i18n.current_language(), "count": len(seen), "texts": seen},
-                 ensure_ascii=False, indent=1))
+payload = {"lang": i18n.current_language(), "count": len(seen), "texts": seen}
+
+# Printed as a readable list as well as JSON. The JSON is the machine's copy;
+# this one is for a log a person (or an agent with no artifact access) can read.
+print(f"=== {payload['lang'].upper()} — {payload['count']} widocznych napisów ===")
+for entry in seen:
+    print(f"  [{entry['type']}] {entry['text']}")
+print("=== JSON ===")
+print(json.dumps(payload, ensure_ascii=False))

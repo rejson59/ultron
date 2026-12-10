@@ -38,8 +38,12 @@ jobs:
       # text, which is what can be checked from a place with no display at all.
       - name: Dump what the window says
         run: |
-          python scripts/gui_dump.py pl | tee "$RUNNER_TEMP/gui-pl.json"
-          python scripts/gui_dump.py en | tee "$RUNNER_TEMP/gui-en.json"
+          python scripts/gui_dump.py pl > "$RUNNER_TEMP/gui-pl.log"
+          python scripts/gui_dump.py en > "$RUNNER_TEMP/gui-en.log"
+          # The JSON half of each log, back out as a file for the check below.
+          sed -n '/=== JSON ===/,$p' "$RUNNER_TEMP/gui-pl.log" | tail -1 > "$RUNNER_TEMP/gui-pl.json"
+          sed -n '/=== JSON ===/,$p' "$RUNNER_TEMP/gui-en.log" | tail -1 > "$RUNNER_TEMP/gui-en.json"
+          cat "$RUNNER_TEMP/gui-pl.log" "$RUNNER_TEMP/gui-en.log"
       - name: Fail if the two languages share any visible sentence
         run: |
           python - <<'PY'
@@ -58,9 +62,9 @@ jobs:
               return t in ("ULTRON", "PROJECT ULTRON") or t.isdigit() or t.startswith("v")
           shared = [s for s in shared if not expected(s)]
           if shared:
-              print("Te same zdania w obu językach:")
-              for s in shared:
-                  print("  ", s)
+              print("::error::Te same zdania w obu językach (" + str(len(shared)) + "):")
+              for item in shared:
+                  print("   IDENTICAL →", repr(item))
               sys.exit(1)
           print("Żadne zdanie nie jest wspólne — oba języki są przetłumaczone.")
           PY
