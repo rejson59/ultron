@@ -199,8 +199,13 @@ def main() -> int:
             app.processEvents()
         if not window.transcript.details_visible:
             raise RuntimeError("the details button did not expand the transcript")
-        if "result<br>" not in window.transcript.toHtml():
-            raise RuntimeError("no step shows its full result after expanding")
+        # Qt re-serialises the document, so the marker arrives as "result" in
+        # its own block, not as the literal "result<br>".
+        rendered = window.transcript.toHtml()
+        if "result" not in rendered or "arguments" not in rendered:
+            raise RuntimeError(
+                "no step shows its full result after expanding: " + rendered[:400]
+            )
         window.btn_details.setChecked(False)
 
         stage = "grab busy"
