@@ -257,7 +257,25 @@ class UltronWindow(QMainWindow):
         self.registry.discover()
         self.forge = Forge(self.llm, memory=self.memory, registry=self.registry)
         self.healer = Healer(self.llm, memory=self.memory, settings=self.settings)
-        self.agent = Agent(self.settings, self.llm, self.registry, self.memory, self.forge, self.healer)
+        # MCP was reachable from the CLI and from the API but not from the
+        # window: the agent only advertises MCP tools when it is handed a
+        # manager, and this line handed it none. A server configured with
+        # `ultron mcp add` therefore worked in a terminal and silently did not
+        # exist in the GUI — the worst kind of difference between two front ends
+        # to the same program.
+        from ..mcp.manager import MCPManager
+
+        self.mcp = MCPManager()
+        self.agent = Agent(
+            self.settings, self.llm, self.registry, self.memory, self.forge, self.healer
+        )
+        self.agent.mcp = self.mcp
+        try:
+            self.mcp.refresh_tools()
+        except Exception:
+            # A broken server entry must not stop the window from opening; the
+            # manager reports it per server and the sidebar shows the state.
+            pass
         self.history: List[Dict[str, str]] = []
         # One tracker for the session: the step cards in the transcript and the
         # header counter read from it, so they cannot disagree.
