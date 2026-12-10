@@ -364,11 +364,14 @@ class SkillRow(QWidget):
 
     def __init__(self, name: str, description: str = "", *, forged: bool = False,
                  permissions: Optional[Dict[str, Any]] = None,
+                 uses: int = 0, last_used: Optional[float] = None,
                  parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.skill_name = name
         self._full_description = description
         self.permissions = dict(permissions or {})
+        self.uses = uses
+        self.last_used = last_used
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 6)
         layout.setSpacing(1)
@@ -388,6 +391,11 @@ class SkillRow(QWidget):
         if description:
             desc = QLabel()
             desc.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+            # The description's tooltip carries the usage line, so a row stays
+            # one line tall and the fact is still one hover away.
+            if uses:
+                desc.setToolTip(t("side.usage", count=uses) + "\n"
+                                + self._ago_tooltip(last_used))
             desc.setTextFormat(Qt.TextFormat.PlainText)
             layout.addWidget(desc)
             self._desc = desc
@@ -413,6 +421,20 @@ class SkillRow(QWidget):
             + layout.spacing()
         )
         self.setFixedHeight(self._row_height)
+
+    def _ago_tooltip(self, last_used: Optional[float]) -> str:
+        if not last_used:
+            return t("side.usage.never")
+        seconds = max(0.0, time.time() - last_used)
+        if seconds < 90:
+            ago = t("side.ago.now")
+        elif seconds < 3600:
+            ago = t("side.ago.minutes", n=int(seconds // 60))
+        elif seconds < 86400:
+            ago = t("side.ago.hours", n=int(seconds // 3600))
+        else:
+            ago = t("side.ago.days", n=int(seconds // 86400))
+        return t("side.usage.tip", ago=ago)
 
     def _badges(self) -> List[QLabel]:
         """What the manifest lets this skill do, as one letter each.
@@ -482,10 +504,15 @@ class SkillList(QListWidget):
         # What `populate` was given, kept so the filter can re-render without
         # asking the registry again — a search must not hit the disk.
         self._all: List[Any] = []
+        self._usage: Dict[str, int] = {}
+        self._last_used: Dict[str, float] = {}
         self._empty_state = ""
 
-    def populate(self, skills: List[Any]) -> None:
+    def populate(self, skills: List[Any], usage: Optional[Dict[str, int]] = None,
+                 last_used: Optional[Dict[str, float]] = None) -> None:
         self._all = list(skills)
+        self._usage = dict(usage or {})
+        self._last_used = dict(last_used or {})
         self._render(self._all)
 
     @property
@@ -538,6 +565,8 @@ class SkillList(QListWidget):
                 getattr(manifest, "description", "") or "",
                 forged=not getattr(skill, "builtin", False),
                 permissions=getattr(manifest, "permissions", None),
+                uses=self._usage.get(manifest.name, 0),
+                last_used=self._last_used.get(manifest.name),
             )
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, manifest.name)

@@ -54,6 +54,14 @@ def main() -> int:
         for _ in range(40):
             app.processEvents()
 
+        # Give the sidebar something true to show: the events table is the same
+        # one the audit trail reads, so this is real usage and the rows prove
+        # the wiring rather than a number drawn beside it.
+        for _ in range(12):
+            window.memory.record_event("skill:daily_briefing", "render")
+        window.memory.record_event("skill:file_search", "render")
+        window._refresh_skills()
+
         stage = "grab idle"
         window.grab().save(f"{out}-idle.png")
         print(f"saved {out}-idle.png  lang={i18n.current_language()}")

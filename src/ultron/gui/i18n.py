@@ -207,6 +207,16 @@ STRINGS: Dict[str, Dict[str, str]] = {
     "side.badge.process": {"pl": "procesy", "en": "runs programs"},
     "side.badge.offline": {"pl": "offline", "en": "offline"},
     "side.badge.tip": {"pl": "{name} — {tip}", "en": "{name} — {tip}"},
+    # "used 12x, 3 days ago" — read from the events table, and saying "never"
+    # rather than hiding the line when the answer is zero. A blank is not a
+    # fact; "never used" is.
+    "side.usage": {"pl": "użyta {count}×", "en": "used {count}×"},
+    "side.usage.never": {"pl": "jeszcze nie użyta", "en": "never used"},
+    "side.usage.tip": {"pl": "ostatnio: {ago}", "en": "last: {ago}"},
+    "side.ago.now": {"pl": "przed chwilą", "en": "just now"},
+    "side.ago.minutes": {"pl": "{n} min temu", "en": "{n} min ago"},
+    "side.ago.hours": {"pl": "{n} godz. temu", "en": "{n} h ago"},
+    "side.ago.days": {"pl": "{n} dni temu", "en": "{n} days ago"},
     "side.legend": {
         "pl": "N sieć · P procesy · O offline",
         "en": "N network · P runs programs · O offline",

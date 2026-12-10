@@ -136,6 +136,7 @@ class Agent:
             note("skill_route", name=skill.manifest.name, score=round(score, 3))
             result = self.registry.execute(skill.manifest.name, self._guess_args(skill, message))
             if result.get("ok"):
+                self.memory.record_event(f"skill:{skill.manifest.name}", "match")
                 return AgentTurn(
                     f"[{skill.manifest.name}] " + self._render_value(result.get("result")),
                     events, tool_calls=1, elapsed_s=time.monotonic() - started,
@@ -164,6 +165,11 @@ class Agent:
             note("route_fallthrough", skill=hit.skill, rule=hit.rule, error=str(result.get("error"))[:120])
             return None
         elapsed = time.monotonic() - started
+        # `events` is what the sidebar's "last used" reads. Without this the
+        # table knew about chats and forges and nothing about the sixteen
+        # skills that actually do the work, so a skill used fifty times had no
+        # history at all.
+        self.memory.record_event(f"skill:{hit.skill}", hit.rule)
         note("route", skill=hit.skill, rule=hit.rule, ms=round(elapsed * 1000))
         return AgentTurn(
             f"[{hit.skill}] " + self._render_value(result.get("result")),

@@ -252,6 +252,36 @@ class Memory:
             parts.append("LESSONS FROM PAST FAILURES:\n" + "\n".join(f"- when {l['mistake']} → {l['lesson']}" for l in lessons))
         return "\n\n".join(parts)
 
+    def skill_usage(self) -> Dict[str, int]:
+        """How many times each skill has answered, from the events table.
+
+        The trigger is written as ``skill:<name>``; anything else in the table
+        is a chat or a forge and is not a skill. Reading it here rather than
+        keeping a second counter means the sidebar cannot disagree with the
+        audit trail — they are the same rows.
+        """
+        rows = self._conn.execute(
+            "SELECT trigger_event, COUNT(*) FROM events "
+            "WHERE trigger_event LIKE 'skill:%' GROUP BY trigger_event"
+        ).fetchall()
+        return {
+            str(trigger)[len("skill:"):]: int(count)
+            for trigger, count in rows
+            if trigger
+        }
+
+    def last_used(self) -> Dict[str, float]:
+        """When each skill last answered, as a Unix timestamp."""
+        rows = self._conn.execute(
+            "SELECT trigger_event, MAX(created_at) FROM events "
+            "WHERE trigger_event LIKE 'skill:%' GROUP BY trigger_event"
+        ).fetchall()
+        out: Dict[str, float] = {}
+        for trigger, stamp in rows:
+            if trigger and stamp is not None:
+                out[str(trigger)[len("skill:"):]] = float(stamp)
+        return out
+
     def stats(self) -> Dict[str, int]:
         def count(table: str) -> int:
             return int(self._conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])

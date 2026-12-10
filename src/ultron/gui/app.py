@@ -1030,7 +1030,11 @@ class UltronWindow(QMainWindow):
 
     def _refresh_skills(self) -> None:
         self.registry.discover()
-        self.skill_list.populate(self.registry.list())
+        # Usage comes from the same events table the audit trail reads, so the
+        # sidebar cannot claim a skill was used when the log says otherwise.
+        usage = self.memory.skill_usage()
+        last = self.memory.last_used()
+        self.skill_list.populate(self.registry.list(), usage=usage, last_used=last)
         self._filter_skills(self.skill_filter.text())
 
     def _filter_skills(self, text: str) -> None:

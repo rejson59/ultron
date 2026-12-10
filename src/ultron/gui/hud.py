@@ -207,8 +207,18 @@ class Step:
         return self.finished - self.started
 
     def to_html(self) -> str:
-        """One card: what ran, with what, how long, and whether it worked."""
-        colour = theme.MUTED if self.ok is None else (theme.GREEN if self.ok else theme.RED)
+        """One card: what ran, with what, how long, and whether it worked.
+
+        The background and the left edge both follow the outcome. A card that
+        differs from its neighbours only by a two-pixel stripe and a tick is a
+        card you have to read; these are distinguishable while scanning.
+        """
+        if self.ok is None:
+            colour, background = theme.AMBER, theme.CARD_RUNNING
+        elif self.ok:
+            colour, background = theme.GREEN, theme.CARD_OK
+        else:
+            colour, background = theme.RED, theme.CARD_FAILED
         elapsed = self.duration
         timing = f"{elapsed * 1000:.0f} ms" if elapsed is not None and elapsed < 1 else (
             f"{elapsed:.1f} s" if elapsed is not None else "…")
@@ -222,14 +232,16 @@ class Step:
         body = html.escape(args)[:120]
         if self.result:
             body += html.escape("  →  " + self.result.replace("\n", " ")[:90])
+        # A wider edge (3 px) and a lighter top row: the name is what the eye
+        # lands on, the arguments are support.
         return (
-            f'<table width="100%" cellpadding="6" cellspacing="0" '
-            f'style="margin:6px 0; background:{theme.PANEL_2};'
-            f'border-left:2px solid {colour}; border-radius:4px;">'
-            f'<tr><td style="color:{colour}; font-family:{theme.MONO}; font-size:10px;">'
-            f'{mark} {html.escape(self.name)}</td>'
-            f'<td align="right" style="color:{theme.MUTED}; font-family:{theme.MONO}; font-size:10px;">'
-            f'{timing}</td></tr>'
+            f'<table width="100%" cellpadding="7" cellspacing="0" '
+            f'style="margin:7px 0; background:{background};'
+            f'border-left:3px solid {colour}; border-radius:6px;">'
+            f'<tr><td style="color:{colour}; font-family:{theme.MONO}; font-size:11px; '
+            f'font-weight:600;">{mark} {html.escape(self.name)}</td>'
+            f'<td align="right" style="color:{theme.MUTED}; font-family:{theme.MONO}; '
+            f'font-size:10px;">{timing}</td></tr>'
             f'<tr><td colspan="2" style="color:{theme.MUTED}; font-family:{theme.MONO};'
             f'font-size:10px;">{body}</td></tr></table>'
         )
