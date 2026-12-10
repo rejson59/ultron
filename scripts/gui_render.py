@@ -81,9 +81,12 @@ def main() -> int:
                                      i18n.t("welcome.col.wont"))
                     and w.isVisible()]
         if len(headings) != 3:
+            labels = [(w.text(), w.isVisible()) for w in columns]
             raise RuntimeError(
                 f"welcome panel has {len(headings)} column headings, expected 3 — "
-                "the column block was not rebuilt correctly"
+                f"counts={getattr(window.welcome, '_counts', None)} "
+                f"host={getattr(window.welcome, '_columns_host', None)} "
+                f"labels={labels}"
             )
 
         stage = "grab idle"
