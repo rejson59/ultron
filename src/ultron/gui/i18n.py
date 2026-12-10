@@ -302,6 +302,23 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "pl": "cel: lokalna ścieżka do twojej aplikacji albo adres URL",
         "en": "target: a local path to your app, or a URL",
     },
+    # ── MCP ────────────────────────────────────────────────────────────
+    "settings.mcp": {"pl": "SERWERY MCP", "en": "MCP SERVERS"},
+    "settings.mcp_hint": {
+        "pl": "Dodaj serwer w terminalu: ultron mcp add. Tutaj go włączysz lub wyłączysz.",
+        "en": "Add a server in the terminal: ultron mcp add. Turn it on or off here.",
+    },
+    "settings.mcp_none": {
+        "pl": "Nie skonfigurowano żadnego serwera MCP.",
+        "en": "No MCP server is configured.",
+    },
+    "settings.mcp_running_on": {"pl": "działa · {command}", "en": "running · {command}"},
+    "settings.mcp_stopped_on": {"pl": "zatrzymany · {command}", "en": "stopped · {command}"},
+    "settings.mcp_error": {
+        "pl": "Nie mogę wczytać konfiguracji MCP: {reason}",
+        "en": "Cannot read the MCP configuration: {reason}",
+    },
+
     # ── documents ──────────────────────────────────────────────────────
     "tab.docs": {"pl": "DOKUMENTY", "en": "DOCUMENTS"},
     "doc.kind.docx": {"pl": "Word (.docx)", "en": "Word (.docx)"},

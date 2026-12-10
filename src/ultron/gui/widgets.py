@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QGridLayout,
     QLabel,
     QApplication,
+    QCheckBox,
     QComboBox,
     QDialog,
     QLineEdit,
@@ -1013,6 +1014,49 @@ class SettingsDialog(QDialog):
         self.ollama_card.set_test_handler(self._test_provider)
         self._cards.append(self.ollama_card)
         layout.addWidget(self.ollama_card)
+
+        # MCP servers, which were invisible here before: they could be added with
+        # `ultron mcp add` and then never turn up in the window. A list with a
+        # checkbox each is the smallest honest thing — it says which are
+        # configured, whether each is running, and lets one be switched off
+        # without a terminal.
+        layout.addWidget(self._section(t("settings.mcp")))
+        self.mcp_hint = QLabel(t("settings.mcp_hint"))
+        self.mcp_hint.setWordWrap(True)
+        self.mcp_hint.setStyleSheet(f"color:{theme.MUTED}; font-size:9px;")
+        layout.addWidget(self.mcp_hint)
+        self.mcp_rows: List[tuple] = []
+        try:
+            from ..mcp.manager import MCPManager
+
+            self._mcp = MCPManager()
+            servers = self._mcp.servers()
+        except Exception as exc:
+            self._mcp = None
+            servers = []
+            self.mcp_hint.setText(t("settings.mcp_error", reason=f"{type(exc).__name__}: {exc}"))
+        if not servers and self._mcp is not None:
+            empty = QLabel(t("settings.mcp_none"))
+            empty.setWordWrap(True)
+            empty.setStyleSheet(f"color:{theme.MUTED}; font-size:9px;")
+            layout.addWidget(empty)
+        for server in servers:
+            row = QWidget()
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(0, 0, 0, 0)
+            box = QCheckBox(server["name"])
+            box.setChecked(bool(server["enabled"]))
+            detail = QLabel(
+                t(
+                    "settings.mcp_running_on" if server["running"] else "settings.mcp_stopped_on",
+                    command=server["command"],
+                )
+            )
+            detail.setStyleSheet(f"color:{theme.MUTED}; font-size:9px;")
+            row_layout.addWidget(box)
+            row_layout.addWidget(detail, 1)
+            layout.addWidget(row)
+            self.mcp_rows.append((server["name"], box))
         layout.addStretch(1)
 
         self.result_label = QLabel("")
@@ -1051,6 +1095,17 @@ class SettingsDialog(QDialog):
         values["ollama_enabled"] = "1" if self.ollama_card.values()["ollama_model"] else "0"
         return values
 
+    def _save_mcp(self) -> None:
+        """Persist the checkboxes. Separate from `_save` so a failure here
+        cannot stop the .env from being written, or the other way round."""
+        if getattr(self, "_mcp", None) is None:
+            return
+        for name, box in getattr(self, "mcp_rows", []):
+            try:
+                self._mcp.set_enabled(name, box.isChecked())
+            except Exception:
+                continue
+
     def _save(self) -> None:
         from ..config import Settings
 
@@ -1068,6 +1123,10 @@ class SettingsDialog(QDialog):
             self.result_label.setText(t("settings.save_failed", error=str(exc)))
             self.result_label.setStyleSheet(f"color:{theme.RED}; font-size:10px;")
             return
+        # The MCP switches are saved after the .env, so a server entry that
+        # refuses to be written still leaves the keys saved rather than undoing
+        # both.
+        self._save_mcp()
         self.result_label.setText(t("settings.saved", path=str(path)))
         self.result_label.setStyleSheet(f"color:{theme.GREEN}; font-size:10px;")
         # Keep the running window in step with the file it just wrote, so the
