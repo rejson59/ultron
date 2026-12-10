@@ -225,7 +225,7 @@ def test_the_screenshot_strings_now_exist_in_polish():
     # tiles and a capabilities list. The keys that exist are the ones checked;
     # a key with no widget is a translation nobody can see, and the orphan test
     # refuses those.
-    for key in ("side.skills", "side.memories", "side.tools",
+    for key in ("side.forged", "side.memories", "side.tools",
                 "tab.console", "tab.forge", "tab.heal",
                 "tab.reverse", "app.autonomy", "console.send"):
         assert i18n.STRINGS[key]["pl"] != i18n.STRINGS[key]["en"], key
@@ -238,7 +238,7 @@ def test_the_english_side_is_real_english():
     """The mirror of the test above: the English slot of the same keys must not
     contain Polish. Both directions, because the bug went both ways."""
     polish_marks = re.compile(r"[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]")
-    for key in ("side.skills", "side.memories", "tab.console", "console.send"):
+    for key in ("side.forged", "side.memories", "tab.console", "console.send"):
         assert not polish_marks.search(i18n.STRINGS[key]["en"]), key
 
 

@@ -524,7 +524,7 @@ class UltronWindow(QMainWindow):
         tiles = QGridLayout()
         tiles.setSpacing(8)
         self.tile_tools = StatTile(t("side.tools"), "0")
-        self.tile_skills = StatTile(t("side.skills"), "0", theme.GREEN)
+        self.tile_skills = StatTile(t("side.forged"), "0", theme.GREEN)
         self.tile_memories = StatTile(t("side.memories"), "0", theme.AMBER)
         # One row of three, not two rows with a gap. The old layout put two
         # tiles on the first row and one stretched across the second, which in
@@ -975,9 +975,14 @@ class UltronWindow(QMainWindow):
         memories it holds are the other two.
         """
         stats = self.memory.stats()
-        forged = sum(1 for s in self.registry.list() if not getattr(s, "builtin", False))
+        skills = self.registry.list()
+        forged = sum(1 for s in skills if not getattr(s, "builtin", False))
         self.tile_tools.set_value(len(self.agent.tools))
         self.tile_skills.set_value(forged)
+        # `forged` alone (0 on a fresh install) next to a list of sixteen read
+        # as "the counter is broken". The tile has a tooltip that says both
+        # numbers, so the count and the list can never disagree again.
+        self.tile_skills.setToolTip(t("side.skills_tip", total=len(skills), forged=forged))
         self.tile_memories.set_value(stats["memories"] + stats["rules"] + stats["lessons"])
 
     def _update_status_bar(self) -> None:

@@ -155,7 +155,14 @@ STRINGS: Dict[str, Dict[str, str]] = {
     "app.start_failed": {"pl": "Nie udało się uruchomić:", "en": "Failed to start:"},
 
     # sidebar
-    "side.skills": {"pl": "UMIEJĘTNOŚCI", "en": "SKILLS"},
+    # The tile counts what was forged, not everything installed. It used to be
+    # labelled "UMIEJĘTNOŚCI: 0" while the list right under it showed sixteen
+    # built-ins — a header that contradicted its own sidebar.
+    "side.forged": {"pl": "WŁASNE", "en": "FORGED"},
+    "side.skills_tip": {
+        "pl": "{total} umiejętności w sumie, {forged} własnych",
+        "en": "{total} skills installed, {forged} forged",
+    },
     "side.memories": {"pl": "WSPOMNIENIA", "en": "MEMORIES"},
     "side.tools": {"pl": "NARZĘDZIA", "en": "TOOLS"},
     "side.capabilities": {"pl": "CO POTRAFI", "en": "WHAT IT CAN DO"},

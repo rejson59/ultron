@@ -116,6 +116,10 @@ def _load_bar():
             Antialiasing = 0
 
     qt_c.Qt = Qt
+    # `widgets.py` imports QSize to size the skill rows. A stand-in that lacks
+    # it makes the whole module unimportable with a misleading
+    # "cannot import name 'QSize'", which reads like a Qt problem.
+    qt_c.QSize = lambda width, height: types.SimpleNamespace(width=width, height=height)
     qt_w.QApplication = object
 
     from pathlib import Path as _Path
@@ -398,6 +402,10 @@ def _install_stand_in():
             Antialiasing = 0
 
     qt_c.Qt = Qt
+    # `widgets.py` imports QSize to size the skill rows. A stand-in that lacks
+    # it makes the whole module unimportable with a misleading
+    # "cannot import name 'QSize'", which reads like a Qt problem.
+    qt_c.QSize = lambda width, height: types.SimpleNamespace(width=width, height=height)
     qt_c.QTimer = type("QTimer", (QWidget,), {"start": lambda self, ms: None,
                                               "isActive": lambda self: True,
                                               "timeout": _Signal()})
