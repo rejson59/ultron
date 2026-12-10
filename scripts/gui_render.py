@@ -123,6 +123,11 @@ def main() -> int:
         if not hasattr(window, "voice") or window.voice.btn_mic.text() == "":
             raise RuntimeError("the voice bar is missing from the input row")
 
+        # The documents tab must exist, and the check that it does runs before
+        # the picture so a missing tab fails the job instead of changing it.
+        if not hasattr(window, "tabs") or not hasattr(window, "docs"):
+            raise RuntimeError("the documents tab is missing from the window")
+
         stage = "busy frame"
         window.welcome.hide()
         window.starters.hide()
