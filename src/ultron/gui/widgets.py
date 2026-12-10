@@ -649,12 +649,15 @@ class WelcomePanel(QFrame):
         """The three columns, built from whatever the counts are right now."""
         columns = QHBoxLayout()
         columns.setSpacing(18)
+        # The two lines whose numbers move. They are built by the same helper
+        # `set_counts` uses, so the bold name, the description under it and the
+        # stylesheet cannot drift between the first render and the update.
+        self._count_skills = self._count_label("welcome.col.can.1", "welcome.col.can.1.d")
+        self._count_tools = self._count_label("welcome.col.can.2", "welcome.col.can.2.d")
         columns.addWidget(self._column(
             t("welcome.col.can"),
-            [(t("welcome.col.can.1", n=self._counts.get("skills", 0)),
-              t("welcome.col.can.1.d")),
-             (t("welcome.col.can.2", n=self._counts.get("tools", 0)),
-              t("welcome.col.can.2.d")),
+            [(self._count_skills, t("welcome.col.can.1.d")),
+             (self._count_tools, t("welcome.col.can.2.d")),
              (t("welcome.col.can.3"), t("welcome.col.can.3.d"))],
             theme.CYAN,
         ), 1)
@@ -675,34 +678,36 @@ class WelcomePanel(QFrame):
         return columns
 
     def set_counts(self, *, skills: int, tools: int) -> None:
-        """Put the real numbers in the panel, by rebuilding its column block.
+        """Put the real numbers in the two lines that carry them.
 
-        The panel used to claim "16 skills / 25 tools" in the source, which was
-        true on the day it was written and stayed on screen while the program
-        grew to 35 and 74. A number in a label that nobody updates is a lie
-        with a delay.
+        The panel used to claim "16 skills / 25 tools" in the source, true on the
+        day it was written and stale by the time the program shipped 35 and 74.
 
-        The whole host widget is replaced rather than emptied: taking widgets
-        out of a live layout and re-adding them left either two sets drawn on
-        top of each other (`deleteLater` is queued) or nothing at all
-        (`setParent(None)` detaches without the parent reclaiming the space).
+        Only the numbers change, so only the text changes. Three earlier attempts
+        rebuilt the column layout instead — and each left the panel blank in the
+        screenshot: `deleteLater` drew two sets on top of each other,
+        `setParent(None)` detached the columns without the parent reclaiming the
+        space, and replacing the host left the old one in the layout beside the
+        new one. Rebuilding a live layout to change two strings was the mistake;
+        `setText` on two labels is the whole job.
         """
         self._counts = {"skills": skills, "tools": tools}
-        if not hasattr(self, "_columns_host"):
-            return
-        parent_layout = self._columns_host.parentWidget().layout() if self._columns_host.parentWidget() else None
-        if parent_layout is None:
-            return
-        index = parent_layout.indexOf(self._columns_host)
-        old = self._columns_host
-        fresh = self._build_columns_host()
-        if index >= 0:
-            parent_layout.insertWidget(index, fresh)
-        else:
-            parent_layout.addWidget(fresh)
-        old.setParent(None)
-        old.deleteLater()
-        self._columns_host = fresh
+        if getattr(self, "_count_skills", None) is not None:
+            self._paint_count(self._count_skills, "welcome.col.can.1", "welcome.col.can.1.d")
+        if getattr(self, "_count_tools", None) is not None:
+            self._paint_count(self._count_tools, "welcome.col.can.2", "welcome.col.can.2.d")
+
+    def _count_label(self, key: str, detail_key: str) -> QLabel:
+        label = QLabel("")
+        self._paint_count(label, key, detail_key)
+        return label
+
+    def _paint_count(self, label: QLabel, key: str, detail_key: str) -> None:
+        """One line with a number in it, in the same shape every time."""
+        n = self._counts.get("skills" if "can.1" in key else "tools", 0)
+        label.setText(f"<b>{html.escape(t(key, n=n))}</b><br>{html.escape(t(detail_key))}")
+        label.setWordWrap(True)
+        label.setStyleSheet(f"color:{theme.MUTED}; font-size:10px; margin-bottom:4px;")
 
     def _build_columns_host(self) -> QWidget:
         host = QWidget()
@@ -748,6 +753,12 @@ class WelcomePanel(QFrame):
         )
         box_layout.addWidget(head)
         for name, detail in items:
+            if isinstance(name, QLabel):
+                # Built by `_count_label`, which already set its markup and
+                # style. Re-wrapping it here would escape the first build's tags
+                # into view as literal text.
+                box_layout.addWidget(name)
+                continue
             row = QLabel(f"<b>{html.escape(name)}</b><br>{html.escape(detail)}")
             row.setWordWrap(True)
             row.setStyleSheet(f"color:{theme.MUTED}; font-size:10px; margin-bottom:4px;")
