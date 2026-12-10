@@ -66,7 +66,12 @@ def main() -> int:
         # live layout twice produced two sets drawn on top of each other and
         # then none at all — both times the source looked right and only the
         # picture showed it.
-        columns = window.welcome.findChildren(object)
+        from PyQt6.QtWidgets import QLabel
+
+        # `findChildren(object)` matches nothing: `object` is a Python type, not
+        # a QObject subclass, so the check counted zero labels and failed on a
+        # window whose columns were in fact there.
+        columns = window.welcome.findChildren(QLabel)
         # `isVisible()` matters: the first version of this check found three
         # labels in detached widgets that had never been added to the window,
         # passed, and the screenshot showed an empty panel.
@@ -84,6 +89,11 @@ def main() -> int:
         stage = "grab idle"
         window.grab().save(f"{out}-idle.png")
         print(f"saved {out}-idle.png  lang={i18n.current_language()}")
+
+        # The microphone has to be in the window and reachable. A bar built and
+        # forgotten is the failure mode this job exists to see.
+        if not hasattr(window, "voice") or window.voice.btn_mic.text() == "":
+            raise RuntimeError("the voice bar is missing from the input row")
 
         stage = "busy frame"
         window.welcome.hide()

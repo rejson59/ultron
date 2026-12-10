@@ -420,3 +420,76 @@ def test_the_card_background_follows_the_outcome():
     assert theme.CARD_FAILED in failed.to_html()
     backgrounds = {running.to_html(), done.to_html(), failed.to_html()}
     assert len(backgrounds) == 3, "two outcomes share a card background"
+
+
+# ── the voice bar: the states a person has to be able to tell apart ───
+def _voice_bar_source():
+    return (GUI / "widgets.py").read_text(encoding="utf-8")
+
+
+def test_the_voice_bar_is_added_to_the_input_row():
+    """A bar built and never added would record nothing, silently."""
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    assert "self.voice = VoiceBar(" in source, "the input row has no voice bar"
+    assert re.search(r"row\.addWidget\(\s*self\.voice\b", source), (
+        "the voice bar is constructed but not placed next to the input"
+    )
+
+
+def test_every_voice_state_has_its_own_label_and_colour_rule():
+    """Four states, four labels, four rules.
+
+    The failure this guards against is the one that matters in use: a mic that
+    looks exactly like an idle mic while it is recording. Both the label and the
+    stylesheet have to differ, and a missing rule means the platform colour —
+    the same trap that left a white combo box in a dark dialog.
+    """
+    widgets = _voice_bar_source()
+    theme_source = (GUI / "theme.py").read_text(encoding="utf-8")
+
+    for state in ("idle", "recording", "thinking", "talking"):
+        assert f'"voice.mic.{state}"' in widgets, f"no label for state {state}"
+    labels = re.findall(r'"(idle|recording|thinking|talking)": t\("voice\.mic\.', widgets)
+    assert sorted(labels) == ["idle", "recording", "talking", "thinking"], (
+        f"the state map covers {labels}, so some state shows the wrong label"
+    )
+
+    # idle uses the base rule; the other three each need their own selector.
+    for state in ("recording", "thinking", "talking"):
+        assert f'#micButton[state="{state}"]' in theme_source, (
+            f"no stylesheet rule for the {state} state — the button will fall "
+            "back to the platform colour"
+        )
+
+
+def test_the_voice_i18n_keys_are_used_as_literals():
+    """A key built with an f-string is invisible to the orphan test; this is
+    the standing rule for every string in this window."""
+    widgets = _voice_bar_source()
+    source_app = (GUI / "app.py").read_text(encoding="utf-8")
+    both = widgets + source_app
+    assert 't("voice.mic.idle")' in widgets
+    assert re.search(r't\(f"voice\.', both) is None, (
+        "a voice key is interpolated, so the orphan check cannot see it"
+    )
+
+
+def test_speaking_is_stopped_when_the_user_turns_it_off():
+    """Turning the toggle off while a reply is being read must stop the audio,
+    not just silence future replies."""
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    match = re.search(r"def _set_speak_mode\(self, on: bool\) -> None:(.*?)\n    def ", source, re.S)
+    assert match, "_set_speak_mode is gone, so nothing stops a reply mid-sentence"
+    body = match.group(1)
+    assert "self.speaker.stop()" in body, "turning read-aloud off leaves the current reply playing"
+
+
+def test_a_transcript_lands_in_the_input_and_is_not_sent_automatically():
+    """Speech recognition mishears names. Putting the text into the input lets
+    a person fix one word; calling `_send` here would send the mistake."""
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    match = re.search(r"def _on_transcribed\(self, result: Any\) -> None:(.*?)\n    def ", source, re.S)
+    assert match, "_on_transcribed is gone"
+    body = match.group(1)
+    assert "self.input.setText(text)" in body
+    assert "self._send(" not in body, "the transcript is sent without a chance to correct it"

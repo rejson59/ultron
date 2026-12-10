@@ -7,7 +7,7 @@ import json
 import time
 from typing import Any, Dict, List, Optional
 
-from PyQt6.QtCore import QSize, Qt
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QScrollArea,
     QFrame,
@@ -20,10 +20,10 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QProgressBar,
+    QPushButton,
     QSizePolicy,
     QTextEdit,
     QHBoxLayout,
-    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -1098,3 +1098,95 @@ class SettingsDialog(QDialog):
         text = (getattr(result, "text", "") or "").strip()
         provider = getattr(result, "provider", name)
         return bool(text), f"{provider}: {text[:120]}"
+
+
+class VoiceBar(QWidget):
+    """The microphone and the speaker, next to the input.
+
+    The voice stack could already hear, transcribe and speak; the window had no
+    way to reach any of it, so the assistant was one-way. This is the part a
+    person touches: one button that records until they stop talking, one toggle
+    that decides whether answers are read aloud.
+
+    The states are the point. A microphone that looks identical while it is
+    recording and while it is idle is a microphone that gets left on. The label
+    changes, the colour changes, and the timer in the tooltip says how long the
+    clip is getting — the same honesty the step cards use.
+    """
+
+    record_clicked = pyqtSignal()
+    speak_toggled = pyqtSignal(bool)
+
+    def __init__(self, speak_available: bool = True, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._state = "idle"
+        self._speak_available = speak_available
+
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+
+        self.btn_mic = QPushButton(t("voice.mic.idle"))
+        self.btn_mic.setObjectName("micButton")
+        self.btn_mic.setToolTip(t("voice.mic.tip"))
+        self.btn_mic.clicked.connect(self.record_clicked.emit)
+
+        self.btn_speak = QPushButton(t("voice.speak.off"))
+        self.btn_speak.setObjectName("speakButton")
+        self.btn_speak.setCheckable(True)
+        self.btn_speak.setToolTip(
+            t("voice.speak.tip") if speak_available else t("voice.speak.unavailable")
+        )
+        self.btn_speak.setEnabled(speak_available)
+        self.btn_speak.toggled.connect(self._on_speak_toggled)
+
+        row.addWidget(self.btn_mic)
+        row.addWidget(self.btn_speak)
+
+    # ── state ──────────────────────────────────────────────────────────
+    def set_state(self, state: str, detail: str = "") -> None:
+        """idle | recording | thinking | talking — each visible at a glance."""
+        self._state = state
+        labels = {
+            "idle": t("voice.mic.idle"),
+            "recording": t("voice.mic.recording"),
+            "thinking": t("voice.mic.thinking"),
+            "talking": t("voice.mic.talking"),
+        }
+        self.btn_mic.setText(labels.get(state, labels["idle"]))
+        self.btn_mic.setProperty("state", state)
+        # Qt only re-reads a property selector after the style is asked to
+        # re-evaluate; without this the colour stays on the first state.
+        style = self.btn_mic.style()
+        if style is not None:
+            style.unpolish(self.btn_mic)
+            style.polish(self.btn_mic)
+        if detail:
+            self.btn_mic.setToolTip(detail)
+
+    @property
+    def state(self) -> str:
+        return self._state
+
+    def set_speak_available(self, available: bool, reason: str = "") -> None:
+        self._speak_available = available
+        self.btn_speak.setEnabled(available)
+        self.btn_speak.setToolTip(t("voice.speak.tip") if available else (reason or t("voice.speak.unavailable")))
+
+    def speaking(self) -> bool:
+        return self.btn_speak.isChecked()
+
+    def set_speaking(self, on: bool) -> None:
+        # Blocked: the checkbox reflects the real setting, not a click, and
+        # emitting here would start playback while restoring saved state.
+        was = self.btn_speak.blockSignals(True)
+        self.btn_speak.setChecked(on)
+        self.btn_speak.blockSignals(was)
+        self._paint_speak_label()
+
+    def _on_speak_toggled(self, checked: bool) -> None:
+        self._paint_speak_label()
+        self.speak_toggled.emit(checked)
+
+    def _paint_speak_label(self) -> None:
+        self.btn_speak.setText(t("voice.speak.on") if self.btn_speak.isChecked() else t("voice.speak.off"))

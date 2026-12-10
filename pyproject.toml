@@ -21,7 +21,16 @@ gui = ["PyQt6>=6.6"]
 # Document generation (the agent writes real .docx/.xlsx/.pptx/.pdf files).
 office = ["python-docx>=1.1", "openpyxl>=3.1", "python-pptx>=0.6.23", "fpdf2>=2.7", "pypdf>=4.0"]
 # Native voice: three TTS fallbacks and local speech-to-text.
-voice = ["edge-tts>=6.1", "pyttsx3>=2.90", "gtts>=2.5", "faster-whisper>=1.0", "mutagen>=1.47"]
+# `sounddevice` is the microphone, and without it the voice stack is one-way:
+# it could talk and never listen, which is not a conversation.
+voice = [
+    "edge-tts>=6.1",
+    "pyttsx3>=2.90",
+    "gtts>=2.5",
+    "faster-whisper>=1.0",
+    "mutagen>=1.47",
+    "sounddevice>=0.4.6",
+]
 # Machine introspection.
 system = ["psutil>=5.9"]
 # Minimum viable install for a phone-hosted / headless server.

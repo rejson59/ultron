@@ -302,6 +302,38 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "pl": "cel: lokalna ścieżka do twojej aplikacji albo adres URL",
         "en": "target: a local path to your app, or a URL",
     },
+    # ── voice ──────────────────────────────────────────────────────────
+    # The label says what the button does right now, not what it could do
+    # later: "mikrofon" vs "nagrywam…" is the difference between a control and
+    # a mystery, and a recording nobody notices is a recording nobody wanted.
+    "voice.mic.idle": {"pl": "🎙 mikrofon", "en": "🎙 mic"},
+    "voice.mic.recording": {"pl": "● nagrywam…", "en": "● recording…"},
+    "voice.mic.thinking": {"pl": "◌ rozpoznaję…", "en": "◌ transcribing…"},
+    "voice.mic.talking": {"pl": "◉ mówię…", "en": "◉ speaking…"},
+    "voice.mic.tip": {
+        "pl": "Mów — nagranie skończy się, gdy przestaniesz. Tekst wpadnie do pola.",
+        "en": "Speak — the clip ends when you stop. The text lands in the input.",
+    },
+    "voice.speak.off": {"pl": "czytaj: nie", "en": "read aloud: off"},
+    "voice.speak.on": {"pl": "czytaj: tak", "en": "read aloud: on"},
+    "voice.speak.tip": {
+        "pl": "Czy odpowiedzi mają być czytane na głos",
+        "en": "Whether answers are spoken out loud",
+    },
+    "voice.speak.unavailable": {
+        "pl": "Brak silnika mowy — doinstaluj: pip install 'ultron[voice]'",
+        "en": "No speech engine — install: pip install 'ultron[voice]'",
+    },
+    "voice.error.no_mic": {
+        "pl": "Nie mogę nagrać: {reason}",
+        "en": "Cannot record: {reason}",
+    },
+    "voice.error.no_stt": {
+        "pl": "Usłyszałem, ale nie mam czym rozpoznać mowy: {reason}",
+        "en": "Heard you, but have nothing to transcribe with: {reason}",
+    },
+    "voice.heard": {"pl": "Usłyszałem: {text}", "en": "Heard: {text}"},
+
     "welcome.col.can": {"pl": "CO POTRAFI", "en": "WHAT IT CAN DO"},
     # The counts are placeholders, not words. "16 umiejętności / 25 narzędzi"
     # was typed into the code; the program ships 35 and 74 today, and the
