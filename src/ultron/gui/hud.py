@@ -245,17 +245,26 @@ class StepTracker:
         self.steps: List[Step] = []
         self._open: Dict[str, Step] = {}
 
-    def begin(self, name: str, args: Optional[Dict[str, Any]] = None) -> Step:
+    def begin(self, name: str, args: Optional[Dict[str, Any]] = None,
+              at: Optional[float] = None) -> Step:
         step = Step(name=name, args=dict(args or {}))
+        # The agent stamps every event with `t`, seconds since the turn began.
+        # That is the honest timeline: it is the time the tool actually took,
+        # not the time between two Qt slots firing. Without it the card said
+        # "0 ms" for work the trace showed taking 210 ms — two clocks in one
+        # window, disagreeing.
+        if at is not None:
+            step.started = at
         self.steps.append(step)
         self._open[name] = step
         return step
 
-    def finish(self, name: str, ok: bool, result: str = "") -> Optional[Step]:
+    def finish(self, name: str, ok: bool, result: str = "",
+               at: Optional[float] = None) -> Optional[Step]:
         step = self._open.pop(name, None)
         if step is None:
             return None
-        step.finished = time.monotonic()
+        step.finished = at if at is not None else time.monotonic()
         step.ok = ok
         step.result = result
         return step
@@ -267,10 +276,12 @@ class StepTracker:
         # after, and it puts the verdict in `ok` — a tool that failed still
         # arrives as `tool_result`. Reading the verdict off the *name* marked
         # every failure green, which is worse than showing nothing.
+        stamp = event.get("t")
+        stamp = float(stamp) if isinstance(stamp, (int, float)) else None
         if kind in ("tool", "tool_call"):
             name = str(event.get("tool") or "")
             if name:
-                return self.begin(name, event.get("args") or {})
+                return self.begin(name, event.get("args") or {}, at=stamp)
         if kind in ("tool_result", "tool_error", "result", "error"):
             name = str(event.get("tool") or "")
             if not name and self._open:
@@ -279,7 +290,7 @@ class StepTracker:
                 ok = bool(event.get("ok"))
             else:
                 ok = kind not in ("tool_error", "error")
-            return self.finish(name, ok=ok,
+            return self.finish(name, ok=ok, at=stamp,
                                result=str(event.get("result") or event.get("error") or "")[:200])
         return None
 

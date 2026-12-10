@@ -1,0 +1,10 @@
+fix(hud): one clock, so the card and the trace tell the same story
+
+The screenshot showed every finished step twice and every card reading 0 ms
+beside a trace line reading 210 ms. Both came from the same mistake: the HUD
+timed things itself. The agent already stamps each event with `t` — seconds
+since the turn began — and that is the time the tool actually took.
+
+The tracker now uses it for a step's start and finish, and the trace uses it for
+its timestamp. The render script no longer patches the durations in afterwards;
+there is nothing left to patch, which is the point.

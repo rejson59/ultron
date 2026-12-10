@@ -85,7 +85,11 @@ class ActivityTrace(QTextEdit):
 
     def add_event(self, event: Dict[str, Any]) -> None:
         kind = event.get("kind", "?")
-        dt = time.monotonic() - self._start
+        # The agent stamps each event with `t`; falling back to this widget's
+        # own clock only when an event has none. The trace and the step cards
+        # used two different clocks, so they disagreed about the same tool.
+        stamp = event.get("t")
+        dt = float(stamp) if isinstance(stamp, (int, float)) else time.monotonic() - self._start
         colour = theme.event_colour(kind)
         payload = {k: v for k, v in event.items() if k not in ("kind", "t")}
         body = html.escape(json.dumps(payload, ensure_ascii=False, default=str)[:220])

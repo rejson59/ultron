@@ -88,14 +88,10 @@ def main() -> int:
         ]
         for event in events:
             window._on_event(event)
-        # The steps' stored durations come from real monotonic time; the frame
-        # is grabbed milliseconds later, so make them the numbers the events
-        # describe rather than "0 ms" for every card.
-        for step, seconds in zip(window.steps.steps, (0.18, 0.17)):
-            step.started = 1000.0
-            step.finished = 1000.0 + seconds
-        for step in window.steps.steps:
-            window.transcript.update_step(step)
+        # Nothing is patched in afterwards: `t` on each event is the turn's own
+        # clock, so the cards already say what the trace says. The earlier
+        # version rewrote the times by hand and appended a second card per step,
+        # which is precisely the shape of a mock — and it showed on the picture.
         window.transcript.add_ultron("Najwięcej zajmuje cache przeglądarki — 2,1 GB.")
         for _ in range(40):
             app.processEvents()

@@ -326,3 +326,28 @@ def test_updating_a_step_replaces_its_card_instead_of_adding_a_second():
     body = source.split("def update_step", 1)[1].split("\ndef ", 1)[0]
     assert "QTextCursor" in body, "update_step appends instead of rewriting the block"
     assert "_step_anchors.pop" in body, "the anchor is never consumed, so it cannot be reused"
+
+
+def test_the_step_card_times_the_tool_from_the_agents_own_clock():
+    """Two clocks in one window is two stories about the same tool.
+
+    The agent already stamps every event with `t` — seconds since the turn
+    began. Ignoring it and timing between two Qt slots gave cards reading
+    "0 ms" beside a trace line reading 210 ms, for the same call.
+    """
+    tracker = _tracker()["StepTracker"]()
+    tracker.handle({"kind": "tool_call", "tool": "disk_report", "t": 0.12, "args": {}})
+    finished = tracker.handle({"kind": "tool_result", "tool": "disk_report",
+                               "t": 0.30, "ok": True})
+    assert finished is not None
+    assert abs(finished.duration - 0.18) < 1e-6, (
+        f"karta liczy własny czas ({finished.duration}) zamiast t z eventu"
+    )
+
+
+def test_the_trace_timestamps_from_the_event_not_from_itself():
+    source = (GUI / "widgets.py").read_text(encoding="utf-8")
+    body = source.split("def add_event", 1)[1].split("\ndef ", 1)[0]
+    assert 'event.get("t")' in body, (
+        "the trace times events with its own clock, so it disagrees with the cards"
+    )
