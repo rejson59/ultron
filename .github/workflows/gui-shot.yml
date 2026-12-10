@@ -9,6 +9,7 @@ on:
     paths:
       - "src/ultron/gui/**"
       - "scripts/gui_screenshot.py"
+      - "scripts/gui_dump.py"
 
 jobs:
   shot:
@@ -50,8 +51,12 @@ jobs:
           en_texts = [e["text"] for e in en["texts"]]
           print(f"PL: {pl['count']} visible strings   EN: {en['count']}")
           shared = sorted(set(pl_texts) & set(en_texts))
-          # Product names and pure numbers are the same in both languages.
-          shared = [s for s in shared if not s.strip() in ("ULTRON",) and not s.strip().isdigit()]
+          # Product names, pure numbers and version strings are identical in
+          # both languages by design. Anything else being identical is the bug.
+          def expected(text: str) -> bool:
+              t = text.strip()
+              return t in ("ULTRON", "PROJECT ULTRON") or t.isdigit() or t.startswith("v")
+          shared = [s for s in shared if not expected(s)]
           if shared:
               print("Te same zdania w obu językach:")
               for s in shared:
@@ -59,7 +64,11 @@ jobs:
               sys.exit(1)
           print("Żadne zdanie nie jest wspólne — oba języki są przetłumaczone.")
           PY
+
+      # Uploaded even when the comparison below fails: a gate that hides its
+      # own evidence is a gate you have to re-run to debug.
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ultron-gui-screenshots
           path: |
@@ -67,3 +76,4 @@ jobs:
             ${{ runner.temp }}/ultron-gui-en.png
             ${{ runner.temp }}/gui-pl.json
             ${{ runner.temp }}/gui-en.json
+
