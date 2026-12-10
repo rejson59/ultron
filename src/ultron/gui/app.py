@@ -590,10 +590,12 @@ class UltronWindow(QMainWindow):
         split.addWidget(self.transcript)
         split.addWidget(self.trace)
         split.setSizes([480, 140])
-        # The panel is a fixed height, so the console page has to give the
-        # leftover room to something. Without this the window was half black
-        # space, which reads as a canvas that failed to paint.
-        layout.addStretch(1)
+        # The splitter has to be *added*. Without this line the transcript and
+        # the trace were created, parented to nothing, and destroyed the moment
+        # the function returned — so a conversation never appeared at all, and
+        # `window.transcript.show()` raised "wrapped C/C++ object has been
+        # deleted". Found by a screenshot job that tried to show a transcript.
+        layout.addWidget(split, 1)
 
         row = QHBoxLayout()
         self.input = QLineEdit()
