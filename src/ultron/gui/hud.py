@@ -86,6 +86,8 @@ class StateOrb(QWidget):
     #: Emitted on every tick so a label beside the orb can show the same
     #: elapsed time the rings are drawn from — one clock, not two.
     tick = pyqtSignal(float)
+    #: Emitted when the state changes, so a caption beside it can follow along.
+    changed = pyqtSignal(str)
 
     #: 40 px, not 26. At 26 the rings had six pixels to expand into and the
     #: whole indicator read as a coloured dot in a corner; the point of it is
@@ -118,6 +120,7 @@ class StateOrb(QWidget):
             # the kind of thing that silently grows a hole.
             self.setToolTip(_orb_texts().get(state, ""))
             self.update()
+            self.changed.emit(state)
 
     def state(self) -> str:
         return self._state
@@ -386,7 +389,17 @@ class OrbReadout(QWidget):
         row.addStretch(1)
 
         self.orb.tick.connect(self._on_tick)
+        self.orb.changed.connect(lambda _state: self.orb_state_changed())
         self.set_state("idle")
+
+    # ── state ───────────────────────────────────────────────────────────
+    # Both entry points are exposed: the window calls the readout, but the
+    # render script (and any older caller) calls the orb. A readout that
+    # follows only one of them shows "ready" while the orb is amber — which is
+    # exactly what the first screenshot of this feature showed.
+    def orb_state_changed(self) -> None:
+        self._label.setText(_orb_labels().get(self.orb.state(), ""))
+        self._on_tick(self.orb.elapsed())
 
     def set_state(self, state: str) -> None:
         self.orb.set_state(state)

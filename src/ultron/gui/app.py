@@ -573,6 +573,15 @@ class UltronWindow(QMainWindow):
         self.skill_list.itemDoubleClicked.connect(self._on_skill_activated)
         layout.addWidget(self.skill_list, 1)
 
+        # The badges use single letters to fit a 220 px column, so the letters
+        # are explained once, under the list, in the same place every time.
+        legend = QLabel(t("side.legend"))
+        legend.setStyleSheet(f"color:{theme.MUTED}; font-size:9px;")
+        legend.setToolTip(t("side.badge.network_tip") + "\n"
+                          + t("side.badge.process_tip") + "\n"
+                          + t("side.badge.offline_tip"))
+        layout.addWidget(legend)
+
         self.btn_refresh = QPushButton(t("side.refresh"))
         self.btn_refresh.clicked.connect(self._refresh_skills)
         layout.addWidget(self.btn_refresh)

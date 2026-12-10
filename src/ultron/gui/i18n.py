@@ -176,6 +176,10 @@ STRINGS: Dict[str, Dict[str, str]] = {
     "side.badge.process": {"pl": "procesy", "en": "runs programs"},
     "side.badge.offline": {"pl": "offline", "en": "offline"},
     "side.badge.tip": {"pl": "{name} — {tip}", "en": "{name} — {tip}"},
+    "side.legend": {
+        "pl": "N sieć · P procesy · O offline",
+        "en": "N network · P runs programs · O offline",
+    },
     "side.badge.network_tip": {
         "pl": "ta umiejętność może wyjść do sieci",
         "en": "this skill may reach the network",

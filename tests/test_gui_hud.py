@@ -351,3 +351,18 @@ def test_the_trace_timestamps_from_the_event_not_from_itself():
     assert 'event.get("t")' in body, (
         "the trace times events with its own clock, so it disagrees with the cards"
     )
+
+
+def test_the_orb_caption_follows_the_orb_whichever_way_it_is_set():
+    """The first screenshot of this feature showed an amber orb captioned
+    "ready". The readout listened only to its own `set_state`, so anything
+    that set the orb directly left the caption a state behind. The orb now
+    announces its own change and the caption follows it."""
+    source = (GUI / "hud.py").read_text(encoding="utf-8")
+    orb = source.split("class StateOrb", 1)[1].split("\ndef _orb_texts", 1)[0]
+    assert "changed = pyqtSignal" in orb, "the orb announces nothing"
+    assert "self.changed.emit(state)" in orb, "the change is never emitted"
+    readout = source.split("class OrbReadout", 1)[1]
+    assert "self.orb.changed.connect" in readout, (
+        "the caption does not listen to the orb, so it can drift out of date"
+    )
