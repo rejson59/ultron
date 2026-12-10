@@ -66,24 +66,62 @@ def main() -> int:
         # live layout twice produced two sets drawn on top of each other and
         # then none at all — both times the source looked right and only the
         # picture showed it.
-        columns = window.welcome.findChildren(object)
-        # `isVisible()` matters: the first version of this check found three
-        # labels in detached widgets that had never been added to the window,
-        # passed, and the screenshot showed an empty panel.
+        from PyQt6.QtWidgets import QLabel
+
+        # `findChildren(object)` matches nothing: `object` is a Python type, not
+        # a QObject subclass, so the check counted zero labels and failed on a
+        # window whose columns were in fact there.
+        columns = window.welcome.findChildren(QLabel)
+        # Visible in its parent chain, not on screen: `isVisible()` is False for
+        # every widget until the window is shown, so the earlier version of this
+        # check reported an empty panel for a panel that was complete and correct
+        # (35 skills, 74 tools, all three columns present). `isHidden()` is the
+        # honest question — was this widget explicitly hidden or never added.
+        # And it must still be *attached*: the first version of this check found
+        # three labels inside widgets that had been detached from the panel, so a
+        # rebuild that threw the columns away would have passed. Walking up the
+        # parent chain to the panel is what "present" actually means.
+        def attached(widget) -> bool:
+            node = widget.parent()
+            while node is not None:
+                if node is window.welcome:
+                    return True
+                node = node.parent()
+            return False
+
         headings = [w for w in columns if hasattr(w, "text") and callable(w.text)
                     and w.text() in (i18n.t("welcome.col.can"),
                                      i18n.t("welcome.col.start"),
                                      i18n.t("welcome.col.wont"))
-                    and w.isVisible()]
+                    and not w.isHidden() and attached(w)]
         if len(headings) != 3:
+            labels = [(w.text(), w.isHidden()) for w in columns]
             raise RuntimeError(
                 f"welcome panel has {len(headings)} column headings, expected 3 — "
-                "the column block was not rebuilt correctly"
+                f"counts={getattr(window.welcome, '_counts', None)} "
+                f"host={getattr(window.welcome, '_columns_host', None)} "
+                f"labels={labels}"
+            )
+
+        host = window.welcome._columns_host
+        parent = host.parentWidget()
+        if host.height() <= 4 or (parent is not None and parent.height() <= 4):
+            raise RuntimeError(
+                "the welcome columns have no height: "
+                f"host={host.width()}x{host.height()} "
+                f"parent={getattr(parent, 'width', lambda: -1)()}x{getattr(parent, 'height', lambda: -1)()} "
+                f"panel={window.welcome.width()}x{window.welcome.height()} "
+                f"children={host.children()}"
             )
 
         stage = "grab idle"
         window.grab().save(f"{out}-idle.png")
         print(f"saved {out}-idle.png  lang={i18n.current_language()}")
+
+        # The microphone has to be in the window and reachable. A bar built and
+        # forgotten is the failure mode this job exists to see.
+        if not hasattr(window, "voice") or window.voice.btn_mic.text() == "":
+            raise RuntimeError("the voice bar is missing from the input row")
 
         stage = "busy frame"
         window.welcome.hide()

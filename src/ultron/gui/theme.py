@@ -211,6 +211,41 @@ QStatusBar {{ background: {PANEL}; color: {MUTED}; font-size: 11px; }}
     min-width: 0;
 }}
 #langButton:hover {{ color: {CYAN}; border-color: {CYAN_DIM}; }}
+
+/* The microphone: quiet when idle, red and loud while recording. A control
+   that looks the same in both states is one that gets left on. */
+#micButton, #speakButton {{
+    background: {PANEL};
+    color: {MUTED};
+    border: 1px solid {BORDER};
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    min-width: 0;
+}}
+#micButton:hover, #speakButton:hover {{ border-color: {CYAN_DIM}; color: {CYAN}; }}
+#micButton[state="recording"] {{
+    background: {CARD_FAILED};
+    color: {RED};
+    border-color: {RED};
+}}
+#micButton[state="thinking"] {{
+    background: {CARD_RUNNING};
+    color: {AMBER};
+    border-color: {AMBER};
+}}
+#micButton[state="talking"] {{
+    background: {CARD_OK};
+    color: {GREEN};
+    border-color: {GREEN};
+}}
+#speakButton:checked {{
+    background: {CARD_OK};
+    color: {GREEN};
+    border-color: {GREEN};
+}}
+#speakButton:disabled {{ color: {MUTED}; background: transparent; border-color: {BORDER}; }}
 #updateButton:disabled {{ color: {MUTED}; border-color: {BORDER}; background: transparent; }}
 """
 

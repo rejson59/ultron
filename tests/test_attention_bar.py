@@ -18,6 +18,10 @@ def _load_bar():
     saved = dict(sys.modules)
     qt = types.ModuleType("PyQt6")
     qt_c = types.ModuleType("PyQt6.QtCore")
+    # `widgets.py` gained a voice bar, which declares signals at class level.
+    # The stub has to answer that import or the whole module fails to load —
+    # the same way every new widget had to be added to the list below.
+    qt_c.pyqtSignal = lambda *a, **k: _Signal()
     qt_w = types.ModuleType("PyQt6.QtWidgets")
     qt_g = types.ModuleType("PyQt6.QtGui")
 
@@ -96,6 +100,7 @@ def _load_bar():
     # named, instead of turning a job into a mystery.
     for name in ("QWidget", "QFrame", "QLabel", "QPushButton", "QCheckBox",
                  "QLineEdit", "QSplitter", "QTabWidget", "QDialog", "QComboBox",
+                 "QPushButton",
                  "QMessageBox", "QProgressBar", "QListWidget",
                  "QListWidgetItem", "QTextEdit", "QScrollArea", "QHBoxLayout",
                  "QVBoxLayout", "QGridLayout", "QSizePolicy"):
@@ -306,6 +311,10 @@ def _install_stand_in():
     """
     qt = types.ModuleType("PyQt6")
     qt_c = types.ModuleType("PyQt6.QtCore")
+    # `widgets.py` gained a voice bar, which declares signals at class level.
+    # The stub has to answer that import or the whole module fails to load —
+    # the same way every new widget had to be added to the list below.
+    qt_c.pyqtSignal = lambda *a, **k: _Signal()
     qt_w = types.ModuleType("PyQt6.QtWidgets")
     qt_g = types.ModuleType("PyQt6.QtGui")
 
@@ -385,6 +394,7 @@ def _install_stand_in():
 
     for name in ("QWidget", "QFrame", "QLabel", "QPushButton", "QCheckBox",
                  "QLineEdit", "QSplitter", "QTabWidget", "QDialog", "QComboBox",
+                 "QPushButton",
                  "QMessageBox", "QProgressBar", "QListWidget",
                  "QListWidgetItem", "QTextEdit", "QScrollArea", "QHBoxLayout",
                  "QVBoxLayout", "QGridLayout", "QSizePolicy"):

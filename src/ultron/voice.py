@@ -50,6 +50,17 @@ class TextToSpeech:
         self.last_backend = ""
 
     # ── backend probing ────────────────────────────────────────────────
+    def available(self) -> bool:
+        """Whether anything can actually turn text into sound.
+
+        The window needs this to decide whether the read-aloud toggle is a
+        control or a dead button with a reason in its tooltip. `TextToSpeech`
+        had no such method — `Transcriber` did — and calling it crashed the
+        whole window at construction, which the screenshot job caught before
+        anyone else saw it.
+        """
+        return bool(self.available_backends())
+
     @staticmethod
     def available_backends() -> List[str]:
         found = []
@@ -131,6 +142,10 @@ class Transcriber:
             return True
         except Exception:
             return False
+
+    @staticmethod
+    def unavailable_reason() -> str:
+        return "faster-whisper is not installed (pip install 'ultron[voice]')"
 
     def _load(self):
         if self._model is None:
@@ -414,3 +429,115 @@ def wav_from_pcm(pcm: bytes, sample_rate: int = 16000, channels: int = 1) -> byt
 def iter_voices() -> Iterable[str]:
     for backend in TextToSpeech.available_backends():
         yield backend
+
+
+class Microphone:
+    """Capture speech from the default input device, with a silence stop.
+
+    The rest of this module could talk and transcribe bytes but had nothing that
+    produced those bytes: a conversation needs a microphone, and a microphone
+    that only stops when the person says so is a button, not a conversation.
+
+    The device is injectable (`stream_factory`) because the tests have no sound
+    card and because a wrong-selected device should be replaceable without
+    monkeypatching a library. When `sounddevice` is missing, `available()` says
+    so and `record()` returns that sentence instead of raising — a window that
+    crashes because a package is absent is worse than one that explains.
+    """
+
+    def __init__(
+        self,
+        sample_rate: int = 16_000,
+        channels: int = 1,
+        stream_factory=None,
+        block_ms: int = 30,
+    ):
+        self.sample_rate = sample_rate
+        self.channels = channels
+        self.block_ms = block_ms
+        self._stream_factory = stream_factory
+
+    def available(self) -> bool:
+        if self._stream_factory is not None:
+            return True
+        try:
+            import sounddevice  # noqa: F401
+
+            return True
+        except Exception:
+            return False
+
+    @staticmethod
+    def unavailable_reason() -> str:
+        return "sounddevice is not installed (pip install 'ultron[voice]')"
+
+    def _blocksize(self) -> int:
+        return max(1, int(self.sample_rate * self.block_ms / 1000))
+
+    def record(
+        self,
+        max_seconds: float = 15.0,
+        silence_seconds: float = 1.2,
+        energy_threshold: int = 400,
+        should_stop=None,
+    ) -> Tuple[bool, bytes | str]:
+        """Record until the speaker pauses, the limit is hit, or `should_stop`.
+
+        Returns ``(True, pcm_bytes)`` or ``(False, human_readable_reason)``.
+        Silence before the first word does not end the recording — pressing a
+        button and pausing for a breath must not produce an empty clip — so the
+        silence clock only starts once something has been heard.
+        """
+        if not self.available():
+            return False, self.unavailable_reason()
+
+        factory = self._stream_factory
+        if factory is None:
+            import sounddevice
+
+            factory = sounddevice.RawInputStream
+
+        chunks: List[bytes] = []
+        heard_speech = False
+        silent_blocks = 0
+        silence_blocks_needed = max(1, int(silence_seconds * 1000 / self.block_ms))
+        max_blocks = max(1, int(max_seconds * 1000 / self.block_ms))
+        blocksize = self._blocksize()
+
+        try:
+            stream = factory(
+                samplerate=self.sample_rate,
+                blocksize=blocksize,
+                channels=self.channels,
+                dtype="int16",
+            )
+        except Exception as exc:
+            return False, f"cannot open the microphone: {type(exc).__name__}: {exc}"
+
+        try:
+            stream.start()
+            for _ in range(max_blocks):
+                if should_stop is not None and should_stop():
+                    break
+                data, _overflowed = stream.read(blocksize)
+                raw = bytes(data)
+                chunks.append(raw)
+                if _rms(raw) >= energy_threshold:
+                    heard_speech = True
+                    silent_blocks = 0
+                elif heard_speech:
+                    silent_blocks += 1
+                    if silent_blocks >= silence_blocks_needed:
+                        break
+        except Exception as exc:
+            return False, f"recording failed: {type(exc).__name__}: {exc}"
+        finally:
+            try:
+                stream.stop()
+                stream.close()
+            except Exception:
+                pass
+
+        if not heard_speech:
+            return False, "no speech heard — nothing was loud enough to transcribe"
+        return True, b"".join(chunks)

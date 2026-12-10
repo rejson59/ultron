@@ -53,6 +53,7 @@ from ..paths import builtin_skills_dir, ensure_state_dirs, user_skills_dir
 from ..selfheal.healer import Healer
 from ..skills.forge import Forge
 from ..skills.registry import SkillRegistry
+from ..voice import Microphone, SpeakStream, TextToSpeech, Transcriber
 from . import theme
 from .widgets import (
     ActivityTrace,
@@ -61,6 +62,7 @@ from .widgets import (
     SettingsDialog,
     SkillList,
     StarterGrid,
+    VoiceBar,
     StatTile,
     Transcript,
     WelcomePanel,
@@ -237,6 +239,14 @@ class UltronWindow(QMainWindow):
         self.settings = settings or Settings.load()
         self.llm = LLMClient(self.settings)
         self.memory = Memory()
+        # Voice is opt-in at the widget level (`VoiceBar`), but the objects are
+        # built here so the window can say *why* it cannot listen instead of
+        # showing a dead button: every one of these answers `available()`.
+        self.microphone = Microphone()
+        self.transcriber = Transcriber()
+        self.tts = TextToSpeech()
+        self.speaker = SpeakStream(language=getattr(self.settings, "voice_language", "pl-PL"))
+        self._recording = False
         # Built-ins first, then the user's own — the same order the CLI uses.
         # This line used to pass only `user_skills_dir()`, so a fresh install
         # showed "0 skills" and an empty list while the program shipped sixteen.
@@ -701,7 +711,17 @@ class UltronWindow(QMainWindow):
         self.btn_send = QPushButton(t("console.send"))
         self.btn_send.setObjectName("primary")
         self.btn_send.clicked.connect(self._send)
+
+        self.voice = VoiceBar(speak_available=self.tts.available())
+        self.voice.record_clicked.connect(self._toggle_recording)
+        self.voice.speak_toggled.connect(self._set_speak_mode)
+        if not self.microphone.available():
+            self.voice.btn_mic.setToolTip(
+                t("voice.error.no_mic", reason=self.microphone.unavailable_reason())
+            )
+
         row.addWidget(self.input, 1)
+        row.addWidget(self.voice)
         row.addWidget(self.btn_send)
         layout.addLayout(row)
 
@@ -845,9 +865,100 @@ class UltronWindow(QMainWindow):
         self._workers.append(worker)
         worker.start()
 
+    # ── voice ──────────────────────────────────────────────────────────
+    def _toggle_recording(self) -> None:
+        """One button, two meanings: start talking, or stop early.
+
+        Recording happens on a worker because `record()` blocks until the
+        speaker pauses; doing it on the GUI thread would freeze the orb, the
+        clock and the stop button — the three things a person watches while
+        waiting for the microphone.
+        """
+        if self._recording:
+            self._recording = False
+            self.voice.set_state("thinking")
+            return
+        if not self.microphone.available():
+            self.voice.set_state("idle", t("voice.error.no_mic", reason=self.microphone.unavailable_reason()))
+            return
+        self._recording = True
+        self.voice.set_state("recording")
+        self._recorder = BackgroundTask(
+            self.microphone.record, max_seconds=15.0, should_stop=lambda: not self._recording
+        )
+        self._recorder.done.connect(self._on_recorded)
+        self._recorder.failed.connect(self._on_voice_failed)
+        self._workers.append(self._recorder)
+        self._recorder.start()
+
+    def _on_recorded(self, result: Any) -> None:
+        ok, payload = result
+        self._recording = False
+        if not ok:
+            # `payload` is already a sentence written for a person; showing it
+            # in the tooltip and the state line is the whole error handling.
+            self.voice.set_state("idle", str(payload))
+            self.voice.btn_mic.setText(t("voice.mic.idle"))
+            return
+        if not self.transcriber.available():
+            self.voice.set_state("idle", t("voice.error.no_stt", reason=self.transcriber.unavailable_reason()))
+            return
+        self.voice.set_state("thinking")
+        self._transcribe = BackgroundTask(self.transcriber.transcribe_bytes, payload)
+        self._transcribe.done.connect(self._on_transcribed)
+        self._transcribe.failed.connect(self._on_voice_failed)
+        self._workers.append(self._transcribe)
+        self._transcribe.start()
+
+    def _on_transcribed(self, result: Any) -> None:
+        ok, text = result
+        self.voice.set_state("idle")
+        if not ok:
+            self.voice.set_state("idle", str(text))
+            return
+        text = (text or "").strip()
+        if not text:
+            self.voice.set_state("idle", t("voice.error.no_stt", reason="empty transcript"))
+            return
+        # Into the input, not straight to the model: speech recognition
+        # mishears names, and sending a wrong prompt confidently is worse than
+        # letting the person fix one word first.
+        self.input.setText(text)
+        self.input.setFocus()
+        self.input.selectAll()
+        # The tooltip keeps what was heard after the input is cleared, so a
+        # misheard word can still be read back a second later.
+        self.voice.set_state("idle", t("voice.heard", text=text))
+
+    def _on_voice_failed(self, message: str) -> None:
+        self._recording = False
+        self.voice.set_state("idle", message)
+
+    def _set_speak_mode(self, on: bool) -> None:
+        if not on and self.speaker is not None:
+            self.speaker.stop()
+
+    def _speak(self, text: str) -> None:
+        if not self.voice.speaking() or not (text or "").strip():
+            return
+        self.voice.set_state("talking")
+        self.speaker.start(text, on_chunk=None)
+        # Watch the stream instead of blocking: `speaking` goes false on its own
+        # when the last sentence is done or when the user stops it.
+        self._voice_timer = QTimer(self)
+        self._voice_timer.setInterval(300)
+        self._voice_timer.timeout.connect(self._watch_speaking)
+        self._voice_timer.start()
+
+    def _watch_speaking(self) -> None:
+        if not self.speaker.speaking:
+            self._voice_timer.stop()
+            self.voice.set_state("idle")
+
     def _on_turn(self, turn: Any, user_text: str) -> None:
         self.orb.set_state("idle")
         self.transcript.add_ultron(turn.text)
+        self._speak(turn.text)
         self.history.append({"role": "user", "content": user_text})
         self.history.append({"role": "assistant", "content": turn.text})
         self._refresh_skills()

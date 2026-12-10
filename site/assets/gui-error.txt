@@ -1,6 +1,6 @@
 stage: build window
 
 Traceback (most recent call last):
-  File "/home/runner/work/ultron/ultron/scripts/gui_render.py", line 79, in main
+  File "/home/runner/work/ultron/ultron/scripts/gui_render.py", line 85, in main
     raise RuntimeError(
-RuntimeError: welcome panel has 0 column headings, expected 3 — the column block was not rebuilt correctly
+RuntimeError: welcome panel has 0 column headings, expected 3 — counts={'skills': 35, 'tools': 74} host=<PyQt6.QtWidgets.QWidget object at 0x76d245f425f0> labels=[('Say what it should do. Or pick one of the starts.', True), ('Every command goes through the same audit, plan and verification — the same as in the terminal.', True), ("<span style='color:#34d399'>●</span> model: none   ·   <span style='color:#34d399'>●</span> window: running   ·   <span style='color:#34d399'>●</span> network: allowed", True), ('WHAT IT CAN DO', False), ('<b>35 skills</b><br>files, network, screen, clipboard, system', False), ('<b>74 tools</b><br>for the model, with permissions and an audit trail', False), ('<b>Forging and healing</b><br>writes new skills, repairs its own mistakes', False), ('WHERE TO START', False), ('<b>Inspect the machine</b><br>&quot;check this computer&quot;', False), ('<b>See what is using the disk</b><br>&quot;what is taking up disk&quot;', False), ('<b>Write a new skill</b><br>&quot;I am learning to read CSV&quot;', False), ("WHAT IT WON'T DO", False), ('<b>Won&#x27;t delete files</b><br>without asking, without undo', False), ('<b>Won&#x27;t reach the network</b><br>without your consent', False), ('<b>Won&#x27;t work quietly</b><br>every step goes into the log', False)]

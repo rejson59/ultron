@@ -7,7 +7,7 @@ import json
 import time
 from typing import Any, Dict, List, Optional
 
-from PyQt6.QtCore import QSize, Qt
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QScrollArea,
     QFrame,
@@ -20,10 +20,10 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QProgressBar,
+    QPushButton,
     QSizePolicy,
     QTextEdit,
     QHBoxLayout,
-    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -649,12 +649,15 @@ class WelcomePanel(QFrame):
         """The three columns, built from whatever the counts are right now."""
         columns = QHBoxLayout()
         columns.setSpacing(18)
+        # The two lines whose numbers move. They are built by the same helper
+        # `set_counts` uses, so the bold name, the description under it and the
+        # stylesheet cannot drift between the first render and the update.
+        self._count_skills = self._count_label("welcome.col.can.1", "welcome.col.can.1.d")
+        self._count_tools = self._count_label("welcome.col.can.2", "welcome.col.can.2.d")
         columns.addWidget(self._column(
             t("welcome.col.can"),
-            [(t("welcome.col.can.1", n=self._counts.get("skills", 0)),
-              t("welcome.col.can.1.d")),
-             (t("welcome.col.can.2", n=self._counts.get("tools", 0)),
-              t("welcome.col.can.2.d")),
+            [(self._count_skills, t("welcome.col.can.1.d")),
+             (self._count_tools, t("welcome.col.can.2.d")),
              (t("welcome.col.can.3"), t("welcome.col.can.3.d"))],
             theme.CYAN,
         ), 1)
@@ -675,34 +678,36 @@ class WelcomePanel(QFrame):
         return columns
 
     def set_counts(self, *, skills: int, tools: int) -> None:
-        """Put the real numbers in the panel, by rebuilding its column block.
+        """Put the real numbers in the two lines that carry them.
 
-        The panel used to claim "16 skills / 25 tools" in the source, which was
-        true on the day it was written and stayed on screen while the program
-        grew to 35 and 74. A number in a label that nobody updates is a lie
-        with a delay.
+        The panel used to claim "16 skills / 25 tools" in the source, true on the
+        day it was written and stale by the time the program shipped 35 and 74.
 
-        The whole host widget is replaced rather than emptied: taking widgets
-        out of a live layout and re-adding them left either two sets drawn on
-        top of each other (`deleteLater` is queued) or nothing at all
-        (`setParent(None)` detaches without the parent reclaiming the space).
+        Only the numbers change, so only the text changes. Three earlier attempts
+        rebuilt the column layout instead — and each left the panel blank in the
+        screenshot: `deleteLater` drew two sets on top of each other,
+        `setParent(None)` detached the columns without the parent reclaiming the
+        space, and replacing the host left the old one in the layout beside the
+        new one. Rebuilding a live layout to change two strings was the mistake;
+        `setText` on two labels is the whole job.
         """
         self._counts = {"skills": skills, "tools": tools}
-        if not hasattr(self, "_columns_host"):
-            return
-        parent_layout = self._columns_host.parentWidget().layout() if self._columns_host.parentWidget() else None
-        if parent_layout is None:
-            return
-        index = parent_layout.indexOf(self._columns_host)
-        old = self._columns_host
-        fresh = self._build_columns_host()
-        if index >= 0:
-            parent_layout.insertWidget(index, fresh)
-        else:
-            parent_layout.addWidget(fresh)
-        old.setParent(None)
-        old.deleteLater()
-        self._columns_host = fresh
+        if getattr(self, "_count_skills", None) is not None:
+            self._paint_count(self._count_skills, "welcome.col.can.1", "welcome.col.can.1.d")
+        if getattr(self, "_count_tools", None) is not None:
+            self._paint_count(self._count_tools, "welcome.col.can.2", "welcome.col.can.2.d")
+
+    def _count_label(self, key: str, detail_key: str) -> QLabel:
+        label = QLabel("")
+        self._paint_count(label, key, detail_key)
+        return label
+
+    def _paint_count(self, label: QLabel, key: str, detail_key: str) -> None:
+        """One line with a number in it, in the same shape every time."""
+        n = self._counts.get("skills" if "can.1" in key else "tools", 0)
+        label.setText(f"<b>{html.escape(t(key, n=n))}</b><br>{html.escape(t(detail_key))}")
+        label.setWordWrap(True)
+        label.setStyleSheet(f"color:{theme.MUTED}; font-size:10px; margin-bottom:4px;")
 
     def _build_columns_host(self) -> QWidget:
         host = QWidget()
@@ -748,6 +753,12 @@ class WelcomePanel(QFrame):
         )
         box_layout.addWidget(head)
         for name, detail in items:
+            if isinstance(name, QLabel):
+                # Built by `_count_label`, which already set its markup and
+                # style. Re-wrapping it here would escape the first build's tags
+                # into view as literal text.
+                box_layout.addWidget(name)
+                continue
             row = QLabel(f"<b>{html.escape(name)}</b><br>{html.escape(detail)}")
             row.setWordWrap(True)
             row.setStyleSheet(f"color:{theme.MUTED}; font-size:10px; margin-bottom:4px;")
@@ -1098,3 +1109,95 @@ class SettingsDialog(QDialog):
         text = (getattr(result, "text", "") or "").strip()
         provider = getattr(result, "provider", name)
         return bool(text), f"{provider}: {text[:120]}"
+
+
+class VoiceBar(QWidget):
+    """The microphone and the speaker, next to the input.
+
+    The voice stack could already hear, transcribe and speak; the window had no
+    way to reach any of it, so the assistant was one-way. This is the part a
+    person touches: one button that records until they stop talking, one toggle
+    that decides whether answers are read aloud.
+
+    The states are the point. A microphone that looks identical while it is
+    recording and while it is idle is a microphone that gets left on. The label
+    changes, the colour changes, and the timer in the tooltip says how long the
+    clip is getting — the same honesty the step cards use.
+    """
+
+    record_clicked = pyqtSignal()
+    speak_toggled = pyqtSignal(bool)
+
+    def __init__(self, speak_available: bool = True, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._state = "idle"
+        self._speak_available = speak_available
+
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+
+        self.btn_mic = QPushButton(t("voice.mic.idle"))
+        self.btn_mic.setObjectName("micButton")
+        self.btn_mic.setToolTip(t("voice.mic.tip"))
+        self.btn_mic.clicked.connect(self.record_clicked.emit)
+
+        self.btn_speak = QPushButton(t("voice.speak.off"))
+        self.btn_speak.setObjectName("speakButton")
+        self.btn_speak.setCheckable(True)
+        self.btn_speak.setToolTip(
+            t("voice.speak.tip") if speak_available else t("voice.speak.unavailable")
+        )
+        self.btn_speak.setEnabled(speak_available)
+        self.btn_speak.toggled.connect(self._on_speak_toggled)
+
+        row.addWidget(self.btn_mic)
+        row.addWidget(self.btn_speak)
+
+    # ── state ──────────────────────────────────────────────────────────
+    def set_state(self, state: str, detail: str = "") -> None:
+        """idle | recording | thinking | talking — each visible at a glance."""
+        self._state = state
+        labels = {
+            "idle": t("voice.mic.idle"),
+            "recording": t("voice.mic.recording"),
+            "thinking": t("voice.mic.thinking"),
+            "talking": t("voice.mic.talking"),
+        }
+        self.btn_mic.setText(labels.get(state, labels["idle"]))
+        self.btn_mic.setProperty("state", state)
+        # Qt only re-reads a property selector after the style is asked to
+        # re-evaluate; without this the colour stays on the first state.
+        style = self.btn_mic.style()
+        if style is not None:
+            style.unpolish(self.btn_mic)
+            style.polish(self.btn_mic)
+        if detail:
+            self.btn_mic.setToolTip(detail)
+
+    @property
+    def state(self) -> str:
+        return self._state
+
+    def set_speak_available(self, available: bool, reason: str = "") -> None:
+        self._speak_available = available
+        self.btn_speak.setEnabled(available)
+        self.btn_speak.setToolTip(t("voice.speak.tip") if available else (reason or t("voice.speak.unavailable")))
+
+    def speaking(self) -> bool:
+        return self.btn_speak.isChecked()
+
+    def set_speaking(self, on: bool) -> None:
+        # Blocked: the checkbox reflects the real setting, not a click, and
+        # emitting here would start playback while restoring saved state.
+        was = self.btn_speak.blockSignals(True)
+        self.btn_speak.setChecked(on)
+        self.btn_speak.blockSignals(was)
+        self._paint_speak_label()
+
+    def _on_speak_toggled(self, checked: bool) -> None:
+        self._paint_speak_label()
+        self.speak_toggled.emit(checked)
+
+    def _paint_speak_label(self) -> None:
+        self.btn_speak.setText(t("voice.speak.on") if self.btn_speak.isChecked() else t("voice.speak.off"))
