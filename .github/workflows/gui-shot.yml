@@ -32,8 +32,20 @@ jobs:
           pip install -e ".[dev]"
       - name: Render both languages
         run: |
-          python scripts/gui_screenshot.py "$RUNNER_TEMP/ultron-gui-pl" pl
-          python scripts/gui_screenshot.py "$RUNNER_TEMP/ultron-gui-en" en
+          set -o pipefail
+          python scripts/gui_screenshot.py "$RUNNER_TEMP/ultron-gui-pl" pl 2>&1 | tee err-pl.txt || true
+          python scripts/gui_screenshot.py "$RUNNER_TEMP/ultron-gui-en" en 2>&1 | tee err-en.txt || true
+          # A renderer that crashes must not fail silently behind a log endpoint
+          # this environment cannot reach: the traceback goes to the summary.
+          if [ ! -f "$RUNNER_TEMP/ultron-gui-pl-busy.png" ]; then
+            {
+              echo "## Render failed"
+              echo '```'
+              tail -40 err-pl.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       # The screenshot proves the window builds. This proves what it says, in
       # both languages, as a report that gets committed back so it can be read
       # from anywhere — the job log and the artifact store are both behind hosts
