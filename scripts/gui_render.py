@@ -72,16 +72,30 @@ def main() -> int:
         # a QObject subclass, so the check counted zero labels and failed on a
         # window whose columns were in fact there.
         columns = window.welcome.findChildren(QLabel)
-        # `isVisible()` matters: the first version of this check found three
-        # labels in detached widgets that had never been added to the window,
-        # passed, and the screenshot showed an empty panel.
+        # Visible in its parent chain, not on screen: `isVisible()` is False for
+        # every widget until the window is shown, so the earlier version of this
+        # check reported an empty panel for a panel that was complete and correct
+        # (35 skills, 74 tools, all three columns present). `isHidden()` is the
+        # honest question — was this widget explicitly hidden or never added.
+        # And it must still be *attached*: the first version of this check found
+        # three labels inside widgets that had been detached from the panel, so a
+        # rebuild that threw the columns away would have passed. Walking up the
+        # parent chain to the panel is what "present" actually means.
+        def attached(widget) -> bool:
+            node = widget.parent()
+            while node is not None:
+                if node is window.welcome:
+                    return True
+                node = node.parent()
+            return False
+
         headings = [w for w in columns if hasattr(w, "text") and callable(w.text)
                     and w.text() in (i18n.t("welcome.col.can"),
                                      i18n.t("welcome.col.start"),
                                      i18n.t("welcome.col.wont"))
-                    and w.isVisible()]
+                    and not w.isHidden() and attached(w)]
         if len(headings) != 3:
-            labels = [(w.text(), w.isVisible()) for w in columns]
+            labels = [(w.text(), w.isHidden()) for w in columns]
             raise RuntimeError(
                 f"welcome panel has {len(headings)} column headings, expected 3 — "
                 f"counts={getattr(window.welcome, '_counts', None)} "
