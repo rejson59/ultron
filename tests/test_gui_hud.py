@@ -18,7 +18,8 @@ from pathlib import Path
 
 import pytest
 
-GUI = Path(__file__).resolve().parents[1] / "src" / "ultron" / "gui"
+ROOT = Path(__file__).resolve().parents[1]
+GUI = ROOT / "src" / "ultron" / "gui"
 
 
 # ── the step tracker: plain Python, no Qt ─────────────────────────────
@@ -235,3 +236,29 @@ def test_the_orb_never_claims_idle_while_a_turn_is_running():
     busy = source.split("def _set_busy", 1)[1].split("def ", 1)[0]
     assert 'self.orb.set_state("thinking")' in busy
     assert 'self.orb.set_state("idle")' in busy
+
+
+def test_the_renderers_put_the_palette_on_the_application():
+    """A screenshot from an unstyled window is a lie about the product.
+
+    Both render scripts once built the window without ever setting the
+    stylesheet, so the frames came back white while the app itself was dark.
+    The rule: whoever creates the QApplication calls `theme.apply(app)`.
+    """
+    for script in ("gui_render.py", "gui_screenshot.py"):
+        source = (ROOT / "scripts" / script).read_text(encoding="utf-8")
+        assert "theme.apply(app)" in source, (
+            f"{script} builds a window without applying the palette — "
+            "the screenshot would not show the real look"
+        )
+
+
+def test_the_palette_is_applied_in_exactly_one_place():
+    """`theme.apply` is the only setter, so no caller can half-apply it."""
+    theme_source = (GUI / "theme.py").read_text(encoding="utf-8")
+    assert "def apply(app)" in theme_source
+    app_source = (GUI / "app.py").read_text(encoding="utf-8")
+    assert app_source.count("setStyleSheet(theme.STYLESHEET)") == 0, (
+        "app.py sets the stylesheet by hand instead of calling theme.apply"
+    )
+    assert "theme.apply(app)" in app_source

@@ -15,7 +15,9 @@ from PyQt6.QtWidgets import QApplication  # noqa: E402
 
 app = QApplication(sys.argv)
 
-from ultron.gui import i18n  # noqa: E402
+from ultron.gui import i18n, theme  # noqa: E402
+
+theme.apply(app)  # the window is styled through the application
 from ultron.gui.app import UltronWindow  # noqa: E402
 
 out = sys.argv[1] if len(sys.argv) > 1 else "shot"

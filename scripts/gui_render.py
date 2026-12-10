@@ -36,7 +36,12 @@ def main() -> int:
 
         app = QApplication(sys.argv[:1])
 
-        from ultron.gui import i18n
+        from ultron.gui import i18n, theme
+
+        # The window is styled through the application, so a renderer that
+        # skips this photographs an unstyled window.
+        theme.apply(app)
+
         from ultron.gui.app import UltronWindow
 
         os.environ["ULTRON_LANG"] = lang

@@ -154,6 +154,23 @@ def transcript_html() -> str:
     return STYLESHEET
 
 
+def apply(app) -> None:
+    """Put the palette on the application — the one way in.
+
+    Every screenshot taken before this existed was of an unstyled window: the
+    renderers built the window but never set the stylesheet, so the HUD came
+    back white and the pictures said nothing true about the app. `run()` and
+    both render scripts call this, so "it looked right on my machine" cannot
+    mean "I set a stylesheet by hand".
+    """
+    from PyQt6.QtGui import QFont
+
+    app.setStyleSheet(STYLESHEET)
+    font = QFont("Inter")
+    font.setPointSize(10)
+    app.setFont(font)
+
+
 # ── activity kinds ───────────────────────────────────────────────────────
 # What colour one line of the activity trace gets. Kept here, beside the
 # palette, and free of any Qt import, so it can be checked on a machine that

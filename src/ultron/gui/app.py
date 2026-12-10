@@ -20,7 +20,7 @@ import traceback
 from typing import Any, Dict, List, Optional
 
 from PyQt6.QtCore import QTimer, Qt
-from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -998,10 +998,7 @@ def run() -> int:
     app.setApplicationName("Ultron")
     app.setDesktopFileName("ultron")          # matches the .desktop entry on Linux
     app.setWindowIcon(QIcon(str(_icon_path())))
-    app.setStyleSheet(theme.STYLESHEET)
-    font = QFont("Inter")
-    font.setPointSize(10)
-    app.setFont(font)
+    theme.apply(app)
     from .. import permissions as perms
 
     if not perms.store().asked:
