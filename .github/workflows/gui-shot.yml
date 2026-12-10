@@ -145,7 +145,9 @@ jobs:
         run: |
           mkdir -p docs/gui
           for f in "$DIR"/ultron-gui-pl-idle.png "$DIR"/ultron-gui-pl-busy.png \
-                   "$DIR"/ultron-gui-en-idle.png "$DIR"/ultron-gui-en-busy.png; do
+                   "$DIR"/ultron-gui-pl-settings.png \
+                   "$DIR"/ultron-gui-en-idle.png "$DIR"/ultron-gui-en-busy.png \
+                   "$DIR"/ultron-gui-en-settings.png; do
             [ -f "$f" ] && cp "$f" docs/gui/
           done
           git config user.name "ultron-ci"

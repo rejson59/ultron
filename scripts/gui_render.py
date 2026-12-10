@@ -124,6 +124,31 @@ def main() -> int:
         window.grab().save(f"{out}-busy.png")
         print(f"saved {out}-busy.png  orb={window.orb.state()} counter={window.counter.value()}")
 
+        # The settings screen, photographed as it opens. It is the one screen
+        # where a missing widget is invisible in source and obvious here, and it
+        # is the feature Brahma had and this window did not.
+        stage = "settings frame"
+        from ultron.gui.widgets import SettingsDialog
+
+        dialog = SettingsDialog(window.settings, window)
+        dialog.resize(660, 760)
+        dialog.show()
+        for _ in range(40):
+            app.processEvents()
+        stage = "grab settings"
+        dialog.grab().save(f"{out}-settings.png")
+        print(f"saved {out}-settings.png  cards={len(dialog._cards)}")
+        dialog.close()
+
+        # The save must reach a file. A settings screen that only edits the
+        # running process looks identical in a screenshot and is worthless.
+        from pathlib import Path as _Path
+        probe = _Path(out + "-probe.env")
+        written = window.settings.save_env({"openai_model": "render-probe"}, env_file=probe)
+        if not written.is_file() or "ULTRON_OPENAI_MODEL=render-probe" not in written.read_text():
+            raise RuntimeError("settings.save_env did not write the file")
+        written.unlink()
+
     except BaseException as exc:  # noqa: BLE001 - any failure is the thing to report
         write_error(stage, exc)
         print(f"FAILED at stage: {stage}", file=sys.stderr)

@@ -9,9 +9,14 @@ from typing import Any, Dict, List, Optional
 
 from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtWidgets import (
+    QScrollArea,
     QFrame,
     QGridLayout,
     QLabel,
+    QApplication,
+    QComboBox,
+    QDialog,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QProgressBar,
@@ -726,3 +731,283 @@ class StarterGrid(QWidget):
             chip.clicked.connect(lambda _=False, text=command: self._on_pick(text))
             grid.addWidget(chip, index // 3, index % 3)
         outer.addLayout(grid)
+
+
+class ProviderCard(QFrame):
+    """One model provider: a key, a model, and a button that proves it works.
+
+    Brahma's settings screen has a test-connection button per service, and that
+    is the right idea: a key you cannot check is a key you will discover is
+    wrong at the moment you needed an answer. The button here sends one real
+    request and reports the real outcome — it does not turn green because the
+    field is non-empty.
+    """
+
+    def __init__(self, name: str, label: str, *, model_field: str, key_field: str,
+                 base_field: str = "", parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.name = name
+        self.model_field = model_field
+        self.key_field = key_field
+        self.base_field = base_field
+        self.setObjectName("providerCard")
+        self.setStyleSheet(
+            f"#providerCard {{ background:{theme.PANEL}; border:1px solid {theme.BORDER}; "
+            f"border-radius:10px; }}"
+        )
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(6)
+
+        head = QHBoxLayout()
+        head.setSpacing(8)
+        title = QLabel(label)
+        title.setStyleSheet(f"color:{theme.TEXT}; font-size:12px; font-weight:600;")
+        head.addWidget(title)
+        self.status = QLabel("")
+        self.status.setStyleSheet(f"color:{theme.MUTED}; font-size:9px;")
+        head.addWidget(self.status)
+        head.addStretch(1)
+        layout.addLayout(head)
+
+        self.key = QLineEdit()
+        self.key.setObjectName("input")
+        self.key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.key.setPlaceholderText(t("settings.key_placeholder"))
+        layout.addWidget(self.key)
+
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        self.model = QLineEdit()
+        self.model.setObjectName("input")
+        self.model.setPlaceholderText(t("settings.model_placeholder"))
+        row.addWidget(self.model, 1)
+        self.test_button = QPushButton(t("settings.test"))
+        self.test_button.setObjectName("smallButton")
+        self.test_button.clicked.connect(self._test)
+        row.addWidget(self.test_button)
+        layout.addLayout(row)
+
+        self._on_test = None
+
+    # ── values ──────────────────────────────────────────────────────────
+    def load(self, settings) -> None:
+        self.key.setText(getattr(settings, self.key_field, "") or "")
+        self.model.setText(getattr(settings, self.model_field, "") or "")
+        self._set_status("", theme.MUTED)
+
+    def values(self) -> Dict[str, str]:
+        out = {
+            self.key_field: self.key.text().strip(),
+            self.model_field: self.model.text().strip(),
+        }
+        return out
+
+    def set_test_handler(self, handler) -> None:
+        self._on_test = handler
+
+    def _set_status(self, text: str, colour: str) -> None:
+        self.status.setText(text)
+        self.status.setStyleSheet(f"color:{colour}; font-size:9px;")
+
+    # ── the test that is not a decoration ───────────────────────────────
+    def _test(self) -> None:
+        self._set_status(t("settings.testing"), theme.AMBER)
+        self.test_button.setEnabled(False)
+        if self._on_test is None:
+            self._set_status(t("settings.no_test"), theme.MUTED)
+            self.test_button.setEnabled(True)
+            return
+        try:
+            ok, detail = self._on_test(self.name, self.values())
+        except Exception as exc:  # a failed test is a result, not a crash
+            ok, detail = False, str(exc)
+        self._set_status(
+            (t("settings.test_ok") if ok else t("settings.test_failed")),
+            theme.GREEN if ok else theme.RED,
+        )
+        self.status.setToolTip(detail or "")
+        self.test_button.setEnabled(True)
+
+
+class SettingsDialog(QDialog):
+    """The screen Brahma has and this window did not: configure it here.
+
+    Everything editable is in ``Settings.ENV_KEYS``, saved with
+    ``Settings.save_env`` — a real write to ``.env``, because a settings screen
+    that only changes the running process looks like it worked and is gone at
+    the next start. Keys are masked, and the only way to learn whether one is
+    right is the button that asks the provider.
+    """
+
+    def __init__(self, settings, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        from ..config import AUTONOMY_LEVELS
+
+        self.settings = settings
+        self.setWindowTitle(t("settings.title"))
+        self.setMinimumWidth(620)
+        self._cards: List[ProviderCard] = []
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        screen = QApplication.primaryScreen()
+        available = screen.availableGeometry() if screen is not None else None
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(scroll, 1)
+
+        body = QWidget()
+        scroll.setWidget(body)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(22, 18, 22, 14)
+        layout.setSpacing(10)
+
+        title = QLabel(t("settings.title"))
+        title.setObjectName("h1")
+        layout.addWidget(title)
+        intro = QLabel(t("settings.intro"))
+        intro.setWordWrap(True)
+        intro.setObjectName("muted")
+        layout.addWidget(intro)
+
+        layout.addWidget(self._section(t("settings.autonomy")))
+        self.autonomy = QComboBox()
+        self.autonomy.setObjectName("input")
+        for level in AUTONOMY_LEVELS:
+            self.autonomy.addItem(t(f"autonomy.{level}"), level)
+        index = self.autonomy.findData(settings.autonomy)
+        if index >= 0:
+            self.autonomy.setCurrentIndex(index)
+        layout.addWidget(self.autonomy)
+        hint = QLabel(t("settings.autonomy_hint"))
+        hint.setWordWrap(True)
+        hint.setStyleSheet(f"color:{theme.MUTED}; font-size:9px;")
+        layout.addWidget(hint)
+
+        layout.addWidget(self._section(t("settings.models")))
+        for name, label, key, model in (
+            ("openai", "OpenAI", "openai_api_key", "openai_model"),
+            ("openrouter", "OpenRouter", "openrouter_api_key", "openrouter_model"),
+            ("gemini", "Gemini", "gemini_api_key", "gemini_model"),
+            ("anthropic", "Anthropic", "anthropic_api_key", "anthropic_model"),
+        ):
+            card = ProviderCard(name, label, key_field=key, model_field=model)
+            card.load(settings)
+            card.set_test_handler(self._test_provider)
+            self._cards.append(card)
+            layout.addWidget(card)
+
+        # Ollama has no key and no remote: it is a local address, and saying so
+        # is most of what a user needs to get it working.
+        layout.addWidget(self._section(t("settings.local")))
+        self.ollama_card = ProviderCard(
+            "ollama", "Ollama", key_field="ollama_base_url", model_field="ollama_model"
+        )
+        self.ollama_card.key.setEchoMode(QLineEdit.EchoMode.Normal)
+        self.ollama_card.key.setPlaceholderText(t("settings.ollama_address"))
+        self.ollama_card.load(settings)
+        self.ollama_card.set_test_handler(self._test_provider)
+        self._cards.append(self.ollama_card)
+        layout.addWidget(self.ollama_card)
+        layout.addStretch(1)
+
+        self.result_label = QLabel("")
+        self.result_label.setWordWrap(True)
+        layout.addWidget(self.result_label)
+
+        footer = QWidget()
+        footer_layout = QHBoxLayout(footer)
+        footer_layout.setContentsMargins(22, 8, 22, 14)
+        self.where = QLabel("")
+        self.where.setStyleSheet(f"color:{theme.MUTED}; font-size:9px;")
+        footer_layout.addWidget(self.where, 1)
+        cancel = QPushButton(t("settings.cancel"))
+        cancel.clicked.connect(self.reject)
+        footer_layout.addWidget(cancel)
+        save = QPushButton(t("settings.save"))
+        save.setObjectName("primary")
+        save.setDefault(True)
+        save.clicked.connect(self._save)
+        footer_layout.addWidget(save)
+        outer.addWidget(footer, 0)
+
+        if available is not None:
+            self.resize(min(680, available.width() - 80), min(780, available.height() - 90))
+
+    def _section(self, text: str) -> QLabel:
+        label = QLabel(text)
+        label.setObjectName("section")
+        return label
+
+    # ── behaviour ───────────────────────────────────────────────────────
+    def updates(self) -> Dict[str, str]:
+        values: Dict[str, str] = {"autonomy": self.autonomy.currentData()}
+        for card in self._cards:
+            values.update(card.values())
+        values["ollama_enabled"] = "1" if self.ollama_card.values()["ollama_model"] else "0"
+        return values
+
+    def _save(self) -> None:
+        from ..config import Settings
+
+        updates = self.updates()
+        secrets = set(Settings.SECRET_FIELDS)
+        # An empty key field means "leave it alone", not "delete my key": the
+        # field is masked, so it is empty whenever the user has not re-typed it.
+        updates = {
+            field: value for field, value in updates.items()
+            if not (field in secrets and not value)
+        }
+        try:
+            path = self.settings.save_env(updates)
+        except Exception as exc:
+            self.result_label.setText(t("settings.save_failed", error=str(exc)))
+            self.result_label.setStyleSheet(f"color:{theme.RED}; font-size:10px;")
+            return
+        self.result_label.setText(t("settings.saved", path=str(path)))
+        self.result_label.setStyleSheet(f"color:{theme.GREEN}; font-size:10px;")
+        # Keep the running window in step with the file it just wrote, so the
+        # next message can use the key without a restart.
+        for field, value in updates.items():
+            if hasattr(self.settings, field):
+                current = getattr(self.settings, field)
+                # bools come back from the form as "0"/"1" strings.
+                if isinstance(current, bool):
+                    value = value in ("1", "true", "yes", "on", True)
+                setattr(self.settings, field, value)
+
+    def _test_provider(self, name: str, values: Dict[str, str]):
+        """One real request, and the provider's own words if it fails."""
+        from ..config import Settings
+        from ..llm import LLMClient
+
+        probe = Settings()
+        for field, value in values.items():
+            if hasattr(probe, field) and value:
+                setattr(probe, field, value)
+        # Ollama is off unless explicitly enabled; a test is an explicit ask.
+        probe.ollama_enabled = True
+        probe.provider_order = [name]
+        client = LLMClient(probe)
+        try:
+            result = client.chat(
+                [{"role": "user", "content": "Reply with the single word: ready"}],
+                temperature=0.0, max_tokens=16,
+            )
+        except Exception as exc:
+            return False, str(exc)[:300]
+        finally:
+            try:  # a test must not leave a socket open per card
+                client.close()
+            except Exception:
+                pass
+        # `chat` returns an LLMResult: the text, plus which provider answered.
+        text = (getattr(result, "text", "") or "").strip()
+        provider = getattr(result, "provider", name)
+        return bool(text), f"{provider}: {text[:120]}"

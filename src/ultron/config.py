@@ -118,6 +118,73 @@ class Settings:
             settings.autonomy = "tiered"
         return settings
 
+    # ── persistence ─────────────────────────────────────────────────────
+    #: The settings the GUI can edit, and the environment name each one loads
+    #: from. One table, so the screen, the writer and `load()` cannot drift.
+    ENV_KEYS = {
+        "autonomy": "ULTRON_AUTONOMY",
+        "openai_api_key": "ULTRON_OPENAI_API_KEY",
+        "openai_base_url": "ULTRON_OPENAI_BASE_URL",
+        "openai_model": "ULTRON_OPENAI_MODEL",
+        "openrouter_api_key": "ULTRON_OPENROUTER_API_KEY",
+        "openrouter_model": "ULTRON_OPENROUTER_MODEL",
+        "gemini_api_key": "ULTRON_GEMINI_API_KEY",
+        "gemini_model": "ULTRON_GEMINI_MODEL",
+        "anthropic_api_key": "ULTRON_ANTHROPIC_API_KEY",
+        "anthropic_model": "ULTRON_ANTHROPIC_MODEL",
+        "ollama_base_url": "ULTRON_OLLAMA_BASE_URL",
+        "ollama_model": "ULTRON_OLLAMA_MODEL",
+        "ollama_enabled": "ULTRON_OLLAMA_ENABLED",
+    }
+
+    #: Secret fields. Written to `.env` like everything else, but never shown in
+    #: a screenshot, a log or a report — and the screen masks them.
+    SECRET_FIELDS = ("openai_api_key", "openrouter_api_key", "gemini_api_key",
+                     "anthropic_api_key")
+
+    def save_env(self, updates: Dict[str, str], env_file: Path | None = None) -> Path:
+        """Write the given settings into ``.env``, keeping everything else.
+
+        A settings screen whose "Save" only changed the running process would
+        look like it worked and be gone at the next start. The file is rewritten
+        line by line so comments, blank lines and settings this screen does not
+        know about survive — it is the user's file, not ours.
+        """
+        env_file = env_file or (project_root() / ".env")
+        wanted = {
+            self.ENV_KEYS[field]: str(value)
+            for field, value in updates.items()
+            if field in self.ENV_KEYS
+        }
+        lines: List[str] = []
+        if env_file.is_file():
+            lines = env_file.read_text(encoding="utf-8").splitlines()
+
+        seen = set()
+        out: List[str] = []
+        for line in lines:
+            key = line.split("=", 1)[0].strip() if "=" in line and not line.lstrip().startswith("#") else None
+            if key in wanted:
+                out.append(f"{key}={wanted[key]}")
+                seen.add(key)
+            else:
+                out.append(line)
+        missing = [key for key in wanted if key not in seen]
+        if missing:
+            if out and out[-1].strip():
+                out.append("")
+            out.append("# Written by the settings screen")
+            out.extend(f"{key}={wanted[key]}" for key in missing)
+
+        env_file.parent.mkdir(parents=True, exist_ok=True)
+        env_file.write_text("\n".join(out).rstrip() + "\n", encoding="utf-8")
+        # The file may hold keys; keep it to the owner.
+        try:
+            env_file.chmod(0o600)
+        except OSError:
+            pass
+        return env_file
+
     # ── introspection ───────────────────────────────────────────────────
     def available_providers(self) -> List[str]:
         """Providers that are plausibly usable right now."""

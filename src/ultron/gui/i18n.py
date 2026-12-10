@@ -169,6 +169,37 @@ STRINGS: Dict[str, Dict[str, str]] = {
     "side.refresh": {"pl": "odśwież listę", "en": "refresh the list"},
     # The filter and the badges all read manifest fields. A badge the manifest
     # cannot back is a badge that lies, so there are only these three.
+    # The settings screen. Brahma has one; this window configured itself
+    # through .env and a CLI command, which is a different product.
+    "settings.title": {"pl": "Ustawienia", "en": "Settings"},
+    "settings.open": {"pl": "ustawienia", "en": "settings"},
+    "settings.intro": {
+        "pl": "Model, klucz i poziom autonomii. Zapis trafia do pliku .env, "
+              "więc obowiązuje także po restarcie.",
+        "en": "Model, key and autonomy level. Saving writes to .env, so it "
+              "applies after a restart too.",
+    },
+    "settings.autonomy": {"pl": "AUTONOMIA", "en": "AUTONOMY"},
+    "settings.autonomy_hint": {
+        "pl": "PEŁNA działa sama; STOPNIOWA pyta o rzeczy ryzykowne; "
+              "Z POTWIERDZENIEM pyta o każdą zmianę w kodzie.",
+        "en": "FULL acts alone; TIERED asks about risky things; "
+              "WITH CONFIRMATION asks about every change to code.",
+    },
+    "settings.models": {"pl": "MODELE", "en": "MODELS"},
+    "settings.local": {"pl": "MODEL LOKALNY", "en": "LOCAL MODEL"},
+    "settings.key_placeholder": {"pl": "klucz API — zostaw puste, by nie zmieniać", "en": "API key — leave empty to keep the current one"},
+    "settings.model_placeholder": {"pl": "nazwa modelu", "en": "model name"},
+    "settings.ollama_address": {"pl": "adres lokalny, np. http://127.0.0.1:11434/v1", "en": "local address, e.g. http://127.0.0.1:11434/v1"},
+    "settings.test": {"pl": "sprawdź", "en": "test"},
+    "settings.testing": {"pl": "pytam…", "en": "asking…"},
+    "settings.test_ok": {"pl": "odpowiedział", "en": "answered"},
+    "settings.test_failed": {"pl": "nie odpowiedział", "en": "no answer"},
+    "settings.no_test": {"pl": "brak testu", "en": "no test"},
+    "settings.save": {"pl": "Zapisz", "en": "Save"},
+    "settings.cancel": {"pl": "Anuluj", "en": "Cancel"},
+    "settings.saved": {"pl": "zapisano w {path}", "en": "saved to {path}"},
+    "settings.save_failed": {"pl": "nie udało się zapisać: {error}", "en": "could not save: {error}"},
     "side.filter": {"pl": "szukaj umiejętności…", "en": "search skills…"},
     "side.count": {"pl": "{shown} z {total}", "en": "{shown} of {total}"},
     "side.no_match": {"pl": "nic nie pasuje do filtra", "en": "nothing matches the filter"},

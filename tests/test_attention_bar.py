@@ -95,7 +95,7 @@ def _load_bar():
     # no test name printed. Providing the full surface means a leak fails here,
     # named, instead of turning a job into a mystery.
     for name in ("QWidget", "QFrame", "QLabel", "QPushButton", "QCheckBox",
-                 "QLineEdit", "QSplitter", "QTabWidget", "QDialog",
+                 "QLineEdit", "QSplitter", "QTabWidget", "QDialog", "QComboBox",
                  "QMessageBox", "QProgressBar", "QListWidget",
                  "QListWidgetItem", "QTextEdit", "QScrollArea", "QHBoxLayout",
                  "QVBoxLayout", "QGridLayout", "QSizePolicy"):
@@ -384,7 +384,7 @@ def _install_stand_in():
             pass
 
     for name in ("QWidget", "QFrame", "QLabel", "QPushButton", "QCheckBox",
-                 "QLineEdit", "QSplitter", "QTabWidget", "QDialog",
+                 "QLineEdit", "QSplitter", "QTabWidget", "QDialog", "QComboBox",
                  "QMessageBox", "QProgressBar", "QListWidget",
                  "QListWidgetItem", "QTextEdit", "QScrollArea", "QHBoxLayout",
                  "QVBoxLayout", "QGridLayout", "QSizePolicy"):

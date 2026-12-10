@@ -58,6 +58,7 @@ from .widgets import (
     ActivityTrace,
     AttentionBar,
     MalfunctionBanner,
+    SettingsDialog,
     SkillList,
     StarterGrid,
     StatTile,
@@ -428,6 +429,14 @@ class UltronWindow(QMainWindow):
         # Without a visible control, `ULTRON_LANG` would be a setting only the
         # author knows about, and the window would appear to have no language
         # support at all. Changing it rewrites the open window immediately.
+        # Next to the language switch, because they answer the same question:
+        # "make this window work the way I need it to".
+        self.settings_button = QPushButton(t("settings.open"))
+        self.settings_button.setObjectName("langButton")
+        self.settings_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.settings_button.clicked.connect(self._open_settings)
+        header.addWidget(self.settings_button)
+
         self.lang_button = QPushButton(i18n.current_language().upper())
         self.lang_button.setObjectName("langButton")
         self.lang_button.setToolTip(t("app.language_tooltip"))
@@ -437,6 +446,35 @@ class UltronWindow(QMainWindow):
 
         QTimer.singleShot(1200, self._check_updates)
         return header
+
+    def _open_settings(self) -> None:
+        """Open the settings screen, and take the result if it was saved.
+
+        The dialog writes `.env` itself; what this does afterwards is make the
+        running window agree with the file — a key typed here must work on the
+        next message, not the next launch.
+        """
+        dialog = SettingsDialog(self.settings, self)
+        dialog.exec()
+        self._rebuild_client()
+        self._refresh_readiness()
+        self.no_provider_banner.setVisible(not self.settings.available_providers())
+        self.mode_label.setText(t("app.autonomy", level=self._autonomy_name()))
+        self._update_status_bar()
+
+    def _rebuild_client(self) -> None:
+        """Recreate the model client after the settings changed."""
+        try:
+            fresh = Settings.load()
+            for name in ("autonomy", "provider_order", "ollama_enabled"):
+                setattr(self.settings, name, getattr(fresh, name))
+            for field_name in Settings.ENV_KEYS:
+                if hasattr(fresh, field_name):
+                    setattr(self.settings, field_name, getattr(fresh, field_name))
+            self.llm = LLMClient(self.settings)
+            self.agent.llm = self.llm
+        except Exception:
+            pass
 
     def _on_language_clicked(self) -> None:
         """Flip the language and rebuild the window in place.

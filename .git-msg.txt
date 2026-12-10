@@ -1,12 +1,19 @@
-fix(gui): the transcript holds its cards, instead of editing a table in place
+feat(gui): a settings screen that writes the file it claims to write
 
-A step card is an HTML table, and Qt lays a table out as several document
-blocks. Every anchor scheme based on block numbers was therefore wrong: the
-"replace" rewrote one of the card's blocks and left the rest, so a finished
-card appeared nested inside its own running copy. Two fixes shipped and the
-picture showed the same defect both times, because the approach was wrong, not
-the arithmetic.
+Brahma has a settings hub and this window had `.env` plus a CLI command, which
+is a different product. The screen covers what `Settings.ENV_KEYS` lists: the
+autonomy level, a card per model provider, and the local Ollama address.
 
-The transcript now keeps an ordered list of pieces — text and step cards — and
-re-renders when one changes. A turn has a handful of pieces; being right costs
-nothing. The render check counts cards in that list, which is exact.
+The part that matters is not the layout. `Settings.save_env` rewrites `.env`
+line by line, so the user's own comments and settings this screen knows nothing
+about survive; empty key fields mean "leave my key alone", because a masked
+field is empty whenever nobody retyped it; the file is chmod 600. Saving also
+updates the running process, so a key typed here works on the next message
+rather than the next launch.
+
+Each provider card has a test button that sends one real request and reports
+the answer or the provider's own error — a key you cannot check is one you
+discover is wrong when you needed it.
+
+The render run now photographs the dialog and asserts the file was actually
+written, so the screenshot cannot show a screen that only pretends to save.
