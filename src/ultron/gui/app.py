@@ -1030,6 +1030,14 @@ class UltronWindow(QMainWindow):
 
     def _refresh_skills(self) -> None:
         self.registry.discover()
+        # The welcome panel names the sizes of the two things this program is.
+        # Passing the real numbers is the difference between a caption and a
+        # claim: the source said "16 / 25" long after it was 35 / 74.
+        if getattr(self, "welcome", None) is not None:
+            self.welcome.set_counts(
+                skills=len(self.registry.list()),
+                tools=len(getattr(self.agent, "tools", []) or []),
+            )
         # Usage comes from the same events table the audit trail reads, so the
         # sidebar cannot claim a skill was used when the log says otherwise.
         usage = self.memory.skill_usage()

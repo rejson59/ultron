@@ -629,14 +629,40 @@ class WelcomePanel(QFrame):
         # Fixed height on purpose: the panel has a fixed amount of content, and
         # letting it stretch turned a third of the window into empty black
         # space between the columns and the input row.
+        # Filled in by `set_counts` once the registry and the tool list exist.
+        # Kept on the instance so the columns can be rebuilt when it changes.
+        self._counts = {"skills": 0, "tools": 0}
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
+        # Kept so `set_counts` can rebuild it: the panel is constructed before
+        # the registry has loaded, so the counts are not known yet and "0
+        # umiejętności" is a worse first impression than any number.
+        self._columns_host = QWidget()
+        self._columns_layout = QVBoxLayout(self._columns_host)
+        self._columns_layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._columns_host)
+
+        # Inside the host, so `set_counts` can throw it away and rebuild it
+        # without touching the panel's title or readiness line.
+        self._columns_layout.addLayout(self._build_columns())
+
+        self.readiness = QLabel("")
+
+        self.readiness = QLabel("")
+        self.readiness.setWordWrap(True)
+        self.readiness.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+        layout.addWidget(self.readiness)
+
+    def _build_columns(self) -> QHBoxLayout:
+        """The three columns, built from whatever the counts are right now."""
         columns = QHBoxLayout()
         columns.setSpacing(18)
         columns.addWidget(self._column(
             t("welcome.col.can"),
-            [(t("welcome.col.can.1"), t("welcome.col.can.1.d")),
-             (t("welcome.col.can.2"), t("welcome.col.can.2.d")),
+            [(t("welcome.col.can.1", n=self._counts.get("skills", 0)),
+              t("welcome.col.can.1.d")),
+             (t("welcome.col.can.2", n=self._counts.get("tools", 0)),
+              t("welcome.col.can.2.d")),
              (t("welcome.col.can.3"), t("welcome.col.can.3.d"))],
             theme.CYAN,
         ), 1)
@@ -654,12 +680,38 @@ class WelcomePanel(QFrame):
              (t("welcome.col.wont.3"), t("welcome.col.wont.3.d"))],
             theme.AMBER,
         ), 1)
-        layout.addLayout(columns)
+        return columns
 
-        self.readiness = QLabel("")
-        self.readiness.setWordWrap(True)
-        self.readiness.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
-        layout.addWidget(self.readiness)
+    def set_counts(self, *, skills: int, tools: int) -> None:
+        """Put the real numbers in the panel, rebuilding its columns.
+
+        The panel used to claim "16 skills / 25 tools" in the source, which was
+        true on the day it was written and stayed on screen while the program
+        grew to 35 and 74. A number in a label that nobody updates is a lie
+        with a delay.
+        """
+        self._counts = {"skills": skills, "tools": tools}
+        if not hasattr(self, "_columns_host"):
+            return
+        layout = self._columns_host.layout()
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+            elif item.layout() is not None:
+                self._clear_layout(item.layout())
+        layout.addLayout(self._build_columns())
+
+    @staticmethod
+    def _clear_layout(layout) -> None:
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+            elif item.layout() is not None:
+                WelcomePanel._clear_layout(item.layout())
 
     def set_readiness(self, *, provider: str, gui: bool, can_online: bool) -> None:
         """One honest line about what is switched on right now.

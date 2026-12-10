@@ -303,12 +303,15 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "en": "target: a local path to your app, or a URL",
     },
     "welcome.col.can": {"pl": "CO POTRAFI", "en": "WHAT IT CAN DO"},
-    "welcome.col.can.1": {"pl": "16 umiejętności", "en": "16 skills"},
+    # The counts are placeholders, not words. "16 umiejętności / 25 narzędzi"
+    # was typed into the code; the program ships 35 and 74 today, and the
+    # welcome screen was advertising the number of the week it was written.
+    "welcome.col.can.1": {"pl": "{n} umiejętności", "en": "{n} skills"},
     "welcome.col.can.1.d": {
         "pl": "pliki, sieć, ekran, schowek, system",
         "en": "files, network, screen, clipboard, system",
     },
-    "welcome.col.can.2": {"pl": "25 narzędzi", "en": "25 tools"},
+    "welcome.col.can.2": {"pl": "{n} narzędzi", "en": "{n} tools"},
     "welcome.col.can.2.d": {
         "pl": "dla modelu, z prawami i audytem",
         "en": "for the model, with permissions and an audit trail",
