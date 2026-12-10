@@ -694,21 +694,23 @@ class WelcomePanel(QFrame):
         if not hasattr(self, "_columns_host"):
             return
         layout = self._columns_host.layout()
-        while layout.count():
-            item = layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
-            elif item.layout() is not None:
-                self._clear_layout(item.layout())
+        self._clear_layout(layout)
         layout.addLayout(self._build_columns())
 
     @staticmethod
     def _clear_layout(layout) -> None:
+        """Remove a layout's widgets *now*.
+
+        `deleteLater` only queues the deletion until the event loop runs, so the
+        old columns were still laid out when the new ones were added — the
+        screenshot showed two sets of the same three columns drawn on top of
+        each other. `setParent(None)` detaches immediately.
+        """
         while layout.count():
             item = layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
+                widget.setParent(None)
                 widget.deleteLater()
             elif item.layout() is not None:
                 WelcomePanel._clear_layout(item.layout())
