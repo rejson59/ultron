@@ -1,5 +1,7 @@
-fix(gui): the scrolling body of a dialog is not a light panel
+fix(gui): no control in a dark window is left with the platform's colour
 
-`QScrollArea` paints its own viewport, so the QDialog rule reached the dialog
-and not the part inside it: the settings screen came out as a light body with
-dark cards floating on it. Painted explicitly, viewport included.
+The autonomy selector was the one white control on the settings screen, and the
+body's scrollbar was a light strip down its right edge: neither had a rule, so
+Qt painted both with the default palette. Both are styled now, drop-down and
+popup included, and the scrollbar rule is general instead of only for the
+transcript and the skills list.
