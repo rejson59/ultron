@@ -46,14 +46,35 @@ jobs:
         run: |
           python scripts/gui_check.py
           cp "$GUI_REPORT" site/assets/gui-report.json
-      - name: Commit the report back
-        if: github.event_name == 'pull_request'
+      # The verdict goes into the job summary, which is readable through the
+      # API even when the log endpoint and the artifact store are not. A gate
+      # whose result cannot be read is not a gate.
+      - name: Put the verdict in the job summary
+        if: always()
+        env:
+          GUI_REPORT: ${{ runner.temp }}/gui-report.json
         run: |
-          git config user.name "ultron-ci"
-          git config user.email "ci@ultron.local"
-          git add site/assets/gui-report.json
-          git diff --staged --quiet || git commit -m "CI: raport języków GUI"
-          git push
+          python - <<'PY'
+          import json, os
+          path = os.environ.get("GUI_REPORT")
+          summary = os.environ.get("GITHUB_STEP_SUMMARY", "/dev/null")
+          try:
+              report = json.load(open(path, encoding="utf-8"))
+          except Exception as exc:
+              with open(summary, "a", encoding="utf-8") as out:
+                  out.write(f"## GUI language report\n\nNie udało się wczytać raportu: {exc}\n")
+              raise SystemExit(0)
+          lines = ["## GUI language report", "",
+                   f"- PL: **{report['pl']['count']}** widocznych napisów",
+                   f"- EN: **{report['en']['count']}** widocznych napisów",
+                   f"- verdict: **{report['verdict']}**", ""]
+          if report["shared"]:
+              lines.append("### Identyczne w obu językach (błąd)")
+              lines += [f"- `{item}`" for item in report["shared"]]
+          with open(summary, "a", encoding="utf-8") as out:
+              out.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY
       # Uploaded even when the comparison below fails: a gate that hides its
       # own evidence is a gate you have to re-run to debug.
       - uses: actions/upload-artifact@v4
