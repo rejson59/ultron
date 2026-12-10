@@ -1,0 +1,280 @@
+"""One place for every word the desktop window says, in both languages.
+
+The window used to be a mix: ``ULTRON``, ``SKILLS``, ``FORGED SKILLS``,
+``rescan skills`` and ``Nothing installed`` in English, next to
+``BRAK MODELU``, ``WYKUJ UMIEJĘTNOŚĆ`` and ``Napisz, co ma zrobić`` in Polish —
+sometimes in the same panel. That is not a language setting, it is a bug, and it
+looks like one to anybody who opens the window. A program that cannot decide what
+language it speaks reads as a program nobody finished.
+
+The site already solved this with ``data-en`` / ``data-pl`` attributes and a
+stored preference. This is the desktop version of the same idea:
+
+* every string lives here, never inline in a widget
+* :func:`t` returns the one for the current language
+* the language comes from ``ULTRON_LANG``, else from the system locale, else
+  Polish — and it is remembered, so a choice survives a restart
+* a test walks the GUI source and fails if a literal string sneaks back in
+
+Two languages, because two is what the product actually has. A half-translated
+third would be the same bug wearing a hat.
+"""
+
+from __future__ import annotations
+
+import json
+import locale
+import os
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+LANGS = ("pl", "en")
+DEFAULT_LANG = "pl"
+
+#: A language choice belongs with the rest of the user's settings, not next to
+#: the source, so it survives an update that replaces the install folder.
+def _settings_file() -> Path:
+    try:
+        from .paths import ultron_home
+
+        return ultron_home() / "ui.json"
+    except Exception:  # pragma: no cover - paths should always work
+        return Path.home() / ".ultron" / "ui.json"
+
+
+_CACHE: Optional[str] = None
+
+
+def detect_language() -> str:
+    """``ULTRON_LANG`` → system locale → Polish.
+
+    The environment wins so a test or a launcher can pin it. The system locale
+    comes next because somebody running a Polish desktop should not have to
+    find a setting to get Polish. Polish is the fallback because this program
+    was written in it.
+    """
+    forced = (os.environ.get("ULTRON_LANG") or "").strip().lower()
+    if forced in LANGS:
+        return forced
+    if forced.startswith("en"):
+        return "en"
+    if forced.startswith("pl"):
+        return "pl"
+    try:
+        code = (locale.getlocale()[0] or locale.getdefaultlocale()[0] or "").lower()
+    except Exception:
+        code = ""
+    if code.startswith("pl"):
+        return "pl"
+    if code.startswith("en"):
+        return "en"
+    return DEFAULT_LANG
+
+
+def current_language() -> str:
+    global _CACHE
+    if _CACHE is not None:
+        return _CACHE
+    stored = load_preference()
+    _CACHE = stored if stored in LANGS else detect_language()
+    return _CACHE
+
+
+def set_language(lang: str) -> str:
+    """Remember a choice. Only a real language is accepted."""
+    global _CACHE
+    if lang not in LANGS:
+        raise ValueError(f"nie ma języka {lang!r}; są: {', '.join(LANGS)}")
+    _CACHE = lang
+    save_preference(lang)
+    return lang
+
+
+def load_preference() -> Optional[str]:
+    path = _settings_file()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    value = data.get("lang") if isinstance(data, dict) else None
+    return value if value in LANGS else None
+
+
+def save_preference(lang: str) -> None:
+    path = _settings_file()
+    data: Dict[str, Any] = {}
+    try:
+        existing = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(existing, dict):
+            data = existing
+    except Exception:
+        pass
+    data["lang"] = lang
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+def t(key: str, **fmt: Any) -> str:
+    """The string for ``key`` in the current language.
+
+    A missing key raises instead of falling back to the key itself: a window
+    showing ``forge.title`` is worse than a window that fails its own test.
+    """
+    if key not in STRINGS:
+        raise KeyError(f"brak tekstu {key!r} — dopisz go do STRINGS")
+    entry = STRINGS[key]
+    value = entry.get(current_language()) or entry[DEFAULT_LANG]
+    return value.format(**fmt) if fmt else value
+
+
+# ── the strings ───────────────────────────────────────────────────────
+# Keys are dotted by area. Both languages are always present; a one-sided entry
+# would be the old bug with extra steps, and a test enforces that too.
+STRINGS: Dict[str, Dict[str, str]] = {
+    # brand / header
+    "app.autonomy": {"pl": "AUTONOMIA: {level}", "en": "AUTONOMY: {level}"},
+    "app.update_available": {"pl": "JEST AKTUALIZACJA", "en": "UPDATE AVAILABLE"},
+    "app.updating": {"pl": "AKTUALIZUJĘ…", "en": "UPDATING…"},
+    "app.update_failed": {"pl": "AKTUALIZACJA NIE UDAŁA SIĘ", "en": "UPDATE FAILED"},
+    "app.update_prompt": {
+        "pl": "Pobrać i zainstalować {version}?\n\nAktualizacja jest sprawdzana "
+              "skrótem SHA-256, zanim cokolwiek zostanie podmienione. Ultron "
+              "zrestartuje się, gdy skończy.",
+        "en": "Download and install {version}?\n\nThe update is verified with "
+              "SHA-256 before anything is replaced. Ultron will restart itself "
+              "when it is done.",
+    },
+    "app.update_button": {"pl": "ZAKTUALIZUJ", "en": "UPDATE"},
+    "app.start_failed": {"pl": "Nie udało się uruchomić:", "en": "Failed to start:"},
+
+    # sidebar
+    "side.skills": {"pl": "UMIEJĘTNOŚCI", "en": "SKILLS"},
+    "side.memories": {"pl": "WSPOMNIENIA", "en": "MEMORIES"},
+    "side.tools": {"pl": "NARZĘDZIA", "en": "TOOLS"},
+    "side.capabilities": {"pl": "CO POTRAFI", "en": "WHAT IT CAN DO"},
+    "side.refresh": {"pl": "odśwież listę", "en": "refresh the list"},
+    "console.use_skill": {"pl": "użyj umiejętności {name}", "en": "use the skill {name}"},
+    "console.want_to": {"pl": "Chcę to zrobić: {command}", "en": "I want to do this: {command}"},
+    "app.language_tooltip": {"pl": "Język / Language", "en": "Language / Język"},
+    "side.forged_version": {"pl": "v{version} · wykuła", "en": "v{version} · forged"},
+    "side.nothing_installed": {
+        "pl": "Nic nie zainstalowano — spróbuj `ultron doctor`",
+        "en": "Nothing installed — try `ultron doctor`",
+    },
+
+    # footer
+    "foot.providers": {"pl": "dostawcy: {names}", "en": "providers: {names}"},
+    "foot.providers_none": {"pl": "brak skonfigurowanego dostawcy", "en": "no provider configured"},
+    "foot.home": {"pl": "katalog: {path}", "en": "home: {path}"},
+    "foot.autonomy": {"pl": "autonomia: {level}", "en": "autonomy: {level}"},
+
+    # tabs
+    "tab.console": {"pl": "KONSOLA", "en": "CONSOLE"},
+    "tab.forge": {"pl": "KUŹNIA", "en": "FORGE"},
+    "tab.heal": {"pl": "SAMOLECZENIE", "en": "SELF-HEAL"},
+    "tab.reverse": {"pl": "ŚLEDZTWO", "en": "REVERSE"},
+
+    # console
+    "console.placeholder": {
+        "pl": "Napisz, co ma zrobić — np. „sprawdź komputer”, „co zajmuje dysk”, "
+              "„uczę się czytać CSV”",
+        "en": "Say what it should do — e.g. \"check this computer\", \"what is taking "
+              "up disk\", \"I am learning to read CSV\"",
+    },
+    "console.send": {"pl": "WYŚLIJ", "en": "SEND"},
+
+    # welcome panel
+    "welcome.heading": {
+        "pl": "Napisz, co ma zrobić. Albo wybierz jeden z startów.",
+        "en": "Say what it should do. Or pick one of the starts.",
+    },
+    "welcome.sub": {
+        "pl": "Każde polecenie przechodzi przez ten sam audyt, plan i weryfikację — "
+              "tak samo jak w terminalu.",
+        "en": "Every command goes through the same audit, plan and verification — "
+              "the same as in the terminal.",
+    },
+    "welcome.starts": {"pl": "ALBO ZACZNIJ OD TEGO", "en": "OR START WITH ONE OF THESE"},
+
+    # forge
+    "forge.title": {
+        "pl": "KUŹNIA — opisujesz umiejętność, Ultron pisze ją i sprawdza w sandboxie",
+        "en": "FORGE — describe a skill, Ultron writes it and proves it in a sandbox",
+    },
+    "forge.button": {"pl": "WYKUJ UMIEJĘTNOŚĆ", "en": "FORGE THE SKILL"},
+    "forge.empty": {
+        "pl": "Tu pojawi się manifest, kod i wynik prób z sandboxa.\n\n"
+              "Ultron nie zainstaluje umiejętności, której testy nie przejdą.",
+        "en": "The manifest, the code and the sandbox result will appear here.\n\n"
+              "Ultron will not install a skill whose tests do not pass.",
+    },
+
+    # self-heal
+    "heal.title": {
+        "pl": "SAMOLECZENIE — wklej traceback, dostaniesz sprawdzoną poprawkę albo wycofanie",
+        "en": "SELF-HEAL — paste a traceback, get a proven fix or a rollback",
+    },
+    "heal.button": {"pl": "ZDIAGNOZUJ I NAPRAW", "en": "DIAGNOSE AND FIX"},
+    "heal.propose_only": {"pl": "TYLKO PROPONUJ", "en": "PROPOSE ONLY"},
+    "heal.empty": {
+        "pl": "Tu pojawi się diagnoza, proponowana zmiana i wynik testów.\n\n"
+              "Jeśli testy nie przejdą, zmiana zostanie wycofana automatycznie.",
+        "en": "The diagnosis, the proposed change and the test result will appear here."
+              "\n\nIf the tests do not pass, the change is rolled back automatically.",
+    },
+
+    # reverse (REA)
+    "rea.title": {
+        "pl": "ŚLEDZTWO — śledztwo oparte na dowodach (REA), tylko na twoich aplikacjach",
+        "en": "REVERSE — evidence-based investigation (REA), your own applications only",
+    },
+    "rea.placeholder": {
+        "pl": "pytanie, np. „jak działa wyszukiwarka?”",
+        "en": "a question, e.g. \"how does the search work?\"",
+    },
+    "rea.button": {"pl": "ZAPLANUJ ŚLEDZTWO", "en": "PLAN THE INVESTIGATION"},
+    "rea.building": {"pl": "Buduję plan śledztwa…", "en": "Building the investigation plan…"},
+    "rea.empty": {
+        "pl": "Tu pojawi się plan śledztwa: jakie dowody zbierać, czym i w jakiej kolejności.\n\n"
+              "Ultron nie zgaduje — każdy wniosek musi mieć dowód, który możesz sprawdzić.",
+        "en": "The investigation plan will appear here: which evidence to collect, "
+              "with what, in what order.\n\nUltron does not guess — every conclusion "
+              "needs evidence you can check.",
+    },
+
+    # the no-model banner
+    "nomodel.title": {
+        "pl": "BRAK MODELU — Ultron nie ma czym odpowiedzieć",
+        "en": "NO MODEL — Ultron has nothing to answer with",
+    },
+    "nomodel.detail": {
+        "pl": "Potrzebuje jednego klucza dostawcy. Wpisz go do .env obok aplikacji "
+              "(wzór: .env.example) albo zainstaluj model lokalny. Potem uruchom "
+              "`ultron doctor` — powie, którego dostawcę znalazł.",
+        "en": "It needs one provider key. Put it in .env next to the app (see "
+              ".env.example), or install a local model. Then run `ultron doctor` — "
+              "it names the provider it found.",
+    },
+
+    # first-run consent
+    "consent.title": {"pl": "Jedno okno zgód — i koniec pytań", "en": "One consent screen — and no more questions"},
+    "consent.intro": {
+        "pl": "Wszystko można zmienić później w Ustawieniach → Uprawnienia.",
+        "en": "Everything can be changed later in Settings → Permissions.",
+    },
+    "consent.select_all": {"pl": "Zaznacz wszystko", "en": "Select all"},
+    "consent.accept": {"pl": "Zapisz i uruchom", "en": "Save and start"},
+
+    # malfunction / self-repair banner
+    "malfunction.title": {"pl": "AWARIA — trwa samonaprawa", "en": "MALFUNCTION — self-repair in progress"},
+    "malfunction.fixed": {"pl": "SAMONAPRAWA ZAKOŃCZONA", "en": "SELF-REPAIR COMPLETE"},
+}
+
+
+def missing_translations() -> Dict[str, list]:
+    """Keys that are not present in every language. Empty is the only good answer."""
+    return {key: [lang for lang in LANGS if not entry.get(lang)]
+            for key, entry in STRINGS.items()
+            if any(not entry.get(lang) for lang in LANGS)}

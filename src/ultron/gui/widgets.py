@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
 )
 
 from . import theme
+from .i18n import t
 
 
 class StatTile(QFrame):
@@ -58,7 +59,7 @@ class SkillCard(QFrame):
         layout.setSpacing(3)
         title = QLabel(name.replace("_", " "))
         title.setStyleSheet(f"color:{theme.TEXT}; font-size:13px; font-weight:600;")
-        meta = QLabel(f"v{version} · forged")
+        meta = QLabel(t("side.forged_version", version=version))
         meta.setStyleSheet(f"color:{theme.CYAN}; font-size:9px; letter-spacing:1px;")
         desc = QLabel(description)
         desc.setWordWrap(True)
@@ -252,7 +253,7 @@ class MalfunctionBanner(QFrame):
         )
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 10, 14, 10)
-        self.title = QLabel("MALFUNCTION — self-repair in progress")
+        self.title = QLabel(t("malfunction.title"))
         self.title.setStyleSheet(f"color:{theme.RED}; font-weight:700; font-size:12px; letter-spacing:1px;")
         self.detail = QLabel("")
         self.detail.setWordWrap(True)
@@ -278,7 +279,7 @@ class MalfunctionBanner(QFrame):
     def finish(self, detail: str) -> None:
         self.bar.setValue(100)
         self.detail.setText(detail)
-        self.title.setText("SELF-REPAIR COMPLETE")
+        self.title.setText(t("malfunction.fixed"))
 
 
 class SkillRow(QWidget):
@@ -328,7 +329,7 @@ class SkillList(QListWidget):
     def populate(self, skills: List[Any]) -> None:
         self.clear()
         if not skills:
-            item = QListWidgetItem("Nothing installed — try `ultron doctor`")
+            item = QListWidgetItem(t("side.nothing_installed"))
             item.setForeground(Qt.GlobalColor.gray)
             self.addItem(item)
             return
@@ -372,12 +373,11 @@ class WelcomePanel(QFrame):
         layout.setContentsMargins(22, 18, 22, 18)
         layout.setSpacing(14)
 
-        heading = QLabel("Napisz, co ma zrobić. Albo wybierz jeden z startów.")
+        heading = QLabel(t("welcome.heading"))
         heading.setStyleSheet(f"color:{theme.TEXT}; font-size:15px; font-weight:600;")
         layout.addWidget(heading)
         sub = QLabel(
-            "Każde polecenie przechodzi przez ten sam audyt, plan i weryfikację — "
-            "tak samo jak w terminalu."
+            t("welcome.sub")
         )
         sub.setWordWrap(True)
         sub.setStyleSheet(f"color:{theme.MUTED}; font-size:11px;")
@@ -473,7 +473,7 @@ class StarterGrid(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(8)
 
-        head = QLabel("ALBO ZACZNIJ OD TEGO")
+        head = QLabel(t("welcome.starts"))
         head.setStyleSheet(f"color:{theme.MUTED}; font-size:9px; letter-spacing:2px;")
         outer.addWidget(head)
 

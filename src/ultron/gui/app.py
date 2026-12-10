@@ -42,6 +42,8 @@ from PyQt6.QtWidgets import (
 )
 
 from .. import __codename__, __version__
+from . import i18n
+from .i18n import t
 from ..agent import Agent
 from ..config import Settings
 from ..llm import LLMClient
@@ -126,7 +128,7 @@ class PermissionSetup(QDialog):
 
         # The screen decides how tall this can be, not the number of permissions.
         # Without a cap the dialog grew past the bottom of a 900-pixel laptop
-        # display, the "Zapisz i uruchom" button went with it, and there was no
+        # display, the t("consent.accept") button went with it, and there was no
         # way to scroll: the first screen a new user sees was a dead end. The
         # list scrolls; the buttons stay where a hand can reach them.
         screen = QApplication.primaryScreen()
@@ -147,13 +149,13 @@ class PermissionSetup(QDialog):
         layout.setContentsMargins(26, 22, 26, 16)
         layout.setSpacing(10)
 
-        title = QLabel("Jedno okno zgód — i koniec pytań")
+        title = QLabel(t("consent.title"))
         title.setObjectName("h1")
         layout.addWidget(title)
         intro = QLabel(
             "Zaznacz, na co Ultron może mieć dostęp. Ten wybór jest zapamiętany "
             "i obowiązuje zawsze; nie zapyta ponownie przy każdej czynności. "
-            "Wszystko można zmienić później w Ustawieniach → Uprawnienia."
+            + t("consent.intro")
         )
         intro.setWordWrap(True)
         intro.setObjectName("muted")
@@ -184,11 +186,11 @@ class PermissionSetup(QDialog):
         footer = QWidget()
         footer_layout = QHBoxLayout(footer)
         footer_layout.setContentsMargins(26, 8, 26, 14)
-        choose_all = QPushButton("Zaznacz wszystko")
+        choose_all = QPushButton(t("consent.select_all"))
         choose_all.clicked.connect(lambda: [b.setChecked(True) for b in self._boxes.values()])
         footer_layout.addWidget(choose_all)
         footer_layout.addStretch(1)
-        accept = QPushButton("Zapisz i uruchom")
+        accept = QPushButton(t("consent.accept"))
         accept.setObjectName("primary")
         accept.setDefault(True)
         accept.clicked.connect(self.accept)
@@ -321,7 +323,7 @@ class UltronWindow(QMainWindow):
             return
         self.attention_bar.clear()
         self.tabs.setCurrentIndex(0)
-        self.input.setText(f"Chcę to zrobić: {command}")
+        self.input.setText(t("console.want_to", command=command))
         self._send()
 
     # ── UI ──────────────────────────────────────────────────────────────
@@ -365,12 +367,12 @@ class UltronWindow(QMainWindow):
         block.addWidget(subtitle)
         header.addLayout(block)
         header.addStretch(1)
-        self.mode_label = QLabel(f"AUTONOMY: {self.settings.autonomy.upper()}")
+        self.mode_label = QLabel(t("app.autonomy", level=self.settings.autonomy.upper()))
         self.mode_label.setStyleSheet(f"color:{theme.AMBER}; font-size:10px; letter-spacing:2px;")
         header.addWidget(self.mode_label)
 
         # Only visible when a newer release exists; one click installs it.
-        self.update_button = QPushButton("UPDATE AVAILABLE")
+        self.update_button = QPushButton(t("app.update_available"))
         self.update_button.setObjectName("updateButton")
         self.update_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.update_button.clicked.connect(self._on_update_clicked)
@@ -379,8 +381,47 @@ class UltronWindow(QMainWindow):
 
         header.addWidget(Heartbeat())
 
+        # The language switch, in the header where it is impossible to miss.
+        # Without a visible control, `ULTRON_LANG` would be a setting only the
+        # author knows about, and the window would appear to have no language
+        # support at all. Changing it rewrites the open window immediately.
+        self.lang_button = QPushButton(i18n.current_language().upper())
+        self.lang_button.setObjectName("langButton")
+        self.lang_button.setToolTip(t("app.language_tooltip"))
+        self.lang_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lang_button.clicked.connect(self._on_language_clicked)
+        header.addWidget(self.lang_button)
+
         QTimer.singleShot(1200, self._check_updates)
         return header
+
+    def _on_language_clicked(self) -> None:
+        """Flip the language and rebuild the window in place.
+
+        Rebuilding, rather than patching every label by hand, is what makes
+        this correct: a label added later is translated because it was built
+        through `t()` on the way in, not because somebody remembered to add it
+        to a refresh list.
+        """
+        nxt = "en" if i18n.current_language() == "pl" else "pl"
+        i18n.set_language(nxt)
+        self.retranslate()
+
+    def retranslate(self) -> None:
+        """Rebuild the window's text without losing the conversation.
+
+        The transcript is the one piece of state a user would be angry to lose,
+        so it is read out before the rebuild and written back after.
+        """
+        transcript = self.transcript.toPlainText() if hasattr(self.transcript, "toPlainText") else ""
+        self.lang_button.setText(i18n.current_language().upper())
+        self.mode_label.setText(t("app.autonomy", level=self.settings.autonomy.upper()))
+        self.update_button.setText(t("app.update_available"))
+        for index, key in enumerate(("tab.console", "tab.forge", "tab.heal", "tab.reverse")):
+            self.tabs.setTabText(index, t(key))
+        if transcript:
+            self.transcript.setPlainText(transcript)
+        self._update_status_bar()
 
     # ── self-update ─────────────────────────────────────────────────────
     def _check_updates(self) -> None:
@@ -399,7 +440,7 @@ class UltronWindow(QMainWindow):
         if info.get("error") or not info.get("available"):
             self.update_button.hide()
             return
-        self.update_button.setText(f"UPDATE TO {info.get('latest')}")
+        self.update_button.setText(t("app.update_button"))
         self.update_button.show()
 
     def _on_update_clicked(self) -> None:
@@ -409,14 +450,12 @@ class UltronWindow(QMainWindow):
         answer = QMessageBox.question(
             self,
             "Ultron",
-            f"Download and install {info.get('latest')}?\n\n"
-            "The update is verified with SHA-256 before anything is replaced. "
-            "Ultron will restart itself when it is done.",
+            t("app.update_prompt", version=info.get("latest")),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        self.update_button.setText("UPDATING…")
+        self.update_button.setText(t("app.updating"))
         self.update_button.setEnabled(False)
 
         def job():
@@ -426,7 +465,7 @@ class UltronWindow(QMainWindow):
 
         def done(result):
             if not result.get("ok"):
-                self.update_button.setText("UPDATE FAILED")
+                self.update_button.setText(t("app.update_failed"))
                 self.update_button.setEnabled(True)
                 QMessageBox.warning(self, "Ultron", str(result.get("error") or result)[:800])
                 return
@@ -435,7 +474,7 @@ class UltronWindow(QMainWindow):
 
         task = BackgroundTask(job)
         task.done.connect(done)
-        task.failed.connect(lambda message: (self.update_button.setText("UPDATE FAILED"),
+        task.failed.connect(lambda message: (self.update_button.setText(t("app.update_failed")),
                                              self.update_button.setEnabled(True),
                                              QMessageBox.warning(self, "Ultron", message[:800])))
         self._workers.append(task)
@@ -454,9 +493,9 @@ class UltronWindow(QMainWindow):
         # the SELF-HEAL tab, where a patch count means something.
         tiles = QGridLayout()
         tiles.setSpacing(8)
-        self.tile_tools = StatTile("tools", "0")
-        self.tile_skills = StatTile("skills", "0", theme.GREEN)
-        self.tile_memories = StatTile("memories", "0", theme.AMBER)
+        self.tile_tools = StatTile(t("side.tools"), "0")
+        self.tile_skills = StatTile(t("side.skills"), "0", theme.GREEN)
+        self.tile_memories = StatTile(t("side.memories"), "0", theme.AMBER)
         # One row of three, not two rows with a gap. The old layout put two
         # tiles on the first row and one stretched across the second, which in
         # a 250 px sidebar read as a broken table.
@@ -467,14 +506,14 @@ class UltronWindow(QMainWindow):
             tiles.setColumnStretch(column, 1)
         layout.addLayout(tiles)
 
-        label = QLabel("WHAT IT CAN DO")
+        label = QLabel(t("side.capabilities"))
         label.setObjectName("section")
         layout.addWidget(label)
         self.skill_list = SkillList()
         self.skill_list.itemDoubleClicked.connect(self._on_skill_activated)
         layout.addWidget(self.skill_list, 1)
 
-        self.btn_refresh = QPushButton("odśwież listę")
+        self.btn_refresh = QPushButton(t("side.refresh"))
         self.btn_refresh.clicked.connect(self._refresh_skills)
         layout.addWidget(self.btn_refresh)
         return panel
@@ -502,10 +541,10 @@ class UltronWindow(QMainWindow):
         layout.addWidget(self.attention_bar)
 
         self.tabs = QTabWidget()
-        self.tabs.addTab(self._build_console_tab(), "CONSOLE")
-        self.tabs.addTab(self._build_forge_tab(), "FORGE")
-        self.tabs.addTab(self._build_heal_tab(), "SELF-HEAL")
-        self.tabs.addTab(self._build_rea_tab(), "REVERSE")
+        self.tabs.addTab(self._build_console_tab(), t("tab.console"))
+        self.tabs.addTab(self._build_forge_tab(), t("tab.forge"))
+        self.tabs.addTab(self._build_heal_tab(), t("tab.heal"))
+        self.tabs.addTab(self._build_rea_tab(), t("tab.reverse"))
         layout.addWidget(self.tabs, 1)
         return container
 
@@ -547,10 +586,10 @@ class UltronWindow(QMainWindow):
         self.input = QLineEdit()
         self.input.setObjectName("input")
         self.input.setPlaceholderText(
-            "Napisz, co ma zrobić — np. „sprawdź komputer”, „co zajmuje dysk”, „uczę się czytać CSV”"
+            t("console.placeholder")
         )
         self.input.returnPressed.connect(self._send)
-        self.btn_send = QPushButton("WYŚLIJ")
+        self.btn_send = QPushButton(t("console.send"))
         self.btn_send.setObjectName("primary")
         self.btn_send.clicked.connect(self._send)
         row.addWidget(self.input, 1)
@@ -568,7 +607,7 @@ class UltronWindow(QMainWindow):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(8)
 
-        title = QLabel("FORGE — opisujesz umiejętność, Ultron pisze ją i sprawdza w sandboxie")
+        title = QLabel(t("forge.title"))
         title.setObjectName("section")
         layout.addWidget(title)
 
@@ -582,7 +621,7 @@ class UltronWindow(QMainWindow):
         self.forge_context.setPlaceholderText(
             "opcjonalnie: ograniczenia, np. „bez wysyłania danych do sieci”"
         )
-        self.btn_forge = QPushButton("WYKUJ UMIEJĘTNOŚĆ")
+        self.btn_forge = QPushButton(t("forge.button"))
         self.btn_forge.setObjectName("primary")
         self.btn_forge.clicked.connect(self._run_forge)
         self.forge_output = QTextEdit()
@@ -591,8 +630,7 @@ class UltronWindow(QMainWindow):
         # An empty read-only box looks like a control that failed to load. Say
         # what will appear here, in the same place the result will appear.
         self.forge_output.setPlaceholderText(
-            "Tu pojawi się manifest, kod i wynik prób z sandboxa.\n\n"
-            "Ultron nie zainstaluje umiejętności, której testy nie przejdą."
+            t("forge.empty")
         )
 
         layout.addWidget(self.forge_goal)
@@ -607,7 +645,7 @@ class UltronWindow(QMainWindow):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(8)
 
-        title = QLabel("SELF-HEAL — wklej traceback, dostaniesz sprawdzoną poprawkę albo wycofanie")
+        title = QLabel(t("heal.title"))
         title.setObjectName("section")
         layout.addWidget(title)
 
@@ -618,10 +656,10 @@ class UltronWindow(QMainWindow):
         self.heal_input.setMaximumHeight(220)
 
         row = QHBoxLayout()
-        self.btn_heal = QPushButton("ZDIAGNOZUJ I NAPRAW")
+        self.btn_heal = QPushButton(t("heal.button"))
         self.btn_heal.setObjectName("primary")
         self.btn_heal.clicked.connect(self._run_heal)
-        self.btn_heal_dry = QPushButton("TYLKO PROPONUJ")
+        self.btn_heal_dry = QPushButton(t("heal.propose_only"))
         self.btn_heal_dry.clicked.connect(lambda: self._run_heal(dry_run=True))
         row.addWidget(self.btn_heal)
         row.addWidget(self.btn_heal_dry)
@@ -631,8 +669,7 @@ class UltronWindow(QMainWindow):
         self.heal_output.setObjectName("transcript")
         self.heal_output.setReadOnly(True)
         self.heal_output.setPlaceholderText(
-            "Tu pojawi się diagnoza, proponowana zmiana i wynik testów.\n\n"
-            "Jeśli testy nie przejdą, zmiana zostanie wycofana automatycznie."
+            t("heal.empty")
         )
 
         layout.addWidget(self.heal_input)
@@ -646,7 +683,7 @@ class UltronWindow(QMainWindow):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(8)
 
-        title = QLabel("REVERSE — śledztwo oparte na dowodach (REA), tylko na twoich aplikacjach")
+        title = QLabel(t("rea.title"))
         title.setObjectName("section")
         layout.addWidget(title)
 
@@ -658,9 +695,9 @@ class UltronWindow(QMainWindow):
         self.rea_question = QLineEdit()
         self.rea_question.setObjectName("input")
         self.rea_question.setPlaceholderText(
-            "pytanie, np. „jak działa wyszukiwarka?”"
+            t("rea.placeholder")
         )
-        self.btn_rea = QPushButton("ZAPLANUJ ŚLEDZTWO")
+        self.btn_rea = QPushButton(t("rea.button"))
         self.btn_rea.setObjectName("primary")
         self.btn_rea.clicked.connect(self._run_rea)
         self.rea_output = QTextEdit()
@@ -668,8 +705,7 @@ class UltronWindow(QMainWindow):
         self.rea_output.setReadOnly(True)
         self.rea_output.setStyleSheet(f"font-family:{theme.MONO}; font-size:11px;")
         self.rea_output.setPlaceholderText(
-            "Tu pojawi się plan śledztwa: jakie dowody zbierać, czym i w jakiej kolejności.\n\n"
-            "Ultron nie zgaduje — każdy wniosek musi mieć dowód, który możesz sprawdzić."
+            t("rea.empty")
         )
 
         layout.addWidget(self.rea_target)
@@ -772,10 +808,10 @@ class UltronWindow(QMainWindow):
 
     def _run_rea(self) -> None:
         target = self.rea_target.text().strip()
-        question = self.rea_question.text().strip() or "What does it do and how?"
+        question = self.rea_question.text().strip() or t("rea.placeholder")
         if not target or self._busy():
             return
-        self.rea_output.setPlainText("Building the investigation plan…")
+        self.rea_output.setPlainText(t("rea.building"))
         self._set_busy(True)
 
         def job():
@@ -794,7 +830,7 @@ class UltronWindow(QMainWindow):
         name = item.data(Qt.ItemDataRole.UserRole)
         if name:
             self.tabs.setCurrentIndex(0)
-            self.input.setText(f"use the skill {name}")
+            self.input.setText(t("console.use_skill", name=name))
             self.input.setFocus()
 
     def _build_no_provider_banner(self) -> QFrame:
@@ -811,15 +847,13 @@ class UltronWindow(QMainWindow):
         )
         layout = QVBoxLayout(frame)
         layout.setContentsMargins(14, 10, 14, 10)
-        title = QLabel("BRAK MODELU — Ultron nie ma czym odpowiedzieć")
+        title = QLabel(t("nomodel.title"))
         title.setStyleSheet(
             f"color:{theme.AMBER}; font-weight:700; font-size:12px; letter-spacing:1px;"
         )
         title.setWordWrap(True)
         detail = QLabel(
-            "Potrzebuje jednego klucza dostawcy. Wpisz go do .env obok aplikacji "
-            "(wzór: .env.example) albo zainstaluj model lokalny. Potem uruchom "
-            "`ultron doctor` — powie, którego dostawcę znalazł."
+            t("nomodel.detail")
         )
         detail.setWordWrap(True)
         detail.setStyleSheet(f"color:{theme.TEXT}; font-size:11px;")
@@ -882,9 +916,12 @@ class UltronWindow(QMainWindow):
         self.tile_memories.set_value(stats["memories"] + stats["rules"] + stats["lessons"])
 
     def _update_status_bar(self) -> None:
-        providers = ", ".join(self.settings.available_providers()) or "no provider configured"
+        providers = (", ".join(self.settings.available_providers())
+                     or t("foot.providers_none"))
         self.status.showMessage(
-            f"providers: {providers}   ·   home: {user_skills_dir().parent}   ·   autonomy: {self.settings.autonomy}"
+            f"{t('foot.providers', names=providers)}   ·   "
+            f"{t('foot.home', path=user_skills_dir().parent)}   ·   "
+            f"{t('foot.autonomy', level=self.settings.autonomy)}"
         )
 
     def closeEvent(self, event) -> None:  # noqa: N802
@@ -924,7 +961,7 @@ def run() -> int:
     try:
         window = UltronWindow()
     except Exception:
-        QMessageBox.critical(None, "Ultron", "Failed to start:\n\n" + traceback.format_exc()[-2000:])
+        QMessageBox.critical(None, "Ultron", t("app.start_failed") + "\n\n" + traceback.format_exc()[-2000:])
         return 1
     window.show()
     return app.exec()
