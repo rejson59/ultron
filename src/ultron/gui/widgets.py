@@ -345,6 +345,23 @@ class SkillRow(QWidget):
             desc.setWordWrap(True)
             desc.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
             layout.addWidget(desc)
+            self._desc = desc
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 - Qt's spelling
+        # Without this, `sizeHint()` reports the *unwrapped* description height,
+        # the list gives every row one fixed slot, and the text is cut off
+        # mid-sentence — which is what the sidebar showed: lines that ended in
+        # the middle of a word.
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 - Qt's spelling
+        if not getattr(self, "_desc", None):
+            return self.sizeHint().height()
+        inner = max(width - 20, 60)  # the row's own 10 px margins, both sides
+        text_height = self._desc.heightForWidth(inner)
+        if text_height <= 0:
+            return self.sizeHint().height()
+        return self.sizeHint().height() - self._desc.sizeHint().height() + text_height
 
 
 class SkillList(QListWidget):
@@ -379,7 +396,11 @@ class SkillList(QListWidget):
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, manifest.name)
             item.setToolTip(getattr(manifest, "description", "") or manifest.name)
-            item.setSizeHint(row.sizeHint())
+            # The width is known here (the sidebar is a fixed column), so the
+            # wrapped height can be asked for directly.
+            width = self.viewport().width() or self.width() or 220
+            item.setSizeHint(row.sizeHint().expandedTo(
+                row.sizeHint().__class__(width, row.heightForWidth(width))))
             self.addItem(item)
             self.setItemWidget(item, row)
 
