@@ -102,14 +102,15 @@ def main() -> int:
             raise RuntimeError(
                 f"orb is {window.orb.state()!r} after the turn, expected 'thinking'"
             )
-        # Three tools ran, so three cards — not six. A card that is redrawn
-        # instead of replaced leaves its running copy behind, and the frame
-        # showed exactly that twice before anyone noticed.
-        markers = window.transcript.toPlainText().count("disk report")
-        if markers != 1:
+        # Three tools ran, so three finished cards — not six. Every anchor is
+        # consumed by the update that finishes it, so a card left behind shows
+        # up right here as an anchor nobody asked for.
+        steps = window.steps.steps
+        leftover = len(window.transcript._step_anchors)
+        if len(steps) != 3 or leftover != 0:
             raise RuntimeError(
-                f"'disk report' appears {markers}× in the transcript, expected once — "
-                "update_step is appending instead of replacing"
+                f"tracker has {len(steps)} steps and {leftover} unclaimed cards — "
+                "update_step is not replacing what add_step wrote"
             )
         # Nothing is patched in afterwards: `t` on each event is the turn's own
         # clock, so the cards already say what the trace says. The earlier

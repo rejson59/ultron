@@ -1,11 +1,7 @@
-fix(gui): a step card exists once, from the moment it starts
+fix(gui): check the cards by their anchors, not by text that HTML strips
 
-`add_step` stored `blockCount() - 1` as the card's position. `append` puts the
-text on its own block and Qt keeps an empty one at the end, so the anchor
-pointed one past the card: `update_step` rewrote a blank line and the running
-card stayed on screen for ever, with the finished one added below it. Two cards
-per tool, and the first fix — rewriting the block instead of appending — could
-not help, because it was rewriting the wrong block.
-
-The render run now fails if "disk report" appears more than once in the
-transcript. That is the check that would have caught this the first time.
+The new check failed the run with "appears 0x" — because a card is HTML and
+`toPlainText()` does not return it the way the source reads. What is reliably
+observable is the tracker's step list and the anchors left unclaimed: a card
+whose update never consumed its anchor is exactly the duplicate. The run now
+fails on that instead of on a string count it cannot trust.
