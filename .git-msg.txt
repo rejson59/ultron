@@ -1,7 +1,12 @@
-fix(gui): check the cards by their anchors, not by text that HTML strips
+fix(gui): the transcript holds its cards, instead of editing a table in place
 
-The new check failed the run with "appears 0x" — because a card is HTML and
-`toPlainText()` does not return it the way the source reads. What is reliably
-observable is the tracker's step list and the anchors left unclaimed: a card
-whose update never consumed its anchor is exactly the duplicate. The run now
-fails on that instead of on a string count it cannot trust.
+A step card is an HTML table, and Qt lays a table out as several document
+blocks. Every anchor scheme based on block numbers was therefore wrong: the
+"replace" rewrote one of the card's blocks and left the rest, so a finished
+card appeared nested inside its own running copy. Two fixes shipped and the
+picture showed the same defect both times, because the approach was wrong, not
+the arithmetic.
+
+The transcript now keeps an ordered list of pieces — text and step cards — and
+re-renders when one changes. A turn has a handful of pieces; being right costs
+nothing. The render check counts cards in that list, which is exact.

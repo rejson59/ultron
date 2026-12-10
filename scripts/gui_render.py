@@ -102,15 +102,15 @@ def main() -> int:
             raise RuntimeError(
                 f"orb is {window.orb.state()!r} after the turn, expected 'thinking'"
             )
-        # Three tools ran, so three finished cards — not six. Every anchor is
-        # consumed by the update that finishes it, so a card left behind shows
-        # up right here as an anchor nobody asked for.
+        # Three tools ran, so three cards — not six. The transcript holds the
+        # cards in a list, so this count is exact rather than inferred from a
+        # document layout.
         steps = window.steps.steps
-        leftover = len(window.transcript._step_anchors)
-        if len(steps) != 3 or leftover != 0:
+        shown = window.transcript.steps_shown()
+        if len(steps) != 3 or shown != 3:
             raise RuntimeError(
-                f"tracker has {len(steps)} steps and {leftover} unclaimed cards — "
-                "update_step is not replacing what add_step wrote"
+                f"tracker has {len(steps)} steps but the transcript shows {shown} cards — "
+                "a finished step left its running copy behind"
             )
         # Nothing is patched in afterwards: `t` on each event is the turn's own
         # clock, so the cards already say what the trace says. The earlier

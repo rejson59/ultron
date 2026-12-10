@@ -319,13 +319,21 @@ def test_the_step_card_shows_what_the_tool_returned():
 def test_updating_a_step_replaces_its_card_instead_of_adding_a_second():
     """A tool that ran once must leave one card, not a stuck one and a twin.
 
-    `update_step` appended, so every finished step sat under its own
-    still-running copy — the transcript read as if each tool ran twice.
+    Two attempts did this by editing the document in place, and both failed for
+    the same reason: a card is an HTML table, and Qt lays a table out as
+    several blocks, so a block number is not an address for it. The transcript
+    now keeps its pieces in a list and re-renders.
     """
     source = (GUI / "widgets.py").read_text(encoding="utf-8")
-    body = source.split("def update_step", 1)[1].split("\ndef ", 1)[0]
-    assert "QTextCursor" in body, "update_step appends instead of rewriting the block"
-    assert "_step_anchors.pop" in body, "the anchor is never consumed, so it cannot be reused"
+    body = source.split("def update_step", 1)[1].split("\n    def ", 1)[0]
+    assert "self._pieces[index] = (\"step\", step)" in body, (
+        "update_step does not replace the stored piece"
+    )
+    assert "QTextCursor" not in body, (
+        "editing the document in place splits a table card — the bug this replaced"
+    )
+    container = source.split("class Transcript", 1)[1].split("\ndef ", 1)[0]
+    assert "self._pieces" in container and "def _render" in container
 
 
 def test_the_step_card_times_the_tool_from_the_agents_own_clock():

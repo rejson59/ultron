@@ -101,27 +101,49 @@ class ActivityTrace(QTextEdit):
 
 
 class Transcript(QTextEdit):
-    """Chat transcript with markdown-ish rendering for code blocks."""
+    """Chat transcript, rendered from a list of pieces rather than edited in place.
+
+    A step card is a table, and Qt lays a table out as *several* document blocks.
+    So a block number is not a stable address for a card: rewriting that block
+    split the card and left half of it on screen, which is what the screenshots
+    showed twice — a finished card nested inside its own "running" copy.
+
+    This keeps the transcript as an ordered list of pieces and re-renders the
+    document whenever one changes. A turn has a handful of pieces, so the cost
+    is nothing next to being right.
+    """
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.setReadOnly(True)
         self.setObjectName("transcript")
-        # Where each running step's card lives, so it can be rewritten when the
-        # tool reports back. Declared here so a transcript can take its first
-        # step, not only its second.
-        self._step_anchors: dict[str, int] = {}
+        # The pieces in order: ("html", str) or ("step", Step).
+        self._pieces: list = []
+        # Step name -> index in `_pieces`, so a finish finds its own card.
+        self._step_index: dict[str, int] = {}
 
+    # ── rendering ───────────────────────────────────────────────────────
+    def _render(self) -> None:
+        parts = []
+        for kind, value in self._pieces:
+            parts.append(value.to_html() if kind == "step" else value)
+        self.setHtml("".join(parts))
+        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+
+    def _append_html(self, markup: str) -> None:
+        self._pieces.append(("html", markup))
+        self._render()
+
+    # ── public ──────────────────────────────────────────────────────────
     def _bubble(self, author: str, text: str, colour: str) -> None:
         safe = html.escape(text).replace("\n", "<br>")
         safe = _code_blocks(safe)
-        self.append(
+        self._append_html(
             f'<div style="margin:10px 0 4px 0">'
             f'<span style="color:{colour}; font-size:10px; font-weight:700; letter-spacing:2px">{author}</span>'
             f'</div>'
             f'<div style="color:{theme.TEXT}; font-size:13px; line-height:1.5">{safe}</div>'
         )
-        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
     def add_user(self, text: str) -> None:
         self._bubble("YOU", text, theme.CYAN)
@@ -130,66 +152,43 @@ class Transcript(QTextEdit):
         self._bubble("ULTRON", text, theme.GREEN)
 
     def add_system(self, text: str) -> None:
-        self.append(
+        self._append_html(
             f'<div style="color:{theme.MUTED}; font-size:11px; margin:8px 0; '
             f'border-left:2px solid {theme.BORDER}; padding-left:8px">{html.escape(text)}</div>'
         )
-        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
     def add_error(self, text: str) -> None:
-        self.append(
+        self._append_html(
             f'<div style="color:{theme.RED}; font-size:12px; margin:8px 0">{html.escape(text)}</div>'
         )
-        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
     def add_step(self, step: Any) -> None:
         """A tool call, as a card that starts unfinished.
 
-        The card is appended when the tool starts and rewritten when it ends, so
-        a turn that is still running still shows *what* it is running. A
+        The card is added when the tool starts and replaced when it ends, so a
+        turn that is still running still shows *what* it is running. A
         transcript that only appears when everything is done is a transcript
         that looks frozen for forty seconds.
         """
-        # `append` puts the text on its *own* block, so the card is the last
-        # block. Storing `blockCount() - 1` counted the empty block that
-        # `QTextEdit` keeps at the end: the anchor pointed one past the card,
-        # and `update_step` rewrote a blank line while the running card stayed
-        # on screen for ever. Rebuild only that last block.
-        self.append(step.to_html())
-        last = self.document().lastBlock()
-        # The card itself; the trailing block is the empty one Qt keeps.
-        card_block = last.previous() if not last.text().strip() else last
-        self._step_anchors[step.name] = card_block.blockNumber()
-        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+        self._step_index[step.name] = len(self._pieces)
+        self._pieces.append(("step", step))
+        self._render()
 
     def update_step(self, step: Any) -> None:
-        """Replace a step's card with the finished one, in place.
+        """Replace this step's card with the finished one.
 
-        This used to append a *second* card, so every tool that ran left two:
-        one stuck on "• running" and a finished twin below it. The transcript
-        looked like each tool ran twice. The block is rewritten with a cursor
-        instead, so the card the user is watching is the one that changes.
+        By name, not by position: the list holds the card, so the card that
+        changes is the card that was drawn, wherever it sits.
         """
-        block_number = self._step_anchors.pop(step.name, None)
-        if block_number is None:
-            # A card with no anchor (a step that began before the transcript was
-            # built): appending is the only honest option.
-            self.append(step.to_html())
-            self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+        index = self._step_index.pop(step.name, None)
+        if index is None:
+            self.add_step(step)
             return
+        self._pieces[index] = ("step", step)
+        self._render()
 
-        from PyQt6.QtGui import QTextCursor
-
-        document = self.document()
-        block = document.findBlockByNumber(block_number)
-        if not block.isValid():
-            self.append(step.to_html())
-            return
-        cursor = QTextCursor(block)
-        cursor.select(QTextCursor.SelectionType.BlockUnderCursor)
-        cursor.removeSelectedText()
-        cursor.insertHtml(step.to_html())
-        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+    def steps_shown(self) -> int:
+        return sum(1 for kind, _ in self._pieces if kind == "step")
 
 
 def _code_blocks(text: str) -> str:
