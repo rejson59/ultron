@@ -736,13 +736,15 @@ class UltronWindow(QMainWindow):
         # this `[Inspect]`; the reason is the same — the card has room for ninety
         # characters of an answer, and the answer is often longer.
         self.btn_details = QPushButton(t("console.details"))
-        self.btn_details.setObjectName("langButton")
+        # Not `langButton`: that rule carries `min-width: 0`, and a QSS min-width
+        # overrides `setMinimumWidth`, which is why "wynik" kept rendering as
+        # "wyni…" after the widget's own minimum was raised twice.
+        self.btn_details.setObjectName("detailButton")
         self.btn_details.setCheckable(True)
         self.btn_details.setToolTip(t("console.details.tip"))
         # A QPushButton's text is clipped rather than wrapped, so a squeezed
         # layout turns "wynik" into "wyni…". Two controls in this row were
         # already handled by `#langButton`'s `min-width: 0`; these need a floor.
-        self.btn_details.setMinimumWidth(64)
         self.btn_details.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.btn_details.toggled.connect(self._toggle_details)
 
