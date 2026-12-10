@@ -1227,6 +1227,9 @@ class VoiceBar(QWidget):
         self.btn_mic.setObjectName("micButton")
         self.btn_mic.setToolTip(t("voice.mic.tip"))
         self.btn_mic.clicked.connect(self.record_clicked.emit)
+        # Clipped text is unreadable text: the input row holds four controls and
+        # a squeezed button shows "mikro…" instead of what it does.
+        self.btn_mic.setMinimumWidth(104)
 
         self.btn_speak = QPushButton(t("voice.speak.off"))
         self.btn_speak.setObjectName("speakButton")
@@ -1235,6 +1238,7 @@ class VoiceBar(QWidget):
             t("voice.speak.tip") if speak_available else t("voice.speak.unavailable")
         )
         self.btn_speak.setEnabled(speak_available)
+        self.btn_speak.setMinimumWidth(96)
         self.btn_speak.toggled.connect(self._on_speak_toggled)
 
         row.addWidget(self.btn_mic)

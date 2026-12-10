@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QScrollArea,
     QSplitter,
     QTabWidget,
@@ -738,6 +739,11 @@ class UltronWindow(QMainWindow):
         self.btn_details.setObjectName("langButton")
         self.btn_details.setCheckable(True)
         self.btn_details.setToolTip(t("console.details.tip"))
+        # A QPushButton's text is clipped rather than wrapped, so a squeezed
+        # layout turns "wynik" into "wyni…". Two controls in this row were
+        # already handled by `#langButton`'s `min-width: 0`; these need a floor.
+        self.btn_details.setMinimumWidth(64)
+        self.btn_details.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.btn_details.toggled.connect(self._toggle_details)
 
         self.btn_send = QPushButton(t("console.send"))
