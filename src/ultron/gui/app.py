@@ -1001,6 +1001,8 @@ class UltronWindow(QMainWindow):
         self.status.showMessage(
             f"{t('foot.providers', names=providers)}   ·   "
             f"{t('foot.home', path=user_skills_dir().parent)}   ·   "
+            # The status bar used to print the raw setting ("autonomy: full"),
+            # so the footer and the header disagreed about the same value.
             f"{t('foot.autonomy', level=self._autonomy_name().lower())}"
         )
 
