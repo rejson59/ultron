@@ -728,6 +728,15 @@ class UltronWindow(QMainWindow):
             t("console.placeholder")
         )
         self.input.returnPressed.connect(self._send)
+        # Every step card can show its full result, all at once. Brahma calls
+        # this `[Inspect]`; the reason is the same — the card has room for ninety
+        # characters of an answer, and the answer is often longer.
+        self.btn_details = QPushButton(t("console.details"))
+        self.btn_details.setObjectName("langButton")
+        self.btn_details.setCheckable(True)
+        self.btn_details.setToolTip(t("console.details.tip"))
+        self.btn_details.toggled.connect(self._toggle_details)
+
         self.btn_send = QPushButton(t("console.send"))
         self.btn_send.setObjectName("primary")
         self.btn_send.clicked.connect(self._send)
@@ -741,6 +750,7 @@ class UltronWindow(QMainWindow):
             )
 
         row.addWidget(self.input, 1)
+        row.addWidget(self.btn_details)
         row.addWidget(self.voice)
         row.addWidget(self.btn_send)
         layout.addLayout(row)
@@ -888,6 +898,10 @@ class UltronWindow(QMainWindow):
         return page
 
     # ── actions ─────────────────────────────────────────────────────────
+    def _toggle_details(self, on: bool) -> None:
+        self.transcript.set_details_visible(on)
+        self.btn_details.setText(t("console.hide_details") if on else t("console.details"))
+
     def _send(self) -> None:
         text = self.input.text().strip()
         if not text or self._busy():

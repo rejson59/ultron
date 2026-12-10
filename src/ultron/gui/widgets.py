@@ -127,18 +127,45 @@ class Transcript(QTextEdit):
         self._pieces: list = []
         # Step name -> index in `_pieces`, so a finish finds its own card.
         self._step_index: dict[str, int] = {}
+        # Which cards are showing their full result. A set on the view, because
+        # a widget rebuilt from `_pieces` has no other memory of it.
+        self._expanded: set = set()
+        self._show_all_details = False
 
     # ── rendering ───────────────────────────────────────────────────────
     def _render(self) -> None:
         parts = []
         for kind, value in self._pieces:
-            parts.append(value.to_html() if kind == "step" else value)
+            if kind != "step":
+                parts.append(value)
+                continue
+            card = value.to_html()
+            if self._show_all_details or value.name in self._expanded:
+                card += value.detail_html()
+            parts.append(card)
         self.setHtml("".join(parts))
         self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
     def _append_html(self, markup: str) -> None:
         self._pieces.append(("html", markup))
         self._render()
+
+    def set_details_visible(self, visible: bool) -> None:
+        """Open or close every step's full result at once.
+
+        Per-card toggling needs a hit test against table blocks that Qt renders
+        as several of them; measuring those was guesswork that would have failed
+        on a card with wrapped text. One switch over the whole transcript answers
+        the question people actually have — "what did it really return" — and it
+        cannot land on the wrong card.
+        """
+        self._show_all_details = bool(visible)
+        self._expanded = set()
+        self._render()
+
+    @property
+    def details_visible(self) -> bool:
+        return self._show_all_details
 
     # ── public ──────────────────────────────────────────────────────────
     def _bubble(self, author: str, text: str, colour: str) -> None:

@@ -190,6 +190,19 @@ def main() -> int:
         for _ in range(40):
             app.processEvents()
 
+        # The details switch, on: every card must now show its full result, so
+        # the picture proves the button does something rather than only existing.
+        if not getattr(window, "btn_details", None):
+            raise RuntimeError("the details button is missing from the console")
+        window.btn_details.setChecked(True)
+        for _ in range(10):
+            app.processEvents()
+        if not window.transcript.details_visible:
+            raise RuntimeError("the details button did not expand the transcript")
+        if "result<br>" not in window.transcript.toHtml():
+            raise RuntimeError("no step shows its full result after expanding")
+        window.btn_details.setChecked(False)
+
         stage = "grab busy"
         window.grab().save(f"{out}-busy.png")
         print(f"saved {out}-busy.png  orb={window.orb.state()} counter={window.counter.value()}")

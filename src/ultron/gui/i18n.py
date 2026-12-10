@@ -388,6 +388,13 @@ STRINGS: Dict[str, Dict[str, str]] = {
     },
     "voice.heard": {"pl": "Usłyszałem: {text}", "en": "Heard: {text}"},
 
+    "console.details": {"pl": "szczegóły", "en": "details"},
+    "console.hide_details": {"pl": "zwiń", "en": "collapse"},
+    "console.details.tip": {
+        "pl": "Pokaż pełny wynik każdego kroku, nie tylko pierwsze 90 znaków",
+        "en": "Show every step's full result, not just the first 90 characters",
+    },
+
     "welcome.col.can": {"pl": "CO POTRAFI", "en": "WHAT IT CAN DO"},
     # The counts are placeholders, not words. "16 umiejętności / 25 narzędzi"
     # was typed into the code; the program ships 35 and 74 today, and the

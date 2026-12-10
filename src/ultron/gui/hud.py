@@ -246,6 +246,34 @@ class Step:
             f'font-size:10px;">{body}</td></tr></table>'
         )
 
+    def detail_html(self) -> str:
+        """The whole result, not the ninety characters the card has room for.
+
+        The card shows enough to tell a failure from a success. The answer a tool
+        actually returned — a file list, a traceback, a table of numbers — is the
+        thing a person checks next, and it was unreachable: the window kept 90
+        characters of it and dropped the rest. Brahma shows this behind an
+        `[Inspect]` button; the reason is the same, and the arguments are here
+        too because "which path did it try" is half of every diagnosis.
+        """
+        if self.ok is None:
+            colour = theme.AMBER
+        elif self.ok:
+            colour = theme.GREEN
+        else:
+            colour = theme.RED
+        args = "\n".join(f"{k} = {v!r}" for k, v in self.args.items()) or "(no arguments)"
+        result = self.result.strip() or "(no result recorded)"
+        return (
+            f'<table width="100%" cellpadding="7" cellspacing="0" '
+            f'style="margin:0 0 7px 0; background:{theme.CARD_FAILED if self.ok is False else theme.PANEL};'
+            f'border-left:2px solid {colour}; border-radius:4px;">'
+            f'<tr><td style="color:{theme.MUTED}; font-family:{theme.MONO}; font-size:9px;">'
+            f'arguments<br><span style="color:{theme.TEXT}">{html.escape(args)}</span>'
+            f'<br><br>result<br><span style="color:{theme.TEXT}">{html.escape(result)}</span>'
+            f'</td></tr></table>'
+        )
+
 
 class StepTracker:
     """Turns the agent's event stream into step cards.
