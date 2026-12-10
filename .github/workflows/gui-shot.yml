@@ -33,9 +33,37 @@ jobs:
         run: |
           python scripts/gui_screenshot.py "$RUNNER_TEMP/ultron-gui-pl" pl
           python scripts/gui_screenshot.py "$RUNNER_TEMP/ultron-gui-en" en
+      # The screenshot proves the window builds. This proves what it says, as
+      # text, which is what can be checked from a place with no display at all.
+      - name: Dump what the window says
+        run: |
+          python scripts/gui_dump.py pl | tee "$RUNNER_TEMP/gui-pl.json"
+          python scripts/gui_dump.py en | tee "$RUNNER_TEMP/gui-en.json"
+      - name: Fail if the two languages share any visible sentence
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          root = os.environ["RUNNER_TEMP"]
+          pl = json.load(open(f"{root}/gui-pl.json"))
+          en = json.load(open(f"{root}/gui-en.json"))
+          pl_texts = [e["text"] for e in pl["texts"]]
+          en_texts = [e["text"] for e in en["texts"]]
+          print(f"PL: {pl['count']} visible strings   EN: {en['count']}")
+          shared = sorted(set(pl_texts) & set(en_texts))
+          # Product names and pure numbers are the same in both languages.
+          shared = [s for s in shared if not s.strip() in ("ULTRON",) and not s.strip().isdigit()]
+          if shared:
+              print("Te same zdania w obu językach:")
+              for s in shared:
+                  print("  ", s)
+              sys.exit(1)
+          print("Żadne zdanie nie jest wspólne — oba języki są przetłumaczone.")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: ultron-gui-screenshots
           path: |
             ${{ runner.temp }}/ultron-gui-pl.png
             ${{ runner.temp }}/ultron-gui-en.png
+            ${{ runner.temp }}/gui-pl.json
+            ${{ runner.temp }}/gui-en.json
