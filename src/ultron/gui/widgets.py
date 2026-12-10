@@ -356,6 +356,27 @@ class SkillRow(QWidget):
             self._desc = desc
             self._elide()
 
+        # One fixed height, measured once from the fonts the stylesheet will
+        # actually use. `sizeHint()` depends on when Qt last laid the row out:
+        # asking it right after `setFixedWidth` returned a stale, too-small
+        # value and the rows drew on top of each other — which is exactly what
+        # the screenshot showed. A row whose text is one elided line has the
+        # same height at every width, so there is nothing to recompute.
+        title.ensurePolished()
+        title_h = title.fontMetrics().height()
+        desc_h = 0
+        if description:
+            self._desc.ensurePolished()
+            # Pin the line too, so the label cannot claim more than one line.
+            desc_h = self._desc.fontMetrics().height()
+            self._desc.setFixedHeight(desc_h)
+        margins = layout.contentsMargins()
+        self._row_height = (
+            margins.top() + margins.bottom() + title_h + desc_h
+            + layout.spacing()
+        )
+        self.setFixedHeight(self._row_height)
+
     def _elide(self) -> None:
         """Fit the one line to the width the row actually has.
 
@@ -436,7 +457,7 @@ class SkillList(QListWidget):
             return
         for item, row in self._rows:
             row.setFixedWidth(width)
-            item.setSizeHint(QSize(width, row.sizeHint().height()))
+            item.setSizeHint(QSize(width, row._row_height))
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt's spelling
         super().resizeEvent(event)
