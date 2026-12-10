@@ -12,8 +12,17 @@ on:
         default: false
   pull_request:
     paths:
+      # Everything the window reads, not only the window: the HUD shows the
+      # agent's events and the memory's usage counts, so a change to either can
+      # change every screenshot. `gui_render.py` was missing too — the script
+      # the job runs was the one file that could not trigger it.
       - "src/ultron/gui/**"
+      - "src/ultron/agent.py"
+      - "src/ultron/memory.py"
+      - "src/ultron/config.py"
+      - "scripts/gui_render.py"
       - "scripts/gui_screenshot.py"
+      - "scripts/gui_check.py"
       - "scripts/gui_dump.py"
 
 # The steps that commit a traceback or a screenshot back need to write. Without

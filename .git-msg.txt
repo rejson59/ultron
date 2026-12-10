@@ -1,12 +1,6 @@
-feat(gui): cards carry their outcome, and the sidebar knows what you use
+ci(gui): let the files the window reads trigger the screenshot
 
-Cards: the background and the left edge both follow the outcome instead of the
-outcome being a tick and a 2 px stripe. A running, a finished and a failed card
-are now distinguishable while scanning, which is what a transcript is for.
-
-Usage: the events table only ever saw chats and forges — the sixteen skills that
-actually do the work had no history, so any "last used" feature would have shown
-zero for everything for ever. The agent now records `skill:<name>` from both the
-rule path and the fuzzy-match path, and the row's tooltip reads the count and the
-last time from that same table, so the sidebar cannot disagree with the audit
-trail. A skill never used says "never used" rather than showing nothing.
+The path filter listed the GUI package but not `gui_render.py` — the script the
+job actually runs — and not `agent.py`, `memory.py` or `config.py`, whose data
+the HUD displays. So a commit that changed what the window shows could pass
+without a picture being taken, which is the one thing the job exists to prevent.
