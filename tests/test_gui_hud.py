@@ -72,6 +72,9 @@ def _tracker():
             MUTED="#8b98a5", GREEN="#34d399", RED="#f43f5e", PANEL_2="#121923",
             MONO="monospace", CYAN="#22d3ee", AMBER="#fbbf24",
             CARD_OK="#0f1d1a", CARD_RUNNING="#141b28", CARD_FAILED="#20141a",
+            # Read by `detail_html`; the stub has to know every colour the
+            # class touches, the same way the Qt stub must know every widget.
+            TEXT="#e6edf3", PANEL="#0d1117",
         ),
         "html": __import__("html"),
         "t": lambda key, **fmt: key,
@@ -420,6 +423,77 @@ def test_the_card_background_follows_the_outcome():
     assert theme.CARD_FAILED in failed.to_html()
     backgrounds = {running.to_html(), done.to_html(), failed.to_html()}
     assert len(backgrounds) == 3, "two outcomes share a card background"
+
+
+def test_the_full_result_is_reachable_and_not_truncated():
+    """The card keeps 90 characters of an answer; the answer is often longer.
+
+    A tool that returned a hundred files looked identical to one that returned
+    ninety-five, and there was no way to see the rest — the window dropped it.
+    `detail_html()` carries the whole thing, and the arguments beside it, because
+    "which path did it try" is half of every diagnosis.
+    """
+    Step = _tracker()["Step"]
+
+    long_listing = ", ".join(f"file{i}.txt" for i in range(60))
+    step = Step(name="file_search")
+    step.args = {"root": "/home/x", "extension": "txt"}
+    step.ok = True
+    step.result = long_listing
+
+    card = step.to_html()
+    detail = step.detail_html()
+
+    assert len(card) < len(detail), "the detail view is not longer than the card"
+    assert long_listing not in card, "the card was supposed to truncate"
+    assert long_listing in detail, "the full result is not reachable"
+    assert "/home/x" in detail, "the arguments are missing from the detail view"
+    assert "txt" in detail
+
+
+def test_the_detail_view_escapes_html():
+    """Tool output is text from the outside world and is rendered as HTML here.
+
+    A result containing `<b>` must appear as those characters, not as markup:
+    the transcript is a QTextEdit and would happily obey it.
+    """
+    Step = _tracker()["Step"]
+
+    step = Step(name="file_read")
+    step.ok = False
+    step.result = '<script>alert("x")</script> & <b>bold</b>'
+
+    detail = step.detail_html()
+    assert "&lt;script&gt;" in detail
+    assert "<script>" not in detail
+    assert "&amp;" in detail
+
+
+def test_a_failure_and_a_success_are_distinguishable_in_the_detail_view():
+    Step = _tracker()["Step"]
+    theme = _tracker()["theme"]
+
+    ok = Step(name="a")
+    ok.ok = True
+    ok.result = "fine"
+    bad = Step(name="b")
+    bad.ok = False
+    bad.result = "boom"
+
+    assert theme.RED in bad.detail_html()
+    assert theme.CARD_FAILED in bad.detail_html(), "a failed detail view is not tinted"
+    assert theme.CARD_FAILED not in ok.detail_html()
+
+
+def test_the_transcript_can_show_and_hide_every_detail_at_once():
+    """A per-card toggle would need a hit test against table blocks, which Qt
+    splits across several. One switch cannot land on the wrong card."""
+    source = _voice_bar_source()
+    assert "def set_details_visible(" in source
+    assert "self._show_all_details" in source
+    render = re.search(r"def _render\(self\)(.*?)\n    def ", source, re.S)
+    assert render, "_render is gone"
+    assert "detail_html()" in render.group(1), "the expanded detail is never rendered"
 
 
 # ── the voice bar: the states a person has to be able to tell apart ───

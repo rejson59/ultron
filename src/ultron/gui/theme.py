@@ -214,6 +214,25 @@ QStatusBar {{ background: {PANEL}; color: {MUTED}; font-size: 11px; }}
 
 /* The microphone: quiet when idle, red and loud while recording. A control
    that looks the same in both states is one that gets left on. */
+/* Its own rule, because the shared one sets min-width: 0 and Qt lets the
+   stylesheet win over setMinimumWidth. */
+#detailButton {{
+    background: {PANEL};
+    color: {MUTED};
+    border: 1px solid {BORDER};
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    min-width: 66px;
+}}
+#detailButton:hover {{ border-color: {CYAN_DIM}; color: {CYAN}; }}
+#detailButton:checked {{
+    background: {CARD_RUNNING};
+    color: {AMBER};
+    border-color: {AMBER};
+}}
+
 #micButton, #speakButton {{
     background: {PANEL};
     color: {MUTED};

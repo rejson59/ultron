@@ -33,6 +33,7 @@ from PyQt6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QScrollArea,
     QSplitter,
     QTabWidget,
@@ -724,10 +725,29 @@ class UltronWindow(QMainWindow):
         row = QHBoxLayout()
         self.input = QLineEdit()
         self.input.setObjectName("input")
+        # Five controls live in this row; without a floor the input is the one
+        # that shrinks, and it is the one people type into.
+        self.input.setMinimumWidth(260)
         self.input.setPlaceholderText(
             t("console.placeholder")
         )
         self.input.returnPressed.connect(self._send)
+        # Every step card can show its full result, all at once. Brahma calls
+        # this `[Inspect]`; the reason is the same — the card has room for ninety
+        # characters of an answer, and the answer is often longer.
+        self.btn_details = QPushButton(t("console.details"))
+        # Not `langButton`: that rule carries `min-width: 0`, and a QSS min-width
+        # overrides `setMinimumWidth`, which is why "wynik" kept rendering as
+        # "wyni…" after the widget's own minimum was raised twice.
+        self.btn_details.setObjectName("detailButton")
+        self.btn_details.setCheckable(True)
+        self.btn_details.setToolTip(t("console.details.tip"))
+        # A QPushButton's text is clipped rather than wrapped, so a squeezed
+        # layout turns "wynik" into "wyni…". Two controls in this row were
+        # already handled by `#langButton`'s `min-width: 0`; these need a floor.
+        self.btn_details.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.btn_details.toggled.connect(self._toggle_details)
+
         self.btn_send = QPushButton(t("console.send"))
         self.btn_send.setObjectName("primary")
         self.btn_send.clicked.connect(self._send)
@@ -741,6 +761,7 @@ class UltronWindow(QMainWindow):
             )
 
         row.addWidget(self.input, 1)
+        row.addWidget(self.btn_details)
         row.addWidget(self.voice)
         row.addWidget(self.btn_send)
         layout.addLayout(row)
@@ -888,6 +909,10 @@ class UltronWindow(QMainWindow):
         return page
 
     # ── actions ─────────────────────────────────────────────────────────
+    def _toggle_details(self, on: bool) -> None:
+        self.transcript.set_details_visible(on)
+        self.btn_details.setText(t("console.hide_details") if on else t("console.details"))
+
     def _send(self) -> None:
         text = self.input.text().strip()
         if not text or self._busy():

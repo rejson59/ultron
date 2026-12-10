@@ -388,6 +388,16 @@ STRINGS: Dict[str, Dict[str, str]] = {
     },
     "voice.heard": {"pl": "Usłyszałem: {text}", "en": "Heard: {text}"},
 
+    # Short on purpose: the input row holds five controls and the full word
+    # "szczegóły" was clipped to "zęc…" — a button nobody can read is a button
+    # nobody presses.
+    "console.details": {"pl": "wynik", "en": "output"},
+    "console.hide_details": {"pl": "zwiń", "en": "less"},
+    "console.details.tip": {
+        "pl": "Pokaż pełny wynik każdego kroku, nie tylko pierwsze 90 znaków",
+        "en": "Show every step's full result, not just the first 90 characters",
+    },
+
     "welcome.col.can": {"pl": "CO POTRAFI", "en": "WHAT IT CAN DO"},
     # The counts are placeholders, not words. "16 umiejętności / 25 narzędzi"
     # was typed into the code; the program ships 35 and 74 today, and the
