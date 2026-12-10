@@ -43,6 +43,7 @@ from PyQt6.QtWidgets import (
 
 from .. import __codename__, __version__
 from . import i18n
+from .hud import Counter, StateOrb, StepTracker
 from .i18n import t
 from ..agent import Agent
 from ..config import Settings
@@ -236,6 +237,9 @@ class UltronWindow(QMainWindow):
         self.healer = Healer(self.llm, memory=self.memory, settings=self.settings)
         self.agent = Agent(self.settings, self.llm, self.registry, self.memory, self.forge, self.healer)
         self.history: List[Dict[str, str]] = []
+        # One tracker for the session: the step cards in the transcript and the
+        # header counter read from it, so they cannot disagree.
+        self.steps = StepTracker()
         self._workers: List[Any] = []
         self._update_info: Optional[Dict[str, Any]] = None
 
@@ -379,7 +383,16 @@ class UltronWindow(QMainWindow):
         self.update_button.hide()
         header.addWidget(self.update_button)
 
-        header.addWidget(Heartbeat())
+        # The state orb replaces the decorative heartbeat dot: it says *what*
+        # the agent is doing and *how long* it has been doing it, and it is
+        # driven by the same events the transcript shows.
+        self.orb = StateOrb()
+        header.addWidget(self.orb)
+
+        # A live count of what happened this session. It changes the moment a
+        # tool runs, which is feedback a static number cannot give.
+        self.counter = Counter()
+        header.addWidget(self.counter)
 
         # The language switch, in the header where it is impossible to miss.
         # Without a visible control, `ULTRON_LANG` would be a setting only the
@@ -729,7 +742,7 @@ class UltronWindow(QMainWindow):
         self._set_busy(True)
 
         worker = TurnWorker(self.agent, text, self.history)
-        worker.event.connect(self.trace.add_event)
+        worker.event.connect(self._on_event)
         worker.finished_turn.connect(lambda turn: self._on_turn(turn, text))
         worker.failed.connect(self._on_failure)
         worker.finished.connect(lambda: self._set_busy(False))
@@ -737,6 +750,7 @@ class UltronWindow(QMainWindow):
         worker.start()
 
     def _on_turn(self, turn: Any, user_text: str) -> None:
+        self.orb.set_state("idle")
         self.transcript.add_ultron(turn.text)
         self.history.append({"role": "user", "content": user_text})
         self.history.append({"role": "assistant", "content": turn.text})
@@ -864,6 +878,7 @@ class UltronWindow(QMainWindow):
         return frame
 
     def _on_failure(self, message: str) -> None:
+        self.orb.set_state("error")
         self.transcript.add_error(message)
         self._set_busy(False)
 
@@ -874,7 +889,38 @@ class UltronWindow(QMainWindow):
     def _busy(self) -> bool:
         return any(w.isRunning() for w in self._workers if hasattr(w, "isRunning"))
 
+    def _on_event(self, event: Dict[str, Any]) -> None:
+        """One path for every agent event: the trace, the step cards, the orb.
+
+        Routing all four through one method is what keeps them honest. Three
+        separate connections would drift the first time somebody added a fifth
+        consumer and forgot one of them.
+        """
+        self.trace.add_event(event)
+        step = self.steps.handle(event)
+        kind = str(event.get("kind") or "")
+
+        if kind == "tool":
+            self.orb.set_state("acting")
+            self.counter.bump()
+            if step is not None:
+                self.transcript.add_step(step)
+        elif kind in ("tool_result", "tool_error"):
+            self.orb.set_state("thinking")
+            if step is not None:
+                self.transcript.update_step(step)
+        elif kind == "thinking":
+            self.orb.set_state("thinking")
+        elif kind in ("result", "text", "done"):
+            self.orb.set_state("idle")
+
     def _set_busy(self, busy: bool) -> None:
+        # The orb is the one indicator that must never lie about whether work is
+        # happening: busy with no tool yet means thinking, not idle.
+        if busy and self.orb.state() == "idle":
+            self.orb.set_state("thinking")
+        elif not busy:
+            self.orb.set_state("idle")
         self.btn_send.setEnabled(not busy)
         self.btn_forge.setEnabled(not busy)
         self.btn_heal.setEnabled(not busy)

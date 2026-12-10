@@ -267,6 +267,15 @@ STRINGS: Dict[str, Dict[str, str]] = {
     "consent.select_all": {"pl": "Zaznacz wszystko", "en": "Select all"},
     "consent.accept": {"pl": "Zapisz i uruchom", "en": "Save and start"},
 
+    # the state orb and the live counter
+    "orb.idle": {"pl": "Bezczynny", "en": "Idle"},
+    "orb.listening": {"pl": "Słucham", "en": "Listening"},
+    "orb.thinking": {"pl": "Myślę", "en": "Thinking"},
+    "orb.acting": {"pl": "Wykonuję", "en": "Running a tool"},
+    "orb.muted": {"pl": "Wyciszony", "en": "Muted"},
+    "orb.error": {"pl": "Błąd", "en": "Error"},
+    "hud.events": {"pl": "{count} zdarzeń", "en": "{count} events"},
+
     # malfunction / self-repair banner
     "malfunction.title": {"pl": "AWARIA — trwa samonaprawa", "en": "MALFUNCTION — self-repair in progress"},
     "malfunction.fixed": {"pl": "SAMONAPRAWA ZAKOŃCZONA", "en": "SELF-REPAIR COMPLETE"},

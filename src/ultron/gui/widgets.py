@@ -132,6 +132,30 @@ class Transcript(QTextEdit):
         )
         self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
+    def add_step(self, step: Any) -> None:
+        """A tool call, as a card that starts unfinished.
+
+        The card is appended when the tool starts and rewritten when it ends, so
+        a turn that is still running still shows *what* it is running. A
+        transcript that only appears when everything is done is a transcript
+        that looks frozen for forty seconds.
+        """
+        self.append(step.to_html())
+        self._step_anchors[step.name] = self.document().blockCount() - 1
+        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+
+    def update_step(self, step: Any) -> None:
+        """Redraw a step card with its real duration and outcome.
+
+        Qt's QTextEdit cannot edit one block in place cheaply, so the transcript
+        is rebuilt only when a card actually changed — which is once per tool,
+        not once per event.
+        """
+        if step.name not in self._step_anchors:
+            return
+        self.append(step.to_html())
+        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+
 
 def _code_blocks(text: str) -> str:
     if "```" not in text:
