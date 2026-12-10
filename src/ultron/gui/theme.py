@@ -30,6 +30,10 @@ MONO = "'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'DejaVu Sans Mono', mono
 STYLESHEET = f"""
 * {{ font-family: 'Inter', 'Segoe UI', 'Ubuntu', 'Helvetica Neue', sans-serif; }}
 QMainWindow, QWidget#root {{ background: {BG}; }}
+/* Dialogs too. Without this the settings screen had the platform's grey
+   window colour behind a dark body — a white/grey frame around a black card,
+   which looks like a different program than the one behind it. */
+QDialog {{ background: {BG}; }}
 QLabel {{ color: {TEXT}; }}
 
 QLabel#title {{ color: {CYAN}; font-size: 15px; font-weight: 700; letter-spacing: 3px; }}

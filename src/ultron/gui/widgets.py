@@ -857,6 +857,21 @@ class SettingsDialog(QDialog):
         screen = QApplication.primaryScreen()
         available = screen.availableGeometry() if screen is not None else None
 
+        # Title and intro sit above the scroll area: a screen whose own name
+        # scrolls away opens answering "what is this?".
+        heading = QWidget()
+        heading_layout = QVBoxLayout(heading)
+        heading_layout.setContentsMargins(22, 18, 22, 6)
+        heading_layout.setSpacing(4)
+        heading_title = QLabel(t("settings.title"))
+        heading_title.setObjectName("h1")
+        heading_layout.addWidget(heading_title)
+        heading_intro = QLabel(t("settings.intro"))
+        heading_intro.setWordWrap(True)
+        heading_intro.setObjectName("muted")
+        heading_layout.addWidget(heading_intro)
+        outer.addWidget(heading, 0)
+
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -867,14 +882,6 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(body)
         layout.setContentsMargins(22, 18, 22, 14)
         layout.setSpacing(10)
-
-        title = QLabel(t("settings.title"))
-        title.setObjectName("h1")
-        layout.addWidget(title)
-        intro = QLabel(t("settings.intro"))
-        intro.setWordWrap(True)
-        intro.setObjectName("muted")
-        layout.addWidget(intro)
 
         layout.addWidget(self._section(t("settings.autonomy")))
         self.autonomy = QComboBox()
