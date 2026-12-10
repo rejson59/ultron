@@ -1,0 +1,91 @@
+"""Render the window, and if it cannot, write down why in a file that travels.
+
+The CI log endpoint and the artifact store are both behind hosts a restricted
+environment may not reach, so a traceback printed to the log is a traceback
+nobody reads. Writing it into ``site/assets/gui-error.txt`` and committing it
+back means the failure is readable with a plain ``git pull``.
+"""
+from __future__ import annotations
+
+import os
+import sys
+import traceback
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+ERROR_FILE = os.environ.get("GUI_ERROR_FILE", "site/assets/gui-error.txt")
+
+
+def write_error(stage: str, exc: BaseException) -> None:
+    try:
+        os.makedirs(os.path.dirname(ERROR_FILE) or ".", exist_ok=True)
+        with open(ERROR_FILE, "w", encoding="utf-8") as handle:
+            handle.write(f"stage: {stage}\n\n")
+            traceback.print_exception(type(exc), exc, exc.__traceback__, file=handle)
+    except Exception:
+        pass
+
+
+def main() -> int:
+    out = sys.argv[1] if len(sys.argv) > 1 else "shot"
+    lang = sys.argv[2] if len(sys.argv) > 2 else "pl"
+    stage = "import"
+
+    try:
+        from PyQt6.QtWidgets import QApplication
+
+        app = QApplication(sys.argv[:1])
+
+        from ultron.gui import i18n
+        from ultron.gui.app import UltronWindow
+
+        os.environ["ULTRON_LANG"] = lang
+        i18n._CACHE = None
+
+        stage = "build window"
+        window = UltronWindow()
+        window.resize(1220, 860)
+        window.show()
+        for _ in range(40):
+            app.processEvents()
+
+        stage = "grab idle"
+        window.grab().save(f"{out}-idle.png")
+        print(f"saved {out}-idle.png  lang={i18n.current_language()}")
+
+        stage = "busy frame"
+        from ultron.gui.hud import Step
+
+        window.welcome.hide()
+        window.starters.hide()
+        window.transcript.show()
+        window.transcript.add_user("Co zajmuje dysk?")
+        window.orb.set_state("acting")
+        window.counter.bump(3)
+        first = Step(name="disk_report", args={"path": "C:/", "top": 10})
+        first.ok, first.finished = True, first.started + 0.18
+        window.transcript.add_step(first)
+        window.transcript.add_step(Step(name="system_info", args={"metric": "cpu"}))
+        window.transcript.add_ultron("Najwięcej zajmuje cache przeglądarki — 2,1 GB.")
+        for _ in range(40):
+            app.processEvents()
+
+        stage = "grab busy"
+        window.grab().save(f"{out}-busy.png")
+        print(f"saved {out}-busy.png  orb={window.orb.state()} counter={window.counter.value()}")
+
+    except BaseException as exc:  # noqa: BLE001 - any failure is the thing to report
+        write_error(stage, exc)
+        print(f"FAILED at stage: {stage}", file=sys.stderr)
+        traceback.print_exc()
+        return 1
+    finally:
+        # A successful run must not leave a stale error file behind: an old
+        # traceback next to a working build is worse than no file.
+        if stage == "grab busy" and os.path.exists(ERROR_FILE):
+            os.remove(ERROR_FILE)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -33,8 +33,8 @@ jobs:
       - name: Render both languages
         run: |
           set -o pipefail
-          python scripts/gui_screenshot.py "$RUNNER_TEMP/ultron-gui-pl" pl 2>&1 | tee err-pl.txt || true
-          python scripts/gui_screenshot.py "$RUNNER_TEMP/ultron-gui-en" en 2>&1 | tee err-en.txt || true
+          python scripts/gui_render.py "$RUNNER_TEMP/ultron-gui-pl" pl 2>&1 | tee err-pl.txt || true
+          python scripts/gui_render.py "$RUNNER_TEMP/ultron-gui-en" en 2>&1 | tee err-en.txt || true
           # A renderer that crashes must not fail silently behind a log endpoint
           # this environment cannot reach: the traceback goes to the summary.
           if [ ! -f "$RUNNER_TEMP/ultron-gui-pl-busy.png" ]; then
@@ -61,6 +61,19 @@ jobs:
       # The verdict goes into the job summary, which is readable through the
       # API even when the log endpoint and the artifact store are not. A gate
       # whose result cannot be read is not a gate.
+      - name: Keep the error file, if there was one
+        if: always()
+        run: |
+          git config user.name "ultron-ci"
+          git config user.email "ci@ultron.local"
+          git add site/assets/gui-error.txt 2>/dev/null || true
+          if git diff --staged --quiet; then
+            echo "brak pliku błędu"
+          else
+            git commit -m "CI: traceback renderowania GUI [skip ci]"
+            git push || echo "nie udało się wypchnąć — plik zostaje w artefakcie"
+          fi
+
       - name: Put the verdict in the job summary
         if: always()
         env:
