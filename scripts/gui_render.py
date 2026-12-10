@@ -103,6 +103,17 @@ def main() -> int:
                 f"labels={labels}"
             )
 
+        host = window.welcome._columns_host
+        parent = host.parentWidget()
+        if host.height() <= 4 or (parent is not None and parent.height() <= 4):
+            raise RuntimeError(
+                "the welcome columns have no height: "
+                f"host={host.width()}x{host.height()} "
+                f"parent={getattr(parent, 'width', lambda: -1)()}x{getattr(parent, 'height', lambda: -1)()} "
+                f"panel={window.welcome.width()}x{window.welcome.height()} "
+                f"children={host.children()}"
+            )
+
         stage = "grab idle"
         window.grab().save(f"{out}-idle.png")
         print(f"saved {out}-idle.png  lang={i18n.current_language()}")
