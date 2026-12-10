@@ -347,10 +347,12 @@ class SkillRow(QWidget):
     """
 
     def __init__(self, name: str, description: str = "", *, forged: bool = False,
+                 permissions: Optional[Dict[str, Any]] = None,
                  parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.skill_name = name
         self._full_description = description
+        self.permissions = dict(permissions or {})
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 6)
         layout.setSpacing(1)
@@ -363,6 +365,8 @@ class SkillRow(QWidget):
         title = QLabel(name.replace("_", " "))
         title.setStyleSheet(f"color:{theme.TEXT}; font-size:12px; font-weight:600;")
         top.addWidget(title, 1)
+        for badge in self._badges():
+            top.addWidget(badge)
         layout.addLayout(top)
 
         if description:
@@ -393,6 +397,35 @@ class SkillRow(QWidget):
             + layout.spacing()
         )
         self.setFixedHeight(self._row_height)
+
+    def _badges(self) -> List[QLabel]:
+        """What the manifest lets this skill do, as one letter each.
+
+        The three facts come straight out of `permissions` — network, running
+        programs, and "neither, so it works offline". Nothing is inferred and
+        nothing is decorative: if the manifest says `network: False` there is no
+        network badge, and a skill that claims neither gets the offline one
+        because the absence itself is the relevant fact.
+        """
+        marks = []
+        network = bool(self.permissions.get("network"))
+        process = bool(self.permissions.get("subprocess"))
+        if network:
+            marks.append(("N", t("side.badge.network"), t("side.badge.network_tip"), theme.AMBER))
+        if process:
+            marks.append(("P", t("side.badge.process"), t("side.badge.process_tip"), theme.RED))
+        if not network and not process:
+            marks.append(("O", t("side.badge.offline"), t("side.badge.offline_tip"), theme.GREEN))
+        labels = []
+        for letter, name, tip, colour in marks:
+            badge = QLabel(letter)
+            badge.setToolTip(t("side.badge.tip", name=name, tip=tip))
+            badge.setStyleSheet(
+                f"color:{colour}; font-size:8px; font-weight:700; "
+                f"border:1px solid {colour}; border-radius:3px; padding:0 2px;"
+            )
+            labels.append(badge)
+        return labels
 
     def _elide(self) -> None:
         """Fit the one line to the width the row actually has.
@@ -430,12 +463,49 @@ class SkillList(QListWidget):
         # Declared here because `resizeEvent` can fire before the first
         # `populate`.
         self._rows: list = []
+        # What `populate` was given, kept so the filter can re-render without
+        # asking the registry again — a search must not hit the disk.
+        self._all: List[Any] = []
+        self._empty_state = ""
 
     def populate(self, skills: List[Any]) -> None:
+        self._all = list(skills)
+        self._render(self._all)
+
+    @property
+    def total(self) -> int:
+        return len(self._all)
+
+    def set_filter(self, text: str) -> None:
+        """Show only the skills whose name, description or tags match.
+
+        Matching the tags is the point: typing "offline" finds the skills that
+        work without a network, which is a question about the manifest that the
+        user cannot answer from a name.
+        """
+        needle = text.strip().lower()
+        if not needle:
+            self._empty_state = ""
+            self._render(self._all)
+            return
+        # "nothing matches the filter" and "nothing is installed" are different
+        # facts and must not share a sentence.
+        self._empty_state = t("side.no_match")
+        def matches(skill: Any) -> bool:
+            manifest = getattr(skill, "manifest", skill)
+            haystack = " ".join([
+                str(getattr(manifest, "name", "")),
+                str(getattr(manifest, "description", "")),
+                " ".join(getattr(manifest, "tags", []) or []),
+            ]).lower()
+            return needle in haystack
+        self._render([skill for skill in self._all if matches(skill)])
+
+    def _render(self, skills: List[Any]) -> None:
         self.clear()
         self._rows = []
         if not skills:
-            item = QListWidgetItem(t("side.nothing_installed"))
+            item = QListWidgetItem(self._empty_state or t("side.nothing_installed"))
             item.setForeground(Qt.GlobalColor.gray)
             self.addItem(item)
             return
@@ -451,6 +521,7 @@ class SkillList(QListWidget):
                 manifest.name,
                 getattr(manifest, "description", "") or "",
                 forged=not getattr(skill, "builtin", False),
+                permissions=getattr(manifest, "permissions", None),
             )
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, manifest.name)

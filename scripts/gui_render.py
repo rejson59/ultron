@@ -79,6 +79,12 @@ def main() -> int:
              "args": {"metric": "cpu"}},
             {"kind": "tool_result", "tool": "system_info", "ok": True, "t": 0.52,
              "result": "cpu 12% · 8 rdzeni"},
+            # A third tool that fails, so the frame proves a failure is shown as
+            # one (red, ✗) rather than as another green tick.
+            {"kind": "tool_call", "tool": "file_read", "t": 0.60,
+             "args": {"path": "C:/brak.txt"}},
+            {"kind": "tool_error", "tool": "file_read", "t": 0.64,
+             "error": "no such file: C:/brak.txt"},
         ]
         for event in events:
             window._on_event(event)
