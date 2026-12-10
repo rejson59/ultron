@@ -124,8 +124,12 @@ jobs:
       # reach, and a screenshot nobody can open proves nothing. On request, the
       # frames are committed to the repository instead — which is how the agent
       # working on the look of this window can actually see it.
-      - name: Keep the screenshots, if asked
-        if: always() && inputs.keep_screenshots
+      # On a pull request the frames come back every time: `workflow_dispatch`
+      # needs a permission this token does not have, and a screenshot that only
+      # ever reaches an unreachable artifact store is a screenshot nobody sees.
+      # The push carries the default token, so it does not re-trigger CI.
+      - name: Keep the screenshots
+        if: always() && (inputs.keep_screenshots || github.event_name == 'pull_request')
         env:
           DIR: ${{ runner.temp }}
         run: |
