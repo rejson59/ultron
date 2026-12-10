@@ -150,8 +150,16 @@ class Transcript(QTextEdit):
         transcript that only appears when everything is done is a transcript
         that looks frozen for forty seconds.
         """
+        # `append` puts the text on its *own* block, so the card is the last
+        # block. Storing `blockCount() - 1` counted the empty block that
+        # `QTextEdit` keeps at the end: the anchor pointed one past the card,
+        # and `update_step` rewrote a blank line while the running card stayed
+        # on screen for ever. Rebuild only that last block.
         self.append(step.to_html())
-        self._step_anchors[step.name] = self.document().blockCount() - 1
+        last = self.document().lastBlock()
+        # The card itself; the trailing block is the empty one Qt keeps.
+        card_block = last.previous() if not last.text().strip() else last
+        self._step_anchors[step.name] = card_block.blockNumber()
         self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
     def update_step(self, step: Any) -> None:

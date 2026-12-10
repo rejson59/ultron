@@ -1,11 +1,11 @@
-fix(gui): the orb goes amber for real turns, and the counter counts
+fix(gui): a step card exists once, from the moment it starts
 
-The `_on_event` handler tested for a "tool" event; the tool-calling loop emits
-"tool_call". So on every model-driven turn the orb stayed purple and the header
-counter stayed at zero while a trace full of events scrolled underneath it —
-the HUD reporting calm over work in progress, which is the one thing it must
-never do.
+`add_step` stored `blockCount() - 1` as the card's position. `append` puts the
+text on its own block and Qt keeps an empty one at the end, so the anchor
+pointed one past the card: `update_step` rewrote a blank line and the running
+card stayed on screen for ever, with the finished one added below it. Two cards
+per tool, and the first fix — rewriting the block instead of appending — could
+not help, because it was rewriting the wrong block.
 
-The screenshot run now asserts the handler reacted: counter == 3 and the orb
-ends on "thinking". A picture that proves the wiring is worth more than a test
-that only proves the source contains a string.
+The render run now fails if "disk report" appears more than once in the
+transcript. That is the check that would have caught this the first time.

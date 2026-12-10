@@ -102,6 +102,15 @@ def main() -> int:
             raise RuntimeError(
                 f"orb is {window.orb.state()!r} after the turn, expected 'thinking'"
             )
+        # Three tools ran, so three cards — not six. A card that is redrawn
+        # instead of replaced leaves its running copy behind, and the frame
+        # showed exactly that twice before anyone noticed.
+        markers = window.transcript.toPlainText().count("disk report")
+        if markers != 1:
+            raise RuntimeError(
+                f"'disk report' appears {markers}× in the transcript, expected once — "
+                "update_step is appending instead of replacing"
+            )
         # Nothing is patched in afterwards: `t` on each event is the turn's own
         # clock, so the cards already say what the trace says. The earlier
         # version rewrote the times by hand and appended a second card per step,
