@@ -1,7 +1,7 @@
-fix(gui): the settings screen is a window of this program, not a grey frame
+fix(tests): the perf test measured the machine, not the code
 
-The palette had no QDialog rule, so Qt filled the dialog with the platform's
-window colour and the screen opened as a light grey frame around dark cards.
-The title and intro also scrolled with the body, so the screen whose name you
-needed was the first thing to leave the viewport. Both fixed; a test refuses a
-theme without a QDialog rule.
+"test_quadratic_code_is_called_quadratic" passed alone and failed in the full
+suite: a scheduler hiccup during one of two runs at 300 -> 1200 was enough to
+drag the measured growth under the threshold. The ratio is now 100 -> 1600, so
+the signal is hundreds of times larger than the noise, and the test still fails
+for code that really is linear.
