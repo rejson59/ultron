@@ -1,18 +1,6 @@
 stage: build window
 
 Traceback (most recent call last):
-  File "/home/runner/work/ultron/ultron/scripts/gui_render.py", line 51, in main
-    window = UltronWindow()
-             ^^^^^^^^^^^^^^
-  File "/home/runner/work/ultron/ultron/src/ultron/gui/app.py", line 270, in __init__
-    self._build_ui()
-  File "/home/runner/work/ultron/ultron/src/ultron/gui/app.py", line 367, in _build_ui
-    splitter.addWidget(self._build_main())
-                       ^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/ultron/ultron/src/ultron/gui/app.py", line 661, in _build_main
-    self.tabs.addTab(self._build_console_tab(), t("tab.console"))
-                     ^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/ultron/ultron/src/ultron/gui/app.py", line 715, in _build_console_tab
-    self.voice = VoiceBar(speak_available=self.tts.available())
-                                          ^^^^^^^^^^^^^^^^^^
-AttributeError: 'TextToSpeech' object has no attribute 'available'
+  File "/home/runner/work/ultron/ultron/scripts/gui_render.py", line 84, in main
+    raise RuntimeError(
+RuntimeError: welcome panel has 0 column headings, expected 3 — the column block was not rebuilt correctly
