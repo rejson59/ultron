@@ -39,7 +39,11 @@ def test_quadratic_code_is_called_quadratic():
     """Four times the data takes roughly sixteen times as long — that is the
     shape that matters, and calling it 'a bit slow' invites a micro-optimisation
     instead of a fix."""
-    result = perf.scaling(quadratic, 300, 1200, repeat=2)
+    # A wider ratio (100 -> 1600 is 16x the data, so quadratic is ~256x the
+    # time) so that a scheduler hiccup during one of the runs cannot drag the
+    # measured growth under the threshold. This failed in full-suite runs and
+    # passed alone, which is a test measuring the machine, not the code.
+    result = perf.scaling(quadratic, 100, 1600, repeat=2)
     assert result.growth > 2.5, result.growth
     assert "kwadratowo" in result.shape()
 
@@ -51,7 +55,7 @@ def test_constant_code_is_called_sublinear():
 
 def test_scaling_says_what_the_shape_implies():
     """The sentence has to imply a fix, or it is trivia."""
-    result = perf.scaling(quadratic, 300, 1200, repeat=2)
+    result = perf.scaling(quadratic, 100, 1600, repeat=2)
     assert "pętla w pętli" in result.shape() or "nie skaluje" in result.shape()
 
 

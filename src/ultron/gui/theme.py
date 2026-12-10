@@ -30,6 +30,48 @@ MONO = "'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'DejaVu Sans Mono', mono
 STYLESHEET = f"""
 * {{ font-family: 'Inter', 'Segoe UI', 'Ubuntu', 'Helvetica Neue', sans-serif; }}
 QMainWindow, QWidget#root {{ background: {BG}; }}
+/* Dialogs too. Without this the settings screen had the platform's grey
+   window colour behind a dark body — a white/grey frame around a black card,
+   which looks like a different program than the one behind it. */
+QDialog {{ background: {BG}; }}
+/* A QScrollArea paints its own viewport, so a dialog whose body scrolls stayed
+   light while the dialog around it was dark. Painted explicitly, viewport
+   included — this is what the settings screen looked like. */
+QScrollArea, QScrollArea > QWidget > QWidget {{ background: {BG}; border: 0; }}
+
+/* A combo box had no rule at all, so the autonomy selector in settings was the
+   one white control in a dark window. Drop-down included: the popup is a
+   separate widget and inherits nothing. */
+QComboBox {{
+    background: {PANEL};
+    color: {TEXT};
+    border: 1px solid {BORDER};
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+}}
+QComboBox:focus, QComboBox:on {{ border-color: {CYAN_DIM}; }}
+QComboBox::drop-down {{ border: 0; width: 22px; }}
+QComboBox QAbstractItemView {{
+    background: {PANEL};
+    color: {TEXT};
+    border: 1px solid {BORDER};
+    selection-background-color: {PANEL_2};
+    selection-color: {CYAN};
+    outline: 0;
+}}
+
+/* Every scrollbar, not only the transcript's and the list's. The settings body
+   scrolled with the platform's light bar down its right edge. */
+QScrollBar:vertical {{
+    background: transparent;
+    width: 8px;
+    margin: 2px 0 2px 2px;
+}}
+QScrollBar::handle:vertical {{ background: {BORDER}; border-radius: 4px; min-height: 24px; }}
+QScrollBar::handle:vertical:hover {{ background: {CYAN_DIM}; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; }}
 QLabel {{ color: {TEXT}; }}
 
 QLabel#title {{ color: {CYAN}; font-size: 15px; font-weight: 700; letter-spacing: 3px; }}

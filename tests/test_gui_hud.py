@@ -387,3 +387,16 @@ def test_the_orb_and_the_counter_react_to_the_event_the_agent_sends():
     body = source.split("def _on_event", 1)[1].split("\n    def ", 1)[0]
     assert '"tool_call"' in body, "the acting branch ignores the event the agent emits"
     assert "counter.bump()" in body
+
+
+def test_a_dialog_is_not_left_in_the_platforms_grey():
+    """The settings screen opened as a grey frame around a dark body.
+
+    Nothing in the code was wrong; the palette simply had no rule for
+    QDialog, so Qt filled the window with its own colour. A dialog is a window
+    of this program and must look like one.
+    """
+    source = (GUI / "theme.py").read_text(encoding="utf-8")
+    assert "QDialog {{" in source or "QDialog {" in source, (
+        "no QDialog rule: every dialog will open in the platform's grey"
+    )
