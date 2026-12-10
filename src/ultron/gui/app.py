@@ -352,6 +352,23 @@ class UltronWindow(QMainWindow):
         self.status = self.statusBar()
         self._update_status_bar()
 
+    def _autonomy_name(self) -> str:
+        """The autonomy level as a word, not a settings value.
+
+        It is stored as "full"/"tiered"/"confirm"; showing that raw put English
+        in a Polish window. The keys are listed literally rather than built with
+        an f-string: the i18n test looks for keys in the source, and it cannot
+        see a key that is assembled at runtime — the same way `orb.*` nearly
+        shipped as an orphan.
+        """
+        names = {
+            "full": "autonomy.full",
+            "tiered": "autonomy.tiered",
+            "confirm": "autonomy.confirm",
+        }
+        key = names.get(self.settings.autonomy, "autonomy.full")
+        return t(key)
+
     def _build_header(self) -> QHBoxLayout:
         header = QHBoxLayout()
         header.setSpacing(10)
@@ -371,7 +388,7 @@ class UltronWindow(QMainWindow):
         block.addWidget(subtitle)
         header.addLayout(block)
         header.addStretch(1)
-        self.mode_label = QLabel(t("app.autonomy", level=self.settings.autonomy.upper()))
+        self.mode_label = QLabel(t("app.autonomy", level=self._autonomy_name()))
         self.mode_label.setStyleSheet(f"color:{theme.AMBER}; font-size:10px; letter-spacing:2px;")
         header.addWidget(self.mode_label)
 
@@ -428,7 +445,7 @@ class UltronWindow(QMainWindow):
         """
         transcript = self.transcript.toPlainText() if hasattr(self.transcript, "toPlainText") else ""
         self.lang_button.setText(i18n.current_language().upper())
-        self.mode_label.setText(t("app.autonomy", level=self.settings.autonomy.upper()))
+        self.mode_label.setText(t("app.autonomy", level=self._autonomy_name()))
         self.update_button.setText(t("app.update_available"))
         for index, key in enumerate(("tab.console", "tab.forge", "tab.heal", "tab.reverse")):
             self.tabs.setTabText(index, t(key))
@@ -969,7 +986,7 @@ class UltronWindow(QMainWindow):
         self.status.showMessage(
             f"{t('foot.providers', names=providers)}   ·   "
             f"{t('foot.home', path=user_skills_dir().parent)}   ·   "
-            f"{t('foot.autonomy', level=self.settings.autonomy)}"
+            f"{t('foot.autonomy', level=self._autonomy_name().lower())}"
         )
 
     def closeEvent(self, event) -> None:  # noqa: N802

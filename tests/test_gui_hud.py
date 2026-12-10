@@ -262,3 +262,23 @@ def test_the_palette_is_applied_in_exactly_one_place():
         "app.py sets the stylesheet by hand instead of calling theme.apply"
     )
     assert "theme.apply(app)" in app_source
+
+
+def test_the_autonomy_level_is_a_word_not_a_settings_value():
+    """`AUTONOMIA: FULL` was English in a Polish window.
+
+    The level is stored as full/tiered/confirm; every stored value must have a
+    translation, so a new level cannot appear half-translated.
+    """
+    from ultron.gui import i18n
+
+    i18n.set_language("pl")
+    try:
+        for level in ("full", "tiered", "confirm"):
+            key = f"autonomy.{level}"
+            assert key in i18n.STRINGS, f"brak tekstu dla {level}"
+            word = i18n.t(key)
+            assert word != level.upper(), f"{level} pokazuje się po angielsku"
+            assert word.isupper() or " " in word
+    finally:
+        i18n.set_language("pl")

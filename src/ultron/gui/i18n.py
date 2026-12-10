@@ -135,6 +135,11 @@ def t(key: str, **fmt: Any) -> str:
 STRINGS: Dict[str, Dict[str, str]] = {
     # brand / header
     "app.autonomy": {"pl": "AUTONOMIA: {level}", "en": "AUTONOMY: {level}"},
+    # The three levels are settings values, not words: shown raw they read as
+    # English in a Polish window ("AUTONOMIA: FULL").
+    "autonomy.full": {"pl": "PEŁNA", "en": "FULL"},
+    "autonomy.tiered": {"pl": "STOPNIOWA", "en": "TIERED"},
+    "autonomy.confirm": {"pl": "Z POTWIERDZENIEM", "en": "WITH CONFIRMATION"},
     "app.update_available": {"pl": "JEST AKTUALIZACJA", "en": "UPDATE AVAILABLE"},
     "app.updating": {"pl": "AKTUALIZUJĘ…", "en": "UPDATING…"},
     "app.update_failed": {"pl": "AKTUALIZACJA NIE UDAŁA SIĘ", "en": "UPDATE FAILED"},

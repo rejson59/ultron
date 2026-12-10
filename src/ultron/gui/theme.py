@@ -51,6 +51,21 @@ QListWidget {{
     outline: 0;
 }}
 QListWidget::item {{ padding: 8px; border-radius: 6px; }}
+/* A scrollbar drawn *over* the item was cutting the ends of every line in the
+   skills list: the text ran under it. Reserved space, not a floating handle. */
+QListWidget QScrollBar:vertical {{
+    background: transparent;
+    width: 8px;
+    margin: 2px 0 2px 2px;
+}}
+QListWidget QScrollBar::handle:vertical {{
+    background: {BORDER};
+    border-radius: 4px;
+    min-height: 24px;
+}}
+QListWidget QScrollBar::handle:vertical:hover {{ background: {CYAN_DIM}; }}
+QListWidget QScrollBar::add-line:vertical, QListWidget QScrollBar::sub-line:vertical {{ height: 0; }}
+QListWidget QScrollBar::add-page:vertical, QListWidget QScrollBar::sub-page:vertical {{ background: none; }}
 QListWidget::item:selected {{ background: {PANEL_2}; border: 1px solid {CYAN_DIM}; }}
 QListWidget::item:hover {{ background: {PANEL_2}; }}
 

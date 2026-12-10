@@ -15,7 +15,10 @@ So the rules here are structural, not cosmetic:
 
 from __future__ import annotations
 
+import ast
+import io
 import re
+import tokenize
 from pathlib import Path
 
 import pytest
@@ -262,9 +265,30 @@ def test_every_string_in_the_dictionary_is_actually_used():
     for path in GUI.glob("*.py"):
         if path.name == "i18n.py":
             continue
-        source = path.read_text(encoding="utf-8")
-        used.update(re.findall(r'\bt\(\s*["\']([\w.]+)["\']', source))
+        # Every string literal in the file, not just `t("key")`. Some keys are
+        # held in a lookup table (`autonomy.full`, `orb.idle`) and passed to `t`
+        # as a variable — invisible to a regex that demands the call, yet very
+        # much used. Comments and docstrings are excluded by reading tokens, so
+        # a key mentioned in prose still counts as orphaned.
+        # Tokens, not a regex: comments are skipped, so a key mentioned only in
+        # prose still counts as orphaned. An f-string is one token here
+        # (Python 3.11), so its constant parts are split out by hand.
+        for token in tokenize.generate_tokens(
+            io.StringIO(path.read_text(encoding="utf-8")).readline
+        ):
+            if token.type != tokenize.STRING:
+                continue
+            text = token.string
+            is_fstring = bool(re.match(r"^[rRbBuU]*[fF]", text))
+            if not is_fstring:
+                try:
+                    body = ast.literal_eval(text)
+                except (ValueError, SyntaxError):
+                    continue
+                if isinstance(body, str):
+                    used.add(body)
+                continue
+            for piece in re.findall(r"[\"']([^\"'{}]+)[\"']", text[1:]):
+                used.add(piece)
     orphans = sorted(set(i18n.STRINGS) - used)
-    # `foot.autonomy` and friends are formatted in one f-string each; any real
-    # orphan is a key that no code path can ever show.
     assert orphans == [], f"teksty, których nikt nie używa: {orphans}"
