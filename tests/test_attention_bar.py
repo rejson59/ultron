@@ -116,6 +116,10 @@ def _load_bar():
             Antialiasing = 0
 
     qt_c.Qt = Qt
+    # `widgets.py` imports QSize to size the skill rows. A stand-in that lacks
+    # it makes the whole module unimportable with a misleading
+    # "cannot import name 'QSize'", which reads like a Qt problem.
+    qt_c.QSize = lambda width, height: types.SimpleNamespace(width=width, height=height)
     qt_w.QApplication = object
 
     from pathlib import Path as _Path
@@ -398,6 +402,10 @@ def _install_stand_in():
             Antialiasing = 0
 
     qt_c.Qt = Qt
+    # `widgets.py` imports QSize to size the skill rows. A stand-in that lacks
+    # it makes the whole module unimportable with a misleading
+    # "cannot import name 'QSize'", which reads like a Qt problem.
+    qt_c.QSize = lambda width, height: types.SimpleNamespace(width=width, height=height)
     qt_c.QTimer = type("QTimer", (QWidget,), {"start": lambda self, ms: None,
                                               "isActive": lambda self: True,
                                               "timeout": _Signal()})
@@ -464,7 +472,15 @@ def test_the_starter_chips_lead_with_the_questions_a_rule_can_answer():
 
     source = (Path(__file__).resolve().parent.parent / "src" / "ultron" / "gui" / "widgets.py").read_text(encoding="utf-8")
     block = source.split("starters = [", 1)[1].split("]", 1)[0]
-    commands = [line.split('"')[3] for line in block.splitlines() if line.strip().startswith("(")]
+    # The chips are (label key, command key) pairs now — the label is a
+    # translation and the command is what the router must understand. Read the
+    # command key's own text rather than the literal in the tuple.
+    from ultron.gui import i18n
+
+    import re as _re
+
+    keys = _re.findall(r'\(t\("([\w.]+)"\), t\("([\w.]+)"\)\)', block)
+    commands = [i18n.STRINGS[cmd_key]["pl"] for _label_key, cmd_key in keys]
     assert len(commands) >= 6, f"only {len(commands)} chips; the empty space needs filling"
     assert commands[:3] == ["jaka pogoda", "co mam w kalendarzu", "kto to był Kopernik"], (
         "the first three chips must be the keyless everyday questions, in that order"
@@ -494,7 +510,15 @@ def test_every_chip_on_the_welcome_screen_is_listed_once():
 
     source = (Path(__file__).resolve().parent.parent / "src" / "ultron" / "gui" / "widgets.py").read_text(encoding="utf-8")
     block = source.split("starters = [", 1)[1].split("]", 1)[0]
-    commands = [line.split('"')[3] for line in block.splitlines() if line.strip().startswith("(")]
+    # The chips are (label key, command key) pairs now — the label is a
+    # translation and the command is what the router must understand. Read the
+    # command key's own text rather than the literal in the tuple.
+    from ultron.gui import i18n
+
+    import re as _re
+
+    keys = _re.findall(r'\(t\("([\w.]+)"\), t\("([\w.]+)"\)\)', block)
+    commands = [i18n.STRINGS[cmd_key]["pl"] for _label_key, cmd_key in keys]
     assert len(commands) == len(set(commands)), "a chip is duplicated"
 
 

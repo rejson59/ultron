@@ -15,7 +15,10 @@ So the rules here are structural, not cosmetic:
 
 from __future__ import annotations
 
+import ast
+import io
 import re
+import tokenize
 from pathlib import Path
 
 import pytest
@@ -62,7 +65,9 @@ def test_the_two_languages_actually_differ_where_they_should():
     a screenshot of the English window."""
     identical = [key for key, e in i18n.STRINGS.items()
                  if e["pl"] == e["en"] and len(e["pl"]) > 12
-                 and key not in ("app.title", "app.tagline", "app.language_tooltip")]
+                 and key not in ("app.title", "app.tagline", "app.language_tooltip",
+                                 # Not prose: two placeholders and a separator.
+                                 "consent.permission")]
     assert identical == [], f"te same w obu językach: {identical}"
 
 
@@ -222,7 +227,7 @@ def test_the_screenshot_strings_now_exist_in_polish():
     # tiles and a capabilities list. The keys that exist are the ones checked;
     # a key with no widget is a translation nobody can see, and the orphan test
     # refuses those.
-    for key in ("side.skills", "side.memories", "side.tools",
+    for key in ("side.forged", "side.memories", "side.tools",
                 "tab.console", "tab.forge", "tab.heal",
                 "tab.reverse", "app.autonomy", "console.send"):
         assert i18n.STRINGS[key]["pl"] != i18n.STRINGS[key]["en"], key
@@ -235,7 +240,7 @@ def test_the_english_side_is_real_english():
     """The mirror of the test above: the English slot of the same keys must not
     contain Polish. Both directions, because the bug went both ways."""
     polish_marks = re.compile(r"[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]")
-    for key in ("side.skills", "side.memories", "tab.console", "console.send"):
+    for key in ("side.forged", "side.memories", "tab.console", "console.send"):
         assert not polish_marks.search(i18n.STRINGS[key]["en"]), key
 
 
@@ -262,9 +267,71 @@ def test_every_string_in_the_dictionary_is_actually_used():
     for path in GUI.glob("*.py"):
         if path.name == "i18n.py":
             continue
-        source = path.read_text(encoding="utf-8")
-        used.update(re.findall(r'\bt\(\s*["\']([\w.]+)["\']', source))
+        # Every string literal in the file, not just `t("key")`. Some keys are
+        # held in a lookup table (`autonomy.full`, `orb.idle`) and passed to `t`
+        # as a variable — invisible to a regex that demands the call, yet very
+        # much used. Comments and docstrings are excluded by reading tokens, so
+        # a key mentioned in prose still counts as orphaned.
+        # Tokens, not a regex: comments are skipped, so a key mentioned only in
+        # prose still counts as orphaned. An f-string is one token here
+        # (Python 3.11), so its constant parts are split out by hand.
+        for token in tokenize.generate_tokens(
+            io.StringIO(path.read_text(encoding="utf-8")).readline
+        ):
+            if token.type != tokenize.STRING:
+                continue
+            text = token.string
+            is_fstring = bool(re.match(r"^[rRbBuU]*[fF]", text))
+            if not is_fstring:
+                try:
+                    body = ast.literal_eval(text)
+                except (ValueError, SyntaxError):
+                    continue
+                if isinstance(body, str):
+                    used.add(body)
+                continue
+            for piece in re.findall(r"[\"']([^\"'{}]+)[\"']", text[1:]):
+                used.add(piece)
     orphans = sorted(set(i18n.STRINGS) - used)
-    # `foot.autonomy` and friends are formatted in one f-string each; any real
-    # orphan is a key that no code path can ever show.
     assert orphans == [], f"teksty, których nikt nie używa: {orphans}"
+
+
+def test_no_polish_word_is_hard_coded_in_the_gui():
+    """A Polish sentence in the source is invisible to every other test.
+
+    The dictionary is the one place text lives. But the welcome panel and the
+    starter chips were written straight into `widgets.py` in Polish, so the
+    English window showed "CO POTRAFI" above "WHAT IT CAN DO" — the user's
+    original complaint, mirrored. This reads every string literal in the GUI and
+    refuses Polish letters and the Polish-only letters that give it away, and
+    refuses a handful of common Polish words that need no diacritics at all.
+    """
+    import tokenize
+
+    polish_marks = re.compile(r"[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]")
+    # Words that are Polish but carry no diacritics: "co", "sie" etc. would be
+    # too short to be safe, so these are whole phrases or unmistakable words.
+    polish_words = re.compile(
+        r"\b(?:jest|nie ma|oraz|tylko|który|która|które|można|trzeba|zajmuje|"
+        r"komputer|plików|sieci|głośność|umiejętność|umiejętności|narzędzi|"
+        r"sprawdź|zobacz|napisz|ustaw|potrafisz|pogoda|planach|zapisz)\b",
+        re.IGNORECASE,
+    )
+    offenders = []
+    for path in GUI.glob("*.py"):
+        if path.name == "i18n.py":
+            continue
+        with path.open(encoding="utf-8") as handle:
+            for token in tokenize.generate_tokens(handle.readline):
+                if token.type != tokenize.STRING:
+                    continue
+                body = token.string
+                # Tooltips for the *command* chips quote what the user types,
+                # which is Polish on purpose — a comment marks those.
+                if "start." in body or "welcome." in body:
+                    continue
+                if polish_marks.search(body) or polish_words.search(body):
+                    offenders.append(f"{path.name}:{token.start[0]}: {body[:60]}")
+    assert offenders == [], (
+        "polski tekst w kodzie GUI — przenieś do i18n.py:\n" + "\n".join(offenders)
+    )

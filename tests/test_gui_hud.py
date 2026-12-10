@@ -1,0 +1,284 @@
+"""The HUD's logic, and the layout mistake that a screenshot job caught.
+
+Two kinds of test live here on purpose:
+
+* the state machine and step tracking are plain Python, so they run everywhere
+* the structural rule — *every widget the window keeps must be in a layout* —
+  is checked against the source, because the bug it guards against
+  (`self.transcript = Transcript()` added to a splitter that was never added to
+  anything, so Qt destroyed both) needs no display to detect and did reach a
+  user-facing state: no conversation could ever appear.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+GUI = ROOT / "src" / "ultron" / "gui"
+
+
+# ── the step tracker: plain Python, no Qt ─────────────────────────────
+def _tracker():
+    """The tracker's classes, pulled out of the source without importing Qt.
+
+    ``hud`` imports PyQt6 at module level, which fails on a machine without the
+    Qt system libraries — including the one where this file runs. The tracker
+    and the step card are plain Python, so they are extracted by name with AST
+    and exec'd with a tiny stub for the three things they touch. The stub is
+    removed afterwards: `conftest` fails a test that leaves one in sys.modules.
+    """
+    import ast
+    import types
+
+    source = (GUI / "hud.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+
+    wanted = {"Step", "StepTracker"}
+    pieces = []
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name in wanted:
+            # `ast.get_source_segment` starts at the `class` keyword and drops
+            # decorators, so `@dataclass` would be lost and Step would lose its
+            # generated __init__. Put it back.
+            decorators = "\n".join(
+                "@" + ast.get_source_segment(source, d) for d in node.decorator_list)
+            segment = ast.get_source_segment(source, node)
+            pieces.append(f"{decorators}\n{segment}" if decorators else segment)
+        elif isinstance(node, ast.Assign):
+            target = node.targets[0]
+            if isinstance(target, ast.Name) and target.id in ("STATES",):
+                pieces.append(ast.get_source_segment(source, node))
+    assert len(pieces) >= 2, "nie znaleziono klas trackera w hud.py"
+
+    # Just enough of the standard library for the dataclass and typing.
+    from dataclasses import dataclass, field
+    from typing import Any, Dict, List, Optional
+
+    # `@dataclass` looks its own module up in sys.modules to resolve string
+    # annotations; without a real entry it fails on `__dict__ of None`.
+    stub = types.ModuleType("hud_logic")
+    namespace: dict = stub.__dict__
+    namespace.update({
+        "__name__": "hud_logic", "dataclass": dataclass, "field": field,
+        "Any": Any, "Dict": Dict, "List": List, "Optional": Optional,
+        "time": __import__("time"),
+        # `Step.to_html` reads the palette and escapes text; both are simple.
+        "theme": types.SimpleNamespace(
+            MUTED="#8b98a5", GREEN="#34d399", RED="#f43f5e", PANEL_2="#121923",
+            MONO="monospace", CYAN="#22d3ee", AMBER="#fbbf24",
+        ),
+        "html": __import__("html"),
+        "t": lambda key, **fmt: key,
+    })
+    sys.modules["hud_logic"] = stub
+    try:
+        exec(compile("\n\n".join(pieces), "hud.py", "exec"), namespace)  # noqa: S102
+    finally:
+        for name in ("PyQt6.QtWidgets", "PyQt6.QtGui", "PyQt6.QtCore", "PyQt6",
+                     "hud_logic"):
+            sys.modules.pop(name, None)
+    return namespace
+
+
+def test_a_tool_event_opens_a_step_and_the_result_closes_it():
+    ns = _tracker()
+    tracker = ns["StepTracker"]()
+    tracker.handle({"kind": "tool", "tool": "disk_report", "args": {"path": "C:/"}})
+    assert [s.name for s in tracker.steps] == ["disk_report"]
+    assert tracker.steps[0].ok is None  # still running
+
+    tracker.handle({"kind": "tool_result", "tool": "disk_report", "result": "ok"})
+    assert tracker.steps[0].ok is True
+    assert tracker.steps[0].duration is not None
+
+
+def test_a_failed_tool_is_marked_failed_not_merely_finished():
+    ns = _tracker()
+    tracker = ns["StepTracker"]()
+    tracker.handle({"kind": "tool", "tool": "read", "args": {}})
+    tracker.handle({"kind": "tool_error", "tool": "read", "error": "brak pliku"})
+    assert tracker.steps[0].ok is False
+
+
+def test_a_result_without_a_tool_name_closes_the_most_recent_step():
+    """The agent does not always echo the name back. Guessing wrong is worse
+    than leaving a card open, so it closes the newest one."""
+    ns = _tracker()
+    tracker = ns["StepTracker"]()
+    tracker.handle({"kind": "tool", "tool": "a", "args": {}})
+    tracker.handle({"kind": "result"})
+    assert tracker.steps[0].ok is True
+
+
+def test_counts_match_the_steps_that_ran():
+    ns = _tracker()
+    tracker = ns["StepTracker"]()
+    for name in ("weather", "weather", "search"):
+        tracker.handle({"kind": "tool", "tool": name, "args": {}})
+    assert tracker.counts() == {"weather": 2, "search": 1}
+
+
+def test_an_unknown_event_does_nothing():
+    ns = _tracker()
+    tracker = ns["StepTracker"]()
+    assert tracker.handle({"kind": "thinking"}) is None
+    assert tracker.steps == []
+
+
+def test_the_step_card_says_how_long_it_took():
+    ns = _tracker()
+    tracker = ns["StepTracker"]()
+    step = tracker.begin("disk_report", {"path": "C:/"})
+    step.finished = step.started + 0.183
+    step.ok = True
+    card = step.to_html()
+    assert "183 ms" in card
+    assert "disk_report" in card
+
+
+def test_a_slow_step_is_shown_in_seconds():
+    ns = _tracker()
+    tracker = ns["StepTracker"]()
+    step = tracker.begin("forge", {})
+    step.finished = step.started + 4.2
+    step.ok = True
+    assert "4.2 s" in step.to_html()
+
+
+# ── the orb's state machine ───────────────────────────────────────────
+def test_the_orb_draws_every_state_it_claims_to_have():
+    source = (GUI / "hud.py").read_text(encoding="utf-8")
+    states = re.search(r"STATES = \{(.*?)\n\}", source, re.S)
+    assert states
+    for name in ("idle", "listening", "thinking", "acting", "muted", "error"):
+        assert f'"{name}"' in states.group(1), name
+
+
+def test_every_orb_state_has_a_tooltip_in_both_languages():
+    from ultron.gui import i18n
+
+    for state in ("idle", "listening", "thinking", "acting", "muted", "error"):
+        entry = i18n.STRINGS[f"orb.{state}"]
+        assert entry["pl"] and entry["en"], state
+
+
+def test_the_orb_is_still_when_idle():
+    """A quiet application should look quiet. The rings are skipped in `idle`."""
+    source = (GUI / "hud.py").read_text(encoding="utf-8")
+    block = source.split("def paintEvent", 1)[1].split("def ", 1)[0]
+    assert 'self._state != "idle"' in block
+
+
+def test_no_animation_runs_while_the_window_is_hidden():
+    source = (GUI / "hud.py").read_text(encoding="utf-8")
+    assert "if not self.isVisible():" in source
+
+
+# ── the structural rule that caught a destroyed widget ────────────────
+def test_every_kept_widget_is_added_to_a_layout():
+    """The bug: `self.transcript = Transcript()` was put into a QSplitter that
+    was never added to any layout. Python still had the name; Qt had deleted the
+    object, because the splitter that owned it was garbage collected. The
+    transcript could therefore never appear.
+
+    Rule: a widget assigned to `self.<name>` and later given a `layout` must
+    also be handed to some layout, directly or through a container that is.
+    This checks the containers explicitly rather than trying to parse Qt.
+    """
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    # Every local container that receives widgets must itself be added.
+    containers = set(re.findall(r"(\w+) = QSplitter\(", source))
+    containers |= set(re.findall(r"(\w+) = QWidget\(\)", source))
+    for name in sorted(containers):
+        # QWidget() instances used as a page are returned; splitters are not.
+        if re.search(rf"(\w+)\.addWidget\(\s*{name}\b", source):
+            continue  # added to another container
+        if re.search(rf"return {name}\b", source):
+            continue  # returned to a caller that adds it
+        if not re.search(rf"{name}\.add\w+\(", source):
+            continue  # does not hold other widgets, nothing to orphan
+        if re.search(rf"{name}\.addWidget\(", source) and re.search(
+                rf"layout\.addWidget\(\s*{name}\b", source):
+            continue
+        if re.search(rf"layout\.addWidget\(\s*{name}\b", source):
+            continue
+        pytest.fail(
+            f"`{name}` receives widgets but is never added to a layout, "
+            "so Qt will destroy it and everything inside it"
+        )
+
+
+def test_the_transcript_lives_inside_the_console_tab():
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    assert "split.addWidget(self.transcript)" in source
+    assert "layout.addWidget(split" in source
+
+
+def test_the_window_routes_all_events_through_one_handler():
+    """"Three separate connections would drift the first time somebody added a
+    fifth consumer."""
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    assert "worker.event.connect(self._on_event)" in source
+    assert "worker.event.connect(self.trace.add_event)" not in source
+    handler = source.split("def _on_event", 1)[1].split("def ", 1)[0]
+    for consumer in ("self.trace.add_event", "self.steps.handle", "self.orb.set_state",
+                     "self.counter.bump"):
+        assert consumer in handler, consumer
+
+
+def test_the_orb_never_claims_idle_while_a_turn_is_running():
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    busy = source.split("def _set_busy", 1)[1].split("def ", 1)[0]
+    assert 'self.orb.set_state("thinking")' in busy
+    assert 'self.orb.set_state("idle")' in busy
+
+
+def test_the_renderers_put_the_palette_on_the_application():
+    """A screenshot from an unstyled window is a lie about the product.
+
+    Both render scripts once built the window without ever setting the
+    stylesheet, so the frames came back white while the app itself was dark.
+    The rule: whoever creates the QApplication calls `theme.apply(app)`.
+    """
+    for script in ("gui_render.py", "gui_screenshot.py"):
+        source = (ROOT / "scripts" / script).read_text(encoding="utf-8")
+        assert "theme.apply(app)" in source, (
+            f"{script} builds a window without applying the palette — "
+            "the screenshot would not show the real look"
+        )
+
+
+def test_the_palette_is_applied_in_exactly_one_place():
+    """`theme.apply` is the only setter, so no caller can half-apply it."""
+    theme_source = (GUI / "theme.py").read_text(encoding="utf-8")
+    assert "def apply(app)" in theme_source
+    app_source = (GUI / "app.py").read_text(encoding="utf-8")
+    assert app_source.count("setStyleSheet(theme.STYLESHEET)") == 0, (
+        "app.py sets the stylesheet by hand instead of calling theme.apply"
+    )
+    assert "theme.apply(app)" in app_source
+
+
+def test_the_autonomy_level_is_a_word_not_a_settings_value():
+    """`AUTONOMIA: FULL` was English in a Polish window.
+
+    The level is stored as full/tiered/confirm; every stored value must have a
+    translation, so a new level cannot appear half-translated.
+    """
+    from ultron.gui import i18n
+
+    i18n.set_language("pl")
+    try:
+        for level in ("full", "tiered", "confirm"):
+            key = f"autonomy.{level}"
+            assert key in i18n.STRINGS, f"brak tekstu dla {level}"
+            word = i18n.t(key)
+            assert word != level.upper(), f"{level} pokazuje się po angielsku"
+            assert word.isupper() or " " in word
+    finally:
+        i18n.set_language("pl")

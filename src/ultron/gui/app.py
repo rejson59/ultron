@@ -20,7 +20,7 @@ import traceback
 from typing import Any, Dict, List, Optional
 
 from PyQt6.QtCore import QTimer, Qt
-from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -43,6 +43,7 @@ from PyQt6.QtWidgets import (
 
 from .. import __codename__, __version__
 from . import i18n
+from .hud import Counter, StateOrb, StepTracker
 from .i18n import t
 from ..agent import Agent
 from ..config import Settings
@@ -97,16 +98,19 @@ class Heartbeat(QWidget):
         painter.drawEllipse(1, 1, 10, 10)
 
 
-GROUP_LABELS = {
-    "device": "Urządzenie",
-    "files": "Pliki",
-    "network": "Sieć",
-    "apps": "Aplikacje i okna",
-    "vision": "Wzrok",
-    "automation": "Automatyzacja",
+# Built through `t()` when used, not at import time: the language can change
+# while the program runs, and a dict captured at import would freeze the first
+# one — which is how the English window ended up Polish.
+GROUP_LABEL_KEYS = {
+    "device": "consent.group.device",
+    "files": "consent.group.files",
+    "network": "consent.group.network",
+    "apps": "consent.group.apps",
+    "vision": "consent.group.vision",
+    "automation": "consent.group.automation",
 }
 
-RISK_LABELS = {"low": "niskie ryzyko", "medium": "średnie ryzyko", "high": "wysokie ryzyko"}
+RISK_LABEL_KEYS = {"low": "risk.low", "medium": "risk.medium", "high": "risk.high"}
 
 
 class PermissionSetup(QDialog):
@@ -153,9 +157,7 @@ class PermissionSetup(QDialog):
         title.setObjectName("h1")
         layout.addWidget(title)
         intro = QLabel(
-            "Zaznacz, na co Ultron może mieć dostęp. Ten wybór jest zapamiętany "
-            "i obowiązuje zawsze; nie zapyta ponownie przy każdej czynności. "
-            + t("consent.intro")
+            t("consent.remembered") + " " + t("consent.intro")
         )
         intro.setWordWrap(True)
         intro.setObjectName("muted")
@@ -165,14 +167,23 @@ class PermissionSetup(QDialog):
         for permission in perms.CATALOG:
             groups.setdefault(permission.group, []).append(permission)
         for group, items in groups.items():
-            header = QLabel(GROUP_LABELS.get(group, group))
+            header = QLabel(t(GROUP_LABEL_KEYS.get(group, group)))
             header.setObjectName("section")
             layout.addWidget(header)
             for permission in items:
-                box = QCheckBox(f"{permission.title_pl}   ·   {RISK_LABELS[permission.risk]}")
+                # The catalog carries both languages (`title_pl`/`title_en`).
+                # The screen always showed the Polish pair, so an English user
+                # consented to permissions described in a language they may not
+                # read. Pick by the window's language, not by the field name.
+                polish = i18n.current_language() == "pl"
+                title = permission.title_pl if polish else permission.title_en
+                why = permission.why_pl if polish else permission.why_en
+                box = QCheckBox(t("consent.permission",
+                                  title=title,
+                                  risk=t(RISK_LABEL_KEYS[permission.risk])))
                 box.setChecked(permission.id in perms.PRESELECTED)
-                box.setToolTip(permission.why_pl)
-                detail = QLabel(permission.why_pl)
+                box.setToolTip(why)
+                detail = QLabel(why)
                 detail.setWordWrap(True)
                 detail.setObjectName("muted")
                 detail.setContentsMargins(24, 0, 0, 6)
@@ -236,6 +247,9 @@ class UltronWindow(QMainWindow):
         self.healer = Healer(self.llm, memory=self.memory, settings=self.settings)
         self.agent = Agent(self.settings, self.llm, self.registry, self.memory, self.forge, self.healer)
         self.history: List[Dict[str, str]] = []
+        # One tracker for the session: the step cards in the transcript and the
+        # header counter read from it, so they cannot disagree.
+        self.steps = StepTracker()
         self._workers: List[Any] = []
         self._update_info: Optional[Dict[str, Any]] = None
 
@@ -348,6 +362,23 @@ class UltronWindow(QMainWindow):
         self.status = self.statusBar()
         self._update_status_bar()
 
+    def _autonomy_name(self) -> str:
+        """The autonomy level as a word, not a settings value.
+
+        It is stored as "full"/"tiered"/"confirm"; showing that raw put English
+        in a Polish window. The keys are listed literally rather than built with
+        an f-string: the i18n test looks for keys in the source, and it cannot
+        see a key that is assembled at runtime — the same way `orb.*` nearly
+        shipped as an orphan.
+        """
+        names = {
+            "full": "autonomy.full",
+            "tiered": "autonomy.tiered",
+            "confirm": "autonomy.confirm",
+        }
+        key = names.get(self.settings.autonomy, "autonomy.full")
+        return t(key)
+
     def _build_header(self) -> QHBoxLayout:
         header = QHBoxLayout()
         header.setSpacing(10)
@@ -367,7 +398,7 @@ class UltronWindow(QMainWindow):
         block.addWidget(subtitle)
         header.addLayout(block)
         header.addStretch(1)
-        self.mode_label = QLabel(t("app.autonomy", level=self.settings.autonomy.upper()))
+        self.mode_label = QLabel(t("app.autonomy", level=self._autonomy_name()))
         self.mode_label.setStyleSheet(f"color:{theme.AMBER}; font-size:10px; letter-spacing:2px;")
         header.addWidget(self.mode_label)
 
@@ -379,7 +410,16 @@ class UltronWindow(QMainWindow):
         self.update_button.hide()
         header.addWidget(self.update_button)
 
-        header.addWidget(Heartbeat())
+        # The state orb replaces the decorative heartbeat dot: it says *what*
+        # the agent is doing and *how long* it has been doing it, and it is
+        # driven by the same events the transcript shows.
+        self.orb = StateOrb()
+        header.addWidget(self.orb)
+
+        # A live count of what happened this session. It changes the moment a
+        # tool runs, which is feedback a static number cannot give.
+        self.counter = Counter()
+        header.addWidget(self.counter)
 
         # The language switch, in the header where it is impossible to miss.
         # Without a visible control, `ULTRON_LANG` would be a setting only the
@@ -415,7 +455,7 @@ class UltronWindow(QMainWindow):
         """
         transcript = self.transcript.toPlainText() if hasattr(self.transcript, "toPlainText") else ""
         self.lang_button.setText(i18n.current_language().upper())
-        self.mode_label.setText(t("app.autonomy", level=self.settings.autonomy.upper()))
+        self.mode_label.setText(t("app.autonomy", level=self._autonomy_name()))
         self.update_button.setText(t("app.update_available"))
         for index, key in enumerate(("tab.console", "tab.forge", "tab.heal", "tab.reverse")):
             self.tabs.setTabText(index, t(key))
@@ -494,7 +534,7 @@ class UltronWindow(QMainWindow):
         tiles = QGridLayout()
         tiles.setSpacing(8)
         self.tile_tools = StatTile(t("side.tools"), "0")
-        self.tile_skills = StatTile(t("side.skills"), "0", theme.GREEN)
+        self.tile_skills = StatTile(t("side.forged"), "0", theme.GREEN)
         self.tile_memories = StatTile(t("side.memories"), "0", theme.AMBER)
         # One row of three, not two rows with a gap. The old layout put two
         # tiles on the first row and one stretched across the second, which in
@@ -577,10 +617,12 @@ class UltronWindow(QMainWindow):
         split.addWidget(self.transcript)
         split.addWidget(self.trace)
         split.setSizes([480, 140])
-        # The panel is a fixed height, so the console page has to give the
-        # leftover room to something. Without this the window was half black
-        # space, which reads as a canvas that failed to paint.
-        layout.addStretch(1)
+        # The splitter has to be *added*. Without this line the transcript and
+        # the trace were created, parented to nothing, and destroyed the moment
+        # the function returned — so a conversation never appeared at all, and
+        # `window.transcript.show()` raised "wrapped C/C++ object has been
+        # deleted". Found by a screenshot job that tried to show a transcript.
+        layout.addWidget(split, 1)
 
         row = QHBoxLayout()
         self.input = QLineEdit()
@@ -614,12 +656,12 @@ class UltronWindow(QMainWindow):
         self.forge_goal = QLineEdit()
         self.forge_goal.setObjectName("input")
         self.forge_goal.setPlaceholderText(
-            "czego ma się nauczyć, np. „zamień plik CSV na JSON i podsumuj kolumny”"
+            t("forge.goal.placeholder")
         )
         self.forge_context = QLineEdit()
         self.forge_context.setObjectName("input")
         self.forge_context.setPlaceholderText(
-            "opcjonalnie: ograniczenia, np. „bez wysyłania danych do sieci”"
+            t("forge.context.placeholder")
         )
         self.btn_forge = QPushButton(t("forge.button"))
         self.btn_forge.setObjectName("primary")
@@ -690,7 +732,7 @@ class UltronWindow(QMainWindow):
         self.rea_target = QLineEdit()
         self.rea_target.setObjectName("input")
         self.rea_target.setPlaceholderText(
-            "cel: lokalna ścieżka do twojej aplikacji albo adres URL"
+            t("read.target.placeholder")
         )
         self.rea_question = QLineEdit()
         self.rea_question.setObjectName("input")
@@ -729,7 +771,7 @@ class UltronWindow(QMainWindow):
         self._set_busy(True)
 
         worker = TurnWorker(self.agent, text, self.history)
-        worker.event.connect(self.trace.add_event)
+        worker.event.connect(self._on_event)
         worker.finished_turn.connect(lambda turn: self._on_turn(turn, text))
         worker.failed.connect(self._on_failure)
         worker.finished.connect(lambda: self._set_busy(False))
@@ -737,6 +779,7 @@ class UltronWindow(QMainWindow):
         worker.start()
 
     def _on_turn(self, turn: Any, user_text: str) -> None:
+        self.orb.set_state("idle")
         self.transcript.add_ultron(turn.text)
         self.history.append({"role": "user", "content": user_text})
         self.history.append({"role": "assistant", "content": turn.text})
@@ -864,6 +907,7 @@ class UltronWindow(QMainWindow):
         return frame
 
     def _on_failure(self, message: str) -> None:
+        self.orb.set_state("error")
         self.transcript.add_error(message)
         self._set_busy(False)
 
@@ -874,7 +918,38 @@ class UltronWindow(QMainWindow):
     def _busy(self) -> bool:
         return any(w.isRunning() for w in self._workers if hasattr(w, "isRunning"))
 
+    def _on_event(self, event: Dict[str, Any]) -> None:
+        """One path for every agent event: the trace, the step cards, the orb.
+
+        Routing all four through one method is what keeps them honest. Three
+        separate connections would drift the first time somebody added a fifth
+        consumer and forgot one of them.
+        """
+        self.trace.add_event(event)
+        step = self.steps.handle(event)
+        kind = str(event.get("kind") or "")
+
+        if kind == "tool":
+            self.orb.set_state("acting")
+            self.counter.bump()
+            if step is not None:
+                self.transcript.add_step(step)
+        elif kind in ("tool_result", "tool_error"):
+            self.orb.set_state("thinking")
+            if step is not None:
+                self.transcript.update_step(step)
+        elif kind == "thinking":
+            self.orb.set_state("thinking")
+        elif kind in ("result", "text", "done"):
+            self.orb.set_state("idle")
+
     def _set_busy(self, busy: bool) -> None:
+        # The orb is the one indicator that must never lie about whether work is
+        # happening: busy with no tool yet means thinking, not idle.
+        if busy and self.orb.state() == "idle":
+            self.orb.set_state("thinking")
+        elif not busy:
+            self.orb.set_state("idle")
         self.btn_send.setEnabled(not busy)
         self.btn_forge.setEnabled(not busy)
         self.btn_heal.setEnabled(not busy)
@@ -910,9 +985,14 @@ class UltronWindow(QMainWindow):
         memories it holds are the other two.
         """
         stats = self.memory.stats()
-        forged = sum(1 for s in self.registry.list() if not getattr(s, "builtin", False))
+        skills = self.registry.list()
+        forged = sum(1 for s in skills if not getattr(s, "builtin", False))
         self.tile_tools.set_value(len(self.agent.tools))
         self.tile_skills.set_value(forged)
+        # `forged` alone (0 on a fresh install) next to a list of sixteen read
+        # as "the counter is broken". The tile has a tooltip that says both
+        # numbers, so the count and the list can never disagree again.
+        self.tile_skills.setToolTip(t("side.skills_tip", total=len(skills), forged=forged))
         self.tile_memories.set_value(stats["memories"] + stats["rules"] + stats["lessons"])
 
     def _update_status_bar(self) -> None:
@@ -921,7 +1001,9 @@ class UltronWindow(QMainWindow):
         self.status.showMessage(
             f"{t('foot.providers', names=providers)}   ·   "
             f"{t('foot.home', path=user_skills_dir().parent)}   ·   "
-            f"{t('foot.autonomy', level=self.settings.autonomy)}"
+            # The status bar used to print the raw setting ("autonomy: full"),
+            # so the footer and the header disagreed about the same value.
+            f"{t('foot.autonomy', level=self._autonomy_name().lower())}"
         )
 
     def closeEvent(self, event) -> None:  # noqa: N802
@@ -950,10 +1032,7 @@ def run() -> int:
     app.setApplicationName("Ultron")
     app.setDesktopFileName("ultron")          # matches the .desktop entry on Linux
     app.setWindowIcon(QIcon(str(_icon_path())))
-    app.setStyleSheet(theme.STYLESHEET)
-    font = QFont("Inter")
-    font.setPointSize(10)
-    app.setFont(font)
+    theme.apply(app)
     from .. import permissions as perms
 
     if not perms.store().asked:

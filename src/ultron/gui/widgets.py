@@ -7,7 +7,7 @@ import json
 import time
 from typing import Any, Dict, List, Optional
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -75,9 +75,11 @@ class ActivityTrace(QTextEdit):
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.setReadOnly(True)
-        self.setObjectName("transcript")
+        # Its own name: it used to call itself "transcript", so the trace wore
+        # the conversation's style and any lookup by name found the wrong one.
+        self.setObjectName("trace")
         self.setStyleSheet(
-            f"QTextEdit#transcript {{ font-family:{theme.MONO}; font-size:11px; background:{theme.PANEL}; }}"
+            f"QTextEdit#trace {{ font-family:{theme.MONO}; font-size:11px; background:{theme.PANEL}; }}"
         )
         self._start = time.monotonic()
 
@@ -101,6 +103,10 @@ class Transcript(QTextEdit):
         super().__init__(parent)
         self.setReadOnly(True)
         self.setObjectName("transcript")
+        # Where each running step's card lives, so it can be rewritten when the
+        # tool reports back. Declared here so a transcript can take its first
+        # step, not only its second.
+        self._step_anchors: dict[str, int] = {}
 
     def _bubble(self, author: str, text: str, colour: str) -> None:
         safe = html.escape(text).replace("\n", "<br>")
@@ -130,6 +136,30 @@ class Transcript(QTextEdit):
         self.append(
             f'<div style="color:{theme.RED}; font-size:12px; margin:8px 0">{html.escape(text)}</div>'
         )
+        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+
+    def add_step(self, step: Any) -> None:
+        """A tool call, as a card that starts unfinished.
+
+        The card is appended when the tool starts and rewritten when it ends, so
+        a turn that is still running still shows *what* it is running. A
+        transcript that only appears when everything is done is a transcript
+        that looks frozen for forty seconds.
+        """
+        self.append(step.to_html())
+        self._step_anchors[step.name] = self.document().blockCount() - 1
+        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
+
+    def update_step(self, step: Any) -> None:
+        """Redraw a step card with its real duration and outcome.
+
+        Qt's QTextEdit cannot edit one block in place cheaply, so the transcript
+        is rebuilt only when a card actually changed — which is once per tool,
+        not once per event.
+        """
+        if step.name not in self._step_anchors:
+            return
+        self.append(step.to_html())
         self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())
 
 
@@ -290,14 +320,22 @@ class SkillRow(QWidget):
     appeared at all — and the empty state was one clipped sentence
     ("no skills yet — ask Ultron to forge on…") that told a new user nothing
     about the sixteen capabilities already installed.
+
+    The description is one elided line, not a wrapped paragraph. Wrapped rows
+    need a height that matches what Qt will actually lay out, and every attempt
+    to predict that came out a line short: the rows overlapped and each
+    description lost its ending. A single line has one height by construction,
+    the full text stays one hover away, and seventeen of them can be scanned
+    without scrolling through the same number of paragraphs.
     """
 
     def __init__(self, name: str, description: str = "", *, forged: bool = False,
                  parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.skill_name = name
+        self._full_description = description
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 7, 10, 7)
+        layout.setContentsMargins(10, 6, 10, 6)
         layout.setSpacing(1)
 
         top = QHBoxLayout()
@@ -311,10 +349,53 @@ class SkillRow(QWidget):
         layout.addLayout(top)
 
         if description:
-            desc = QLabel(description)
-            desc.setWordWrap(True)
+            desc = QLabel()
             desc.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+            desc.setTextFormat(Qt.TextFormat.PlainText)
             layout.addWidget(desc)
+            self._desc = desc
+            self._elide()
+
+        # One fixed height, measured once from the fonts the stylesheet will
+        # actually use. `sizeHint()` depends on when Qt last laid the row out:
+        # asking it right after `setFixedWidth` returned a stale, too-small
+        # value and the rows drew on top of each other — which is exactly what
+        # the screenshot showed. A row whose text is one elided line has the
+        # same height at every width, so there is nothing to recompute.
+        title.ensurePolished()
+        title_h = title.fontMetrics().height()
+        desc_h = 0
+        if description:
+            self._desc.ensurePolished()
+            # Pin the line too, so the label cannot claim more than one line.
+            desc_h = self._desc.fontMetrics().height()
+            self._desc.setFixedHeight(desc_h)
+        margins = layout.contentsMargins()
+        self._row_height = (
+            margins.top() + margins.bottom() + title_h + desc_h
+            + layout.spacing()
+        )
+        self.setFixedHeight(self._row_height)
+
+    def _elide(self) -> None:
+        """Fit the one line to the width the row actually has.
+
+        Called on every resize, because the elided text depends on the width —
+        and the width changes when the scrollbar appears.
+        """
+        desc = getattr(self, "_desc", None)
+        if desc is None:
+            return
+        inner = max(self.width() - 20, 60)
+        desc.setText(
+            desc.fontMetrics().elidedText(
+                self._full_description, Qt.TextElideMode.ElideRight, inner
+            )
+        )
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt's spelling
+        super().resizeEvent(event)
+        self._elide()
 
 
 class SkillList(QListWidget):
@@ -326,8 +407,16 @@ class SkillList(QListWidget):
     of text, which is exactly what a new user saw.
     """
 
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        # Kept so the rows can be re-measured when the sidebar changes width.
+        # Declared here because `resizeEvent` can fire before the first
+        # `populate`.
+        self._rows: list = []
+
     def populate(self, skills: List[Any]) -> None:
         self.clear()
+        self._rows = []
         if not skills:
             item = QListWidgetItem(t("side.nothing_installed"))
             item.setForeground(Qt.GlobalColor.gray)
@@ -349,9 +438,30 @@ class SkillList(QListWidget):
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, manifest.name)
             item.setToolTip(getattr(manifest, "description", "") or manifest.name)
-            item.setSizeHint(row.sizeHint())
             self.addItem(item)
             self.setItemWidget(item, row)
+            self._rows.append((item, row))
+        self._fit_rows()
+
+    def _fit_rows(self) -> None:
+        """Size every row to the width the list actually has.
+
+        Fitting once, at populate time, measured a viewport that was still
+        empty — and the vertical scrollbar took its width afterwards, so each
+        row stayed a few pixels too wide and its wrapped text was cut
+        mid-word. The bar overlaps the row, so the row must be told the width
+        it has *now*.
+        """
+        width = self.viewport().width()
+        if width <= 0:
+            return
+        for item, row in self._rows:
+            row.setFixedWidth(width)
+            item.setSizeHint(QSize(width, row._row_height))
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt's spelling
+        super().resizeEvent(event)
+        self._fit_rows()
 
 
 class WelcomePanel(QFrame):
@@ -391,24 +501,24 @@ class WelcomePanel(QFrame):
         columns = QHBoxLayout()
         columns.setSpacing(18)
         columns.addWidget(self._column(
-            "CO POTRAFI",
-            [("16 umiejętności", "pliki, sieć, ekran, schowek, system"),
-             ("25 narzędzi", "dla modelu, z prawami i audytem"),
-             ("Kucie i leczenie", "pisze nowe umiejętności, naprawia własne błędy")],
+            t("welcome.col.can"),
+            [(t("welcome.col.can.1"), t("welcome.col.can.1.d")),
+             (t("welcome.col.can.2"), t("welcome.col.can.2.d")),
+             (t("welcome.col.can.3"), t("welcome.col.can.3.d"))],
             theme.CYAN,
         ), 1)
         columns.addWidget(self._column(
-            "OD CZEGO ZACZĄĆ",
-            [("Sprawdź maszynę", "„sprawdź komputer”"),
-             ("Zobacz, co zajmuje dysk", "„co zajmuje dysk”"),
-             ("Napisz nową umiejętność", "„uczę się czytać CSV”")],
+            t("welcome.col.start"),
+            [(t("welcome.col.start.1"), t("welcome.col.start.1.d")),
+             (t("welcome.col.start.2"), t("welcome.col.start.2.d")),
+             (t("welcome.col.start.3"), t("welcome.col.start.3.d"))],
             theme.GREEN,
         ), 1)
         columns.addWidget(self._column(
-            "CZEGO NIE ZROBI",
-            [("Nie usunie plików", "bez pytania i bez cofnięcia"),
-             ("Nie wyjdzie do sieci", "bez twojej zgody"),
-             ("Nie zadziała po cichu", "każdy krok trafia do dziennika")],
+            t("welcome.col.wont"),
+            [(t("welcome.col.wont.1"), t("welcome.col.wont.1.d")),
+             (t("welcome.col.wont.2"), t("welcome.col.wont.2.d")),
+             (t("welcome.col.wont.3"), t("welcome.col.wont.3.d"))],
             theme.AMBER,
         ), 1)
         layout.addLayout(columns)
@@ -427,14 +537,19 @@ class WelcomePanel(QFrame):
         silence.
         """
         parts = []
-        parts.append(f"<span style='color:{theme.GREEN}'>●</span> model: {html.escape(provider or 'brak')}")
         parts.append(
-            f"<span style='color:{theme.GREEN if gui else theme.AMBER}'>●</span> okno: "
-            + ("działa" if gui else "brak")
+            f"<span style='color:{theme.GREEN}'>●</span> {t('welcome.ready.model')}: "
+            + html.escape(provider or t("welcome.ready.none"))
         )
         parts.append(
-            f"<span style='color:{theme.GREEN if can_online else theme.MUTED}'>●</span> sieć: "
-            + ("dozwolona" if can_online else "zablokowana")
+            f"<span style='color:{theme.GREEN if gui else theme.AMBER}'>●</span> "
+            + t("welcome.ready.window") + ": "
+            + t("welcome.ready.ok" if gui else "welcome.ready.none")
+        )
+        parts.append(
+            f"<span style='color:{theme.GREEN if can_online else theme.MUTED}'>●</span> "
+            + t("welcome.ready.net") + ": "
+            + t("welcome.ready.net.on" if can_online else "welcome.ready.net.off")
         )
         self.readiness.setText("   ·   ".join(parts))
 
@@ -484,16 +599,20 @@ class StarterGrid(QWidget):
         # them first means a fresh install with no API key still does something
         # useful on the first click — which is the whole argument for the
         # everyday skills existing at all.
+        # Labels and the command they send are separate keys: in English the
+        # chip says "Inspect the machine" but still asks "sprawdź komputer",
+        # because the rule that answers it matches Polish. Translating the
+        # command would translate it away from the only thing that handles it.
         starters = [
-            ("Jaka pogoda?", "jaka pogoda"),
-            ("Co mam w planach?", "co mam w kalendarzu"),
-            ("Sprawdź w sieci", "kto to był Kopernik"),
-            ("Sprawdź maszynę", "sprawdź komputer"),
-            ("Co zajmuje dysk", "co zajmuje dysk"),
-            ("Kto jest w sieci", "kto jest w sieci"),
-            ("Zapisz stan pracy", "zapisz stan pracy"),
-            ("Co potrafisz", "co potrafisz"),
-            ("Ustaw głośność", "ustaw głośność na 30%"),
+            (t("start.weather"), t("start.weather.cmd")),
+            (t("start.plan"), t("start.plan.cmd")),
+            (t("start.net"), t("start.net.cmd")),
+            (t("start.machine"), t("start.machine.cmd")),
+            (t("start.disk"), t("start.disk.cmd")),
+            (t("start.lan"), t("start.lan.cmd")),
+            (t("start.save"), t("start.save.cmd")),
+            (t("start.abilities"), t("start.abilities.cmd")),
+            (t("start.volume"), t("start.volume.cmd")),
         ]
         for index, (label, command) in enumerate(starters):
             chip = QPushButton(label)

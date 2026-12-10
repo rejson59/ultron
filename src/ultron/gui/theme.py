@@ -51,10 +51,25 @@ QListWidget {{
     outline: 0;
 }}
 QListWidget::item {{ padding: 8px; border-radius: 6px; }}
+/* A scrollbar drawn *over* the item was cutting the ends of every line in the
+   skills list: the text ran under it. Reserved space, not a floating handle. */
+QListWidget QScrollBar:vertical {{
+    background: transparent;
+    width: 8px;
+    margin: 2px 0 2px 2px;
+}}
+QListWidget QScrollBar::handle:vertical {{
+    background: {BORDER};
+    border-radius: 4px;
+    min-height: 24px;
+}}
+QListWidget QScrollBar::handle:vertical:hover {{ background: {CYAN_DIM}; }}
+QListWidget QScrollBar::add-line:vertical, QListWidget QScrollBar::sub-line:vertical {{ height: 0; }}
+QListWidget QScrollBar::add-page:vertical, QListWidget QScrollBar::sub-page:vertical {{ background: none; }}
 QListWidget::item:selected {{ background: {PANEL_2}; border: 1px solid {CYAN_DIM}; }}
 QListWidget::item:hover {{ background: {PANEL_2}; }}
 
-QTextEdit#transcript {{
+QTextEdit#transcript, QTextEdit#trace {{
     background: {PANEL};
     border: 1px solid {BORDER};
     border-radius: 12px;
@@ -62,10 +77,10 @@ QTextEdit#transcript {{
     font-size: 13px;
     padding: 8px;
 }}
-QTextEdit#transcript QScrollBar:vertical {{
+QTextEdit#transcript QScrollBar:vertical, QTextEdit#trace QScrollBar:vertical {{
     background: transparent; width: 8px; margin: 4px;
 }}
-QTextEdit#transcript QScrollBar::handle:vertical {{
+QTextEdit#transcript QScrollBar::handle:vertical, QTextEdit#trace QScrollBar::handle:vertical {{
     background: {BORDER}; border-radius: 4px; min-height: 24px;
 }}
 
@@ -152,6 +167,23 @@ QStatusBar {{ background: {PANEL}; color: {MUTED}; font-size: 11px; }}
 
 def transcript_html() -> str:
     return STYLESHEET
+
+
+def apply(app) -> None:
+    """Put the palette on the application — the one way in.
+
+    Every screenshot taken before this existed was of an unstyled window: the
+    renderers built the window but never set the stylesheet, so the HUD came
+    back white and the pictures said nothing true about the app. `run()` and
+    both render scripts call this, so "it looked right on my machine" cannot
+    mean "I set a stylesheet by hand".
+    """
+    from PyQt6.QtGui import QFont
+
+    app.setStyleSheet(STYLESHEET)
+    font = QFont("Inter")
+    font.setPointSize(10)
+    app.setFont(font)
 
 
 # ── activity kinds ───────────────────────────────────────────────────────

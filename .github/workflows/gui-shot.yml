@@ -5,18 +5,36 @@ name: GUI screenshot
 # can open, next to the code that produced it.
 on:
   workflow_dispatch:
+    inputs:
+      keep_screenshots:
+        description: "Commit the PNGs to docs/gui/ so they can be looked at outside the artifact store"
+        type: boolean
+        default: false
   pull_request:
     paths:
       - "src/ultron/gui/**"
       - "scripts/gui_screenshot.py"
       - "scripts/gui_dump.py"
 
+# The steps that commit a traceback or a screenshot back need to write. Without
+# this the push failed with a bare permission error and the file silently stayed
+# in the workspace.
+permissions:
+  contents: write
+
 jobs:
   shot:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Without `ref`, a pull_request run checks out a detached merge commit,
+      # and `git push` from a detached HEAD fails with "not currently on a
+      # branch" no matter what permissions the job has. That — not the token —
+      # is why every earlier commit-back attempt died with a bare error.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          fetch-depth: 1
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -32,8 +50,28 @@ jobs:
           pip install -e ".[dev]"
       - name: Render both languages
         run: |
-          python scripts/gui_screenshot.py "$RUNNER_TEMP/ultron-gui-pl" pl
-          python scripts/gui_screenshot.py "$RUNNER_TEMP/ultron-gui-en" en
+          set -o pipefail
+          # `|| true` is not enough: with pipefail the failing renderer's exit
+          # status still surfaces, so capture it deliberately. A renderer that
+          # exits non-zero means a traceback is already in the error file, and
+          # the two steps below will say so.
+          if ! python scripts/gui_render.py "$RUNNER_TEMP/ultron-gui-pl" pl 2>&1 | tee err-pl.txt; then
+            echo "::warning::render pl exited non-zero (continuing to the busy check)"
+          fi
+          if ! python scripts/gui_render.py "$RUNNER_TEMP/ultron-gui-en" en 2>&1 | tee err-en.txt; then
+            echo "::warning::render en exited non-zero (continuing to the busy check)"
+          fi
+          # A renderer that crashes must not fail silently behind a log endpoint
+          # this environment cannot reach: the traceback goes to the summary.
+          if [ ! -f "$RUNNER_TEMP/ultron-gui-pl-busy.png" ]; then
+            {
+              echo "## Render failed"
+              echo '```'
+              tail -40 err-pl.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
       # The screenshot proves the window builds. This proves what it says, in
       # both languages, as a report that gets committed back so it can be read
       # from anywhere — the job log and the artifact store are both behind hosts
@@ -49,6 +87,81 @@ jobs:
       # The verdict goes into the job summary, which is readable through the
       # API even when the log endpoint and the artifact store are not. A gate
       # whose result cannot be read is not a gate.
+      # Printed into the step output as plain lines. This is the channel that
+      # works: the log endpoint is blocked, but a check-run's output text is
+      # small and travels with the run.
+      - name: Echo the error, if there was one
+        if: always()
+        run: |
+          # Annotations are the one part of a run that the API returns as text,
+          # so the traceback goes there: %0A is a newline, and the whole file
+          # becomes one annotation a person (or an agent) can read.
+          # A green run has no error file and nothing to shout about. Only the
+          # genuinely missing-error-file case (renderer died before it could
+          # write one) falls through to the log tail.
+          if [ -f site/assets/gui-error.txt ]; then
+            BODY=$(sed -n '1,40p' site/assets/gui-error.txt \
+              | sed -e 's/%/%25/g' -e 's/\r//g' | awk 'BEGIN{ORS="%0A"} {print}')
+            echo "::error title=GUI render failed::${BODY}"
+          elif [ ! -f "$RUNNER_TEMP/ultron-gui-pl-busy.png" ]; then
+            TAIL=$(tail -25 err-pl.txt 2>/dev/null | sed -e 's/%/%25/g' -e 's/\r//g' \
+              | awk 'BEGIN{ORS="%0A"} {print}')
+            echo "::error title=GUI render failed (no error file)::${TAIL}"
+          else
+            echo "render jest czysty — brak pliku błędu do zgłoszenia"
+          fi
+
+      - name: Keep the error file, if there was one
+        if: always()
+        run: |
+          git config user.name "ultron-ci"
+          git config user.email "ci@ultron.local"
+          # `git add` on a path the renderer just deleted stages nothing, so a
+          # recovered build kept publishing the old traceback. `-A` stages the
+          # deletion too.
+          git add -A site/assets/gui-error.txt 2>/dev/null || true
+          if git diff --staged --quiet; then
+            echo "brak pliku błędu"
+          else
+            git commit -m "CI: traceback renderowania GUI [skip ci]"
+            git push || {
+              echo "::warning::push odrzucony (gałąź $(git rev-parse --abbrev-ref HEAD))"
+              echo "nie udało się wypchnąć — plik zostaje w artefakcie"
+            }
+          fi
+
+      # The artifact store is behind a host a restricted environment may not
+      # reach, and a screenshot nobody can open proves nothing. On request, the
+      # frames are committed to the repository instead — which is how the agent
+      # working on the look of this window can actually see it.
+      # On a pull request the frames come back every time: `workflow_dispatch`
+      # needs a permission this token does not have, and a screenshot that only
+      # ever reaches an unreachable artifact store is a screenshot nobody sees.
+      # The push carries the default token, so it does not re-trigger CI.
+      - name: Keep the screenshots
+        if: always() && (inputs.keep_screenshots || github.event_name == 'pull_request')
+        env:
+          DIR: ${{ runner.temp }}
+        run: |
+          mkdir -p docs/gui
+          for f in "$DIR"/ultron-gui-pl-idle.png "$DIR"/ultron-gui-pl-busy.png \
+                   "$DIR"/ultron-gui-en-idle.png "$DIR"/ultron-gui-en-busy.png; do
+            [ -f "$f" ] && cp "$f" docs/gui/
+          done
+          git config user.name "ultron-ci"
+          git config user.email "ci@ultron.local"
+          # -A so a re-run that produced no frame also removes the stale one.
+          git add -A docs/gui
+          if git diff --staged --quiet; then
+            echo "bez zmian w docs/gui"
+          else
+            git commit -m "CI: zrzuty GUI [skip ci]"
+            git push || {
+              echo "::warning::push odrzucony (gałąź $(git rev-parse --abbrev-ref HEAD))"
+              echo "nie udało się wypchnąć — pliki zostają w artefakcie"
+            }
+          fi
+
       - name: Put the verdict in the job summary
         if: always()
         env:
@@ -82,8 +195,10 @@ jobs:
         with:
           name: ultron-gui-screenshots
           path: |
-            ${{ runner.temp }}/ultron-gui-pl.png
-            ${{ runner.temp }}/ultron-gui-en.png
+            ${{ runner.temp }}/ultron-gui-pl-idle.png
+            ${{ runner.temp }}/ultron-gui-pl-busy.png
+            ${{ runner.temp }}/ultron-gui-en-idle.png
+            ${{ runner.temp }}/ultron-gui-en-busy.png
             ${{ runner.temp }}/gui-pl.json
             ${{ runner.temp }}/gui-en.json
 

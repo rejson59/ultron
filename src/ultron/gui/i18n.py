@@ -135,6 +135,11 @@ def t(key: str, **fmt: Any) -> str:
 STRINGS: Dict[str, Dict[str, str]] = {
     # brand / header
     "app.autonomy": {"pl": "AUTONOMIA: {level}", "en": "AUTONOMY: {level}"},
+    # The three levels are settings values, not words: shown raw they read as
+    # English in a Polish window ("AUTONOMIA: FULL").
+    "autonomy.full": {"pl": "PEŁNA", "en": "FULL"},
+    "autonomy.tiered": {"pl": "STOPNIOWA", "en": "TIERED"},
+    "autonomy.confirm": {"pl": "Z POTWIERDZENIEM", "en": "WITH CONFIRMATION"},
     "app.update_available": {"pl": "JEST AKTUALIZACJA", "en": "UPDATE AVAILABLE"},
     "app.updating": {"pl": "AKTUALIZUJĘ…", "en": "UPDATING…"},
     "app.update_failed": {"pl": "AKTUALIZACJA NIE UDAŁA SIĘ", "en": "UPDATE FAILED"},
@@ -150,7 +155,14 @@ STRINGS: Dict[str, Dict[str, str]] = {
     "app.start_failed": {"pl": "Nie udało się uruchomić:", "en": "Failed to start:"},
 
     # sidebar
-    "side.skills": {"pl": "UMIEJĘTNOŚCI", "en": "SKILLS"},
+    # The tile counts what was forged, not everything installed. It used to be
+    # labelled "UMIEJĘTNOŚCI: 0" while the list right under it showed sixteen
+    # built-ins — a header that contradicted its own sidebar.
+    "side.forged": {"pl": "WŁASNE", "en": "FORGED"},
+    "side.skills_tip": {
+        "pl": "{total} umiejętności w sumie, {forged} własnych",
+        "en": "{total} skills installed, {forged} forged",
+    },
     "side.memories": {"pl": "WSPOMNIENIA", "en": "MEMORIES"},
     "side.tools": {"pl": "NARZĘDZIA", "en": "TOOLS"},
     "side.capabilities": {"pl": "CO POTRAFI", "en": "WHAT IT CAN DO"},
@@ -190,6 +202,104 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "pl": "Napisz, co ma zrobić. Albo wybierz jeden z startów.",
         "en": "Say what it should do. Or pick one of the starts.",
     },
+    # The welcome panel and the starter chips were written in Polish, in
+    # strings, in the code. In English mode the whole panel stayed Polish —
+    # the same bug the user reported, mirrored. Every word of it is a key now.
+    # These lived as Polish strings in app.py, where no test could see them:
+    # the consent screen, three forge/heal placeholders and the reverser.
+    "consent.group.device": {"pl": "Urządzenie", "en": "Device"},
+    "consent.group.files": {"pl": "Pliki", "en": "Files"},
+    "consent.group.network": {"pl": "Sieć", "en": "Network"},
+    "consent.group.apps": {"pl": "Aplikacje i okna", "en": "Apps and windows"},
+    "consent.group.vision": {"pl": "Wzrok", "en": "Vision"},
+    "consent.group.automation": {"pl": "Automatyzacja", "en": "Automation"},
+    "consent.permission": {"pl": "{title}   ·   {risk}", "en": "{title}   ·   {risk}"},
+    "risk.low": {"pl": "niskie ryzyko", "en": "low risk"},
+    "risk.medium": {"pl": "średnie ryzyko", "en": "medium risk"},
+    "risk.high": {"pl": "wysokie ryzyko", "en": "high risk"},
+    "consent.remembered": {
+        "pl": "Zaznacz, na co Ultron może mieć dostęp. Ten wybór jest "
+              "zapamiętany i obowiązuje zawsze; nie zapyta ponownie przy każdej "
+              "czynności.",
+        "en": "Tick what Ultron may reach. This choice is remembered and always "
+              "applies; it will not ask again for every action.",
+    },
+    "forge.goal.placeholder": {
+        "pl": "czego ma się nauczyć, np. „zamień plik CSV na JSON i podsumuj kolumny”",
+        "en": "what it should learn, e.g. \"turn a CSV into JSON and summarise the columns\"",
+    },
+    "forge.context.placeholder": {
+        "pl": "opcjonalnie: ograniczenia, np. „bez wysyłania danych do sieci”",
+        "en": "optional: constraints, e.g. \"without sending data to the network\"",
+    },
+    "read.target.placeholder": {
+        "pl": "cel: lokalna ścieżka do twojej aplikacji albo adres URL",
+        "en": "target: a local path to your app, or a URL",
+    },
+    "welcome.col.can": {"pl": "CO POTRAFI", "en": "WHAT IT CAN DO"},
+    "welcome.col.can.1": {"pl": "16 umiejętności", "en": "16 skills"},
+    "welcome.col.can.1.d": {
+        "pl": "pliki, sieć, ekran, schowek, system",
+        "en": "files, network, screen, clipboard, system",
+    },
+    "welcome.col.can.2": {"pl": "25 narzędzi", "en": "25 tools"},
+    "welcome.col.can.2.d": {
+        "pl": "dla modelu, z prawami i audytem",
+        "en": "for the model, with permissions and an audit trail",
+    },
+    "welcome.col.can.3": {"pl": "Kucie i leczenie", "en": "Forging and healing"},
+    "welcome.col.can.3.d": {
+        "pl": "pisze nowe umiejętności, naprawia własne błędy",
+        "en": "writes new skills, repairs its own mistakes",
+    },
+    "welcome.col.start": {"pl": "OD CZEGO ZACZĄĆ", "en": "WHERE TO START"},
+    "welcome.col.start.1": {"pl": "Sprawdź maszynę", "en": "Inspect the machine"},
+    "welcome.col.start.1.d": {"pl": "„sprawdź komputer”", "en": '"check this computer"'},
+    "welcome.col.start.2": {
+        "pl": "Zobacz, co zajmuje dysk",
+        "en": "See what is using the disk",
+    },
+    "welcome.col.start.2.d": {"pl": "„co zajmuje dysk”", "en": '"what is taking up disk"'},
+    "welcome.col.start.3": {
+        "pl": "Napisz nową umiejętność",
+        "en": "Write a new skill",
+    },
+    "welcome.col.start.3.d": {"pl": "„uczę się czytać CSV”", "en": '"I am learning to read CSV"'},
+    "welcome.col.wont": {"pl": "CZEGO NIE ZROBI", "en": "WHAT IT WON'T DO"},
+    "welcome.col.wont.1": {"pl": "Nie usunie plików", "en": "Won't delete files"},
+    "welcome.col.wont.1.d": {"pl": "bez pytania i bez cofnięcia", "en": "without asking, without undo"},
+    "welcome.col.wont.2": {"pl": "Nie wyjdzie do sieci", "en": "Won't reach the network"},
+    "welcome.col.wont.2.d": {"pl": "bez twojej zgody", "en": "without your consent"},
+    "welcome.col.wont.3": {"pl": "Nie zadziała po cichu", "en": "Won't work quietly"},
+    "welcome.col.wont.3.d": {
+        "pl": "każdy krok trafia do dziennika",
+        "en": "every step goes into the log",
+    },
+    "welcome.ready.ok": {"pl": "działa", "en": "running"},
+    "welcome.ready.none": {"pl": "brak", "en": "none"},
+    "welcome.ready.net": {"pl": "sieć", "en": "network"},
+    "welcome.ready.net.on": {"pl": "dozwolona", "en": "allowed"},
+    "welcome.ready.net.off": {"pl": "zablokowana", "en": "blocked"},
+    "welcome.ready.window": {"pl": "okno", "en": "window"},
+    "welcome.ready.model": {"pl": "model", "en": "model"},
+    "start.weather": {"pl": "Jaka pogoda?", "en": "What's the weather?"},
+    "start.weather.cmd": {"pl": "jaka pogoda", "en": "what is the weather"},
+    "start.plan": {"pl": "Co mam w planach?", "en": "What's on my schedule?"},
+    "start.plan.cmd": {"pl": "co mam w kalendarzu", "en": "what is in my calendar"},
+    "start.net": {"pl": "Sprawdź w sieci", "en": "Look it up online"},
+    "start.net.cmd": {"pl": "kto to był Kopernik", "en": "who was Copernicus"},
+    "start.machine": {"pl": "Sprawdź maszynę", "en": "Inspect the machine"},
+    "start.machine.cmd": {"pl": "sprawdź komputer", "en": "check this computer"},
+    "start.disk": {"pl": "Co zajmuje dysk", "en": "What is using the disk"},
+    "start.disk.cmd": {"pl": "co zajmuje dysk", "en": "what is taking up disk"},
+    "start.lan": {"pl": "Kto jest w sieci", "en": "Who is on the network"},
+    "start.lan.cmd": {"pl": "kto jest w sieci", "en": "who is on the network"},
+    "start.save": {"pl": "Zapisz stan pracy", "en": "Save the state of the work"},
+    "start.save.cmd": {"pl": "zapisz stan pracy", "en": "save the state of the work"},
+    "start.abilities": {"pl": "Co potrafisz", "en": "What can you do"},
+    "start.abilities.cmd": {"pl": "co potrafisz", "en": "what can you do"},
+    "start.volume": {"pl": "Ustaw głośność", "en": "Set the volume"},
+    "start.volume.cmd": {"pl": "ustaw głośność na 30%", "en": "set the volume to 30%"},
     "welcome.sub": {
         "pl": "Każde polecenie przechodzi przez ten sam audyt, plan i weryfikację — "
               "tak samo jak w terminalu.",
@@ -266,6 +376,15 @@ STRINGS: Dict[str, Dict[str, str]] = {
     },
     "consent.select_all": {"pl": "Zaznacz wszystko", "en": "Select all"},
     "consent.accept": {"pl": "Zapisz i uruchom", "en": "Save and start"},
+
+    # the state orb and the live counter
+    "orb.idle": {"pl": "Bezczynny", "en": "Idle"},
+    "orb.listening": {"pl": "Słucham", "en": "Listening"},
+    "orb.thinking": {"pl": "Myślę", "en": "Thinking"},
+    "orb.acting": {"pl": "Wykonuję", "en": "Running a tool"},
+    "orb.muted": {"pl": "Wyciszony", "en": "Muted"},
+    "orb.error": {"pl": "Błąd", "en": "Error"},
+    "hud.events": {"pl": "{count} zdarzeń", "en": "{count} events"},
 
     # malfunction / self-repair banner
     "malfunction.title": {"pl": "AWARIA — trwa samonaprawa", "en": "MALFUNCTION — self-repair in progress"},
