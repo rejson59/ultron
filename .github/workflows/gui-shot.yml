@@ -19,6 +19,9 @@ on:
       - "src/ultron/gui/**"
       - "src/ultron/agent.py"
       - "src/ultron/memory.py"
+      # Settings lists the MCP servers, so a change to the manager changes what
+      # that screen shows.
+      - "src/ultron/mcp/**"
       - "src/ultron/config.py"
       - "scripts/gui_render.py"
       - "scripts/gui_screenshot.py"
