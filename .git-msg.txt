@@ -1,6 +1,0 @@
-ci(gui): let the files the window reads trigger the screenshot
-
-The path filter listed the GUI package but not `gui_render.py` — the script the
-job actually runs — and not `agent.py`, `memory.py` or `config.py`, whose data
-the HUD displays. So a commit that changed what the window shows could pass
-without a picture being taken, which is the one thing the job exists to prevent.
