@@ -58,6 +58,7 @@ from . import theme
 from .widgets import (
     ActivityTrace,
     AttentionBar,
+    DocumentPanel,
     MalfunctionBanner,
     SettingsDialog,
     SkillList,
@@ -661,6 +662,7 @@ class UltronWindow(QMainWindow):
         self.tabs.addTab(self._build_console_tab(), t("tab.console"))
         self.tabs.addTab(self._build_forge_tab(), t("tab.forge"))
         self.tabs.addTab(self._build_heal_tab(), t("tab.heal"))
+        self.tabs.addTab(self._build_docs_tab(), t("tab.docs"))
         self.tabs.addTab(self._build_rea_tab(), t("tab.reverse"))
         layout.addWidget(self.tabs, 1)
         return container
@@ -805,6 +807,30 @@ class UltronWindow(QMainWindow):
         layout.addLayout(row)
         layout.addWidget(self.heal_output, 1)
         return page
+
+    def _build_docs_tab(self) -> QWidget:
+        """Write a .docx/.xlsx/.pptx/.pdf without a model in the loop.
+
+        The agent already had `ultron_document`; reaching it meant asking a model
+        to call it, which needs a key, a network and a well-phrased sentence. A
+        person who wants a one-page PDF needs none of those.
+        """
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(10)
+        self.docs = DocumentPanel()
+        self.docs.made.connect(self._on_document_made)
+        layout.addWidget(self.docs, 1)
+        return page
+
+    def _on_document_made(self, data: dict) -> None:
+        """Record it where the rest of the window looks, so it is not a ghost."""
+        try:
+            self.memory.record_event("document", data.get("path", ""))
+        except Exception:
+            pass
+        self._refresh_stats()
 
     def _build_rea_tab(self) -> QWidget:
         page = QWidget()

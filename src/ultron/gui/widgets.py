@@ -1201,3 +1201,144 @@ class VoiceBar(QWidget):
 
     def _paint_speak_label(self) -> None:
         self.btn_speak.setText(t("voice.speak.on") if self.btn_speak.isChecked() else t("voice.speak.off"))
+
+
+class DocumentPanel(QWidget):
+    """Write a real file without needing a model.
+
+    `documents.py` could already produce a .docx, .xlsx, .pptx and .pdf — the
+    agent exposes it as `ultron_document` — but the only way to reach it was to
+    ask a model to call the tool, which needs a key, a network and a sentence
+    phrased well enough to be understood. A person who wants a one-page PDF has
+    none of those problems; they want a button, a title and a body.
+
+    The generated file is a real artifact, so the panel reports where it landed
+    and offers to open the folder. `ok=False` comes with the reason as text; a
+    silent failure here would look like a save that worked.
+    """
+
+    made = pyqtSignal(object)
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._last_path = ""
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        self.kind = QComboBox()
+        for value, label in (
+            ("docx", t("doc.kind.docx")),
+            ("xlsx", t("doc.kind.xlsx")),
+            ("pptx", t("doc.kind.pptx")),
+            ("pdf", t("doc.kind.pdf")),
+        ):
+            self.kind.addItem(label, value)
+        self.kind.currentIndexChanged.connect(lambda _i: self._update_hint())
+
+        self.title = QLineEdit()
+        self.title.setPlaceholderText(t("doc.title.placeholder"))
+        self.title.setObjectName("input")
+
+        top.addWidget(self.kind)
+        top.addWidget(self.title, 1)
+        layout.addLayout(top)
+
+        # Literals, not an f-string: the orphan check reads translation calls out
+        # of the source, and a key assembled at runtime is a key nobody audits.
+        self._hints = {
+            "docx": t("doc.hint.docx"),
+            "xlsx": t("doc.hint.xlsx"),
+            "pptx": t("doc.hint.pptx"),
+            "pdf": t("doc.hint.pdf"),
+        }
+        self.hint = QLabel(self._hints["docx"])
+        self.hint.setWordWrap(True)
+        self.hint.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+        layout.addWidget(self.hint)
+
+        self.body = QTextEdit()
+        self.body.setObjectName("docBody")
+        self.body.setPlaceholderText(t("doc.body.placeholder"))
+        layout.addWidget(self.body, 1)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(8)
+        self.btn_make = QPushButton(t("doc.make"))
+        self.btn_make.setObjectName("primary")
+        self.btn_make.clicked.connect(self._make)
+        self.btn_open = QPushButton(t("doc.open"))
+        self.btn_open.setObjectName("langButton")
+        self.btn_open.setEnabled(False)
+        self.btn_open.clicked.connect(self._open_folder)
+        buttons.addWidget(self.btn_make)
+        buttons.addWidget(self.btn_open)
+        buttons.addStretch(1)
+        layout.addLayout(buttons)
+
+        self.result = QLabel("")
+        self.result.setWordWrap(True)
+        self.result.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+        layout.addWidget(self.result)
+
+    def _update_hint(self) -> None:
+        self.hint.setText(self._hints.get(self.kind.currentData(), ""))
+
+    def _make(self) -> None:
+        from .. import documents
+
+        kind = self.kind.currentData()
+        title = self.title.text().strip() or t("doc.untitled")
+        body = self.body.toPlainText().strip()
+        if not body and kind != "xlsx":
+            self.result.setText(t("doc.error.empty"))
+            return
+
+        try:
+            if kind == "docx":
+                outcome = documents.write_docx(title, body)
+            elif kind == "pdf":
+                outcome = documents.write_pdf(title, body)
+            elif kind == "pptx":
+                # One slide per blank-line-separated block, the first line as
+                # the heading: the same shape the model produces, without one.
+                slides = []
+                for block in [b.strip() for b in body.split("\n\n") if b.strip()]:
+                    head, _, rest = block.partition("\n")
+                    slides.append({"title": head.strip(), "body": rest.strip()})
+                outcome = documents.write_pptx(title, slides or [{"title": title, "body": body}])
+            else:
+                rows = []
+                for line in body.splitlines():
+                    if not line.strip():
+                        continue
+                    cells = [c.strip() for c in line.split("\t")]
+                    if not rows and len(cells) == 1:
+                        cells = [c.strip() for c in line.split(",")]
+                    rows.append(cells)
+                outcome = documents.write_xlsx(title, rows or [[title]])
+        except Exception as exc:
+            self.result.setText(t("doc.error.failed", reason=f"{type(exc).__name__}: {exc}"))
+            return
+
+        data = outcome.to_dict()
+        if data.get("ok"):
+            self._last_path = data.get("path", "")
+            self.btn_open.setEnabled(bool(self._last_path))
+            self.result.setText(t("doc.saved", path=self._last_path, summary=data.get("summary", "")))
+            self.made.emit(data)
+        else:
+            self.result.setText(t("doc.error.failed", reason=data.get("error", "")))
+
+    def _open_folder(self) -> None:
+        if not self._last_path:
+            return
+        from pathlib import Path
+
+        from PyQt6.QtCore import QUrl
+        from PyQt6.QtGui import QDesktopServices
+
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(self._last_path).parent)))

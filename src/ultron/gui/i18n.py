@@ -302,6 +302,43 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "pl": "cel: lokalna ścieżka do twojej aplikacji albo adres URL",
         "en": "target: a local path to your app, or a URL",
     },
+    # ── documents ──────────────────────────────────────────────────────
+    "tab.docs": {"pl": "DOKUMENTY", "en": "DOCUMENTS"},
+    "doc.kind.docx": {"pl": "Word (.docx)", "en": "Word (.docx)"},
+    "doc.kind.xlsx": {"pl": "Arkusz (.xlsx)", "en": "Spreadsheet (.xlsx)"},
+    "doc.kind.pptx": {"pl": "Prezentacja (.pptx)", "en": "Slides (.pptx)"},
+    "doc.kind.pdf": {"pl": "PDF", "en": "PDF"},
+    "doc.title.placeholder": {"pl": "tytuł dokumentu", "en": "document title"},
+    "doc.body.placeholder": {
+        "pl": "Treść. Pusta linia = nowy akapit (w PowerPoint nowy slajd).",
+        "en": "Body. A blank line starts a new paragraph (a new slide in PowerPoint).",
+    },
+    "doc.hint.docx": {
+        "pl": "Akapit na blok, pierwsza linia jako nagłówek.",
+        "en": "One paragraph per block, the first line as a heading.",
+    },
+    "doc.hint.xlsx": {
+        "pl": "Wiersze z pola poniżej, kolumny rozdzielone tabulatorem lub przecinkiem.",
+        "en": "One row per line, columns separated by a tab or a comma.",
+    },
+    "doc.hint.pptx": {
+        "pl": "Slajd na blok: pierwsza linia to tytuł, resztę stanowi treść.",
+        "en": "One slide per block: the first line is the title, the rest is the body.",
+    },
+    "doc.hint.pdf": {
+        "pl": "Ten sam podział na bloki co Word; czcionka dobierana pod polskie znaki.",
+        "en": "The same blocks as Word; the font is chosen for Polish characters.",
+    },
+    "doc.make": {"pl": "utwórz plik", "en": "make the file"},
+    "doc.open": {"pl": "pokaż folder", "en": "show the folder"},
+    "doc.untitled": {"pl": "Bez tytułu", "en": "Untitled"},
+    "doc.saved": {"pl": "Zapisane: {path} — {summary}", "en": "Saved: {path} — {summary}"},
+    "doc.error.empty": {
+        "pl": "Puste pole treści — nie ma czego zapisać.",
+        "en": "The body is empty — there is nothing to save.",
+    },
+    "doc.error.failed": {"pl": "Nie udało się: {reason}", "en": "Could not write it: {reason}"},
+
     # ── voice ──────────────────────────────────────────────────────────
     # The label says what the button does right now, not what it could do
     # later: "mikrofon" vs "nagrywam…" is the difference between a control and
