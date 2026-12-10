@@ -18,6 +18,14 @@ BG = "#07090d"
 PANEL = "#0d1117"
 PANEL_2 = "#121923"
 BORDER = "#1e2a38"
+# Cards are tinted by outcome, not just marked: a running card, a finished one
+# and a failed one have to be distinguishable at a glance from across the room,
+# which a 2 px stripe on a dark background is not. The tints are the state
+# colour at single-digit opacity over PANEL_2 — enough to separate the rows,
+# not enough to compete with the text.
+CARD_OK = "#0f1d1a"
+CARD_RUNNING = "#141b28"
+CARD_FAILED = "#20141a"
 CYAN = "#22d3ee"
 CYAN_DIM = "#0e7490"
 GREEN = "#34d399"

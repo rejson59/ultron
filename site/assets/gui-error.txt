@@ -1,0 +1,6 @@
+stage: build window
+
+Traceback (most recent call last):
+  File "/home/runner/work/ultron/ultron/scripts/gui_render.py", line 79, in main
+    raise RuntimeError(
+RuntimeError: welcome panel has 0 column headings, expected 3 — the column block was not rebuilt correctly

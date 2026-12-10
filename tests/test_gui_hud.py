@@ -71,6 +71,7 @@ def _tracker():
         "theme": types.SimpleNamespace(
             MUTED="#8b98a5", GREEN="#34d399", RED="#f43f5e", PANEL_2="#121923",
             MONO="monospace", CYAN="#22d3ee", AMBER="#fbbf24",
+            CARD_OK="#0f1d1a", CARD_RUNNING="#141b28", CARD_FAILED="#20141a",
         ),
         "html": __import__("html"),
         "t": lambda key, **fmt: key,
@@ -400,3 +401,22 @@ def test_a_dialog_is_not_left_in_the_platforms_grey():
     assert "QDialog {{" in source or "QDialog {" in source, (
         "no QDialog rule: every dialog will open in the platform's grey"
     )
+
+
+def test_the_card_background_follows_the_outcome():
+    """Three outcomes, three backgrounds. A tick and a 2 px stripe are not
+    enough to tell a failure from a success while scanning a transcript."""
+    Step = _tracker()["Step"]
+    theme = _tracker()["theme"]
+
+    running = Step(name="a")
+    done = Step(name="b")
+    done.ok = True
+    failed = Step(name="c")
+    failed.ok = False
+
+    assert theme.CARD_RUNNING in running.to_html()
+    assert theme.CARD_OK in done.to_html()
+    assert theme.CARD_FAILED in failed.to_html()
+    backgrounds = {running.to_html(), done.to_html(), failed.to_html()}
+    assert len(backgrounds) == 3, "two outcomes share a card background"

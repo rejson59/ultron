@@ -364,11 +364,14 @@ class SkillRow(QWidget):
 
     def __init__(self, name: str, description: str = "", *, forged: bool = False,
                  permissions: Optional[Dict[str, Any]] = None,
+                 uses: int = 0, last_used: Optional[float] = None,
                  parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.skill_name = name
         self._full_description = description
         self.permissions = dict(permissions or {})
+        self.uses = uses
+        self.last_used = last_used
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 6)
         layout.setSpacing(1)
@@ -388,6 +391,11 @@ class SkillRow(QWidget):
         if description:
             desc = QLabel()
             desc.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+            # The description's tooltip carries the usage line, so a row stays
+            # one line tall and the fact is still one hover away.
+            if uses:
+                desc.setToolTip(t("side.usage", count=uses) + "\n"
+                                + self._ago_tooltip(last_used))
             desc.setTextFormat(Qt.TextFormat.PlainText)
             layout.addWidget(desc)
             self._desc = desc
@@ -413,6 +421,20 @@ class SkillRow(QWidget):
             + layout.spacing()
         )
         self.setFixedHeight(self._row_height)
+
+    def _ago_tooltip(self, last_used: Optional[float]) -> str:
+        if not last_used:
+            return t("side.usage.never")
+        seconds = max(0.0, time.time() - last_used)
+        if seconds < 90:
+            ago = t("side.ago.now")
+        elif seconds < 3600:
+            ago = t("side.ago.minutes", n=int(seconds // 60))
+        elif seconds < 86400:
+            ago = t("side.ago.hours", n=int(seconds // 3600))
+        else:
+            ago = t("side.ago.days", n=int(seconds // 86400))
+        return t("side.usage.tip", ago=ago)
 
     def _badges(self) -> List[QLabel]:
         """What the manifest lets this skill do, as one letter each.
@@ -482,10 +504,15 @@ class SkillList(QListWidget):
         # What `populate` was given, kept so the filter can re-render without
         # asking the registry again — a search must not hit the disk.
         self._all: List[Any] = []
+        self._usage: Dict[str, int] = {}
+        self._last_used: Dict[str, float] = {}
         self._empty_state = ""
 
-    def populate(self, skills: List[Any]) -> None:
+    def populate(self, skills: List[Any], usage: Optional[Dict[str, int]] = None,
+                 last_used: Optional[Dict[str, float]] = None) -> None:
         self._all = list(skills)
+        self._usage = dict(usage or {})
+        self._last_used = dict(last_used or {})
         self._render(self._all)
 
     @property
@@ -538,6 +565,8 @@ class SkillList(QListWidget):
                 getattr(manifest, "description", "") or "",
                 forged=not getattr(skill, "builtin", False),
                 permissions=getattr(manifest, "permissions", None),
+                uses=self._usage.get(manifest.name, 0),
+                last_used=self._last_used.get(manifest.name),
             )
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, manifest.name)
@@ -602,12 +631,30 @@ class WelcomePanel(QFrame):
         # space between the columns and the input row.
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
+        # Filled in by `set_counts` once the registry and the tool list exist.
+        # Declared *before* the columns are built: building them first read an
+        # attribute that did not exist yet, the panel came out with an empty
+        # column block, and the later rebuild replaced a host that was never in
+        # the layout. The screenshot showed a gap with nothing in it.
+        self._counts = {"skills": 0, "tools": 0}
+        self._columns_host = self._build_columns_host()
+        layout.addWidget(self._columns_host)
+
+        self.readiness = QLabel("")
+        self.readiness.setWordWrap(True)
+        self.readiness.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+        layout.addWidget(self.readiness)
+
+    def _build_columns(self) -> QHBoxLayout:
+        """The three columns, built from whatever the counts are right now."""
         columns = QHBoxLayout()
         columns.setSpacing(18)
         columns.addWidget(self._column(
             t("welcome.col.can"),
-            [(t("welcome.col.can.1"), t("welcome.col.can.1.d")),
-             (t("welcome.col.can.2"), t("welcome.col.can.2.d")),
+            [(t("welcome.col.can.1", n=self._counts.get("skills", 0)),
+              t("welcome.col.can.1.d")),
+             (t("welcome.col.can.2", n=self._counts.get("tools", 0)),
+              t("welcome.col.can.2.d")),
              (t("welcome.col.can.3"), t("welcome.col.can.3.d"))],
             theme.CYAN,
         ), 1)
@@ -625,12 +672,45 @@ class WelcomePanel(QFrame):
              (t("welcome.col.wont.3"), t("welcome.col.wont.3.d"))],
             theme.AMBER,
         ), 1)
-        layout.addLayout(columns)
+        return columns
 
-        self.readiness = QLabel("")
-        self.readiness.setWordWrap(True)
-        self.readiness.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
-        layout.addWidget(self.readiness)
+    def set_counts(self, *, skills: int, tools: int) -> None:
+        """Put the real numbers in the panel, by rebuilding its column block.
+
+        The panel used to claim "16 skills / 25 tools" in the source, which was
+        true on the day it was written and stayed on screen while the program
+        grew to 35 and 74. A number in a label that nobody updates is a lie
+        with a delay.
+
+        The whole host widget is replaced rather than emptied: taking widgets
+        out of a live layout and re-adding them left either two sets drawn on
+        top of each other (`deleteLater` is queued) or nothing at all
+        (`setParent(None)` detaches without the parent reclaiming the space).
+        """
+        self._counts = {"skills": skills, "tools": tools}
+        if not hasattr(self, "_columns_host"):
+            return
+        parent_layout = self._columns_host.parentWidget().layout() if self._columns_host.parentWidget() else None
+        if parent_layout is None:
+            return
+        index = parent_layout.indexOf(self._columns_host)
+        old = self._columns_host
+        fresh = self._build_columns_host()
+        if index >= 0:
+            parent_layout.insertWidget(index, fresh)
+        else:
+            parent_layout.addWidget(fresh)
+        old.setParent(None)
+        old.deleteLater()
+        self._columns_host = fresh
+
+    def _build_columns_host(self) -> QWidget:
+        host = QWidget()
+        host_layout = QVBoxLayout(host)
+        host_layout.setContentsMargins(0, 0, 0, 0)
+        host_layout.setSpacing(0)
+        host_layout.addLayout(self._build_columns())
+        return host
 
     def set_readiness(self, *, provider: str, gui: bool, can_online: bool) -> None:
         """One honest line about what is switched on right now.

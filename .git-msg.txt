@@ -1,7 +1,0 @@
-fix(gui): no control in a dark window is left with the platform's colour
-
-The autonomy selector was the one white control on the settings screen, and the
-body's scrollbar was a light strip down its right edge: neither had a rule, so
-Qt painted both with the default palette. Both are styled now, drop-down and
-popup included, and the scrollbar rule is general instead of only for the
-transcript and the skills list.

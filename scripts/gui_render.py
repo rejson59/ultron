@@ -54,6 +54,33 @@ def main() -> int:
         for _ in range(40):
             app.processEvents()
 
+        # Give the sidebar something true to show: the events table is the same
+        # one the audit trail reads, so this is real usage and the rows prove
+        # the wiring rather than a number drawn beside it.
+        for _ in range(12):
+            window.memory.record_event("skill:daily_briefing", "render")
+        window.memory.record_event("skill:file_search", "render")
+        window._refresh_skills()
+
+        # The welcome panel must actually contain its three columns. Clearing a
+        # live layout twice produced two sets drawn on top of each other and
+        # then none at all — both times the source looked right and only the
+        # picture showed it.
+        columns = window.welcome.findChildren(object)
+        # `isVisible()` matters: the first version of this check found three
+        # labels in detached widgets that had never been added to the window,
+        # passed, and the screenshot showed an empty panel.
+        headings = [w for w in columns if hasattr(w, "text") and callable(w.text)
+                    and w.text() in (i18n.t("welcome.col.can"),
+                                     i18n.t("welcome.col.start"),
+                                     i18n.t("welcome.col.wont"))
+                    and w.isVisible()]
+        if len(headings) != 3:
+            raise RuntimeError(
+                f"welcome panel has {len(headings)} column headings, expected 3 — "
+                "the column block was not rebuilt correctly"
+            )
+
         stage = "grab idle"
         window.grab().save(f"{out}-idle.png")
         print(f"saved {out}-idle.png  lang={i18n.current_language()}")

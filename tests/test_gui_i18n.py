@@ -321,9 +321,24 @@ def test_no_polish_word_is_hard_coded_in_the_gui():
     for path in GUI.glob("*.py"):
         if path.name == "i18n.py":
             continue
+        source_text = path.read_text(encoding="utf-8")
+        # Docstrings are STRING tokens too, and prose about the code is written
+        # in either language. Find their lines and skip them: what matters is
+        # text that reaches a widget.
+        docstring_lines = set()
+        for node in ast.walk(ast.parse(source_text)):
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                body = getattr(node, "body", [])
+                if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
+                        and isinstance(body[0].value.value, str):
+                    first = body[0].lineno
+                    last = body[0].end_lineno or first
+                    docstring_lines.update(range(first, last + 1))
         with path.open(encoding="utf-8") as handle:
             for token in tokenize.generate_tokens(handle.readline):
                 if token.type != tokenize.STRING:
+                    continue
+                if token.start[0] in docstring_lines:
                     continue
                 body = token.string
                 # Tooltips for the *command* chips quote what the user types,
