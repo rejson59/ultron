@@ -682,3 +682,38 @@ def test_the_spectrum_bar_is_in_the_header():
     assert re.search(r"header\.addWidget\(\s*self\.spectrum\b", source), (
         "the meter is built but not placed in the header"
     )
+
+
+def test_every_widget_kind_used_in_the_window_has_a_stylesheet_rule():
+    """The same bug four times: a widget with no rule takes the platform colour.
+
+    A grey dialog, a white scroll area, a white combo box, a bright scrollbar, and
+    then thirteen nearly-black permission labels on a dark panel. Each was found
+    by looking at a screenshot after shipping it. The rule is mechanical, so a
+    test can hold it: if the window builds a widget type, the theme must say what
+    it looks like.
+    """
+    widgets_source = (GUI / "widgets.py").read_text(encoding="utf-8")
+    app_source = (GUI / "app.py").read_text(encoding="utf-8")
+    theme_source = (GUI / "theme.py").read_text(encoding="utf-8")
+
+    # Any selector that names the type counts: `QLineEdit#input`,
+    # `QScrollArea > QWidget > QWidget`, `QTextEdit#transcript`. An earlier
+    # version only matched a line that *starts* with the type and reported four
+    # false positives — a test that cries wolf gets deleted, not obeyed.
+    styled = set(re.findall(r"\b(Q\w+)[\s,{:#>]", theme_source))
+
+    # The types that paint their own background or their own text and therefore
+    # need a colour from the theme. Layouts and containers do not.
+    need_a_rule = {
+        "QComboBox", "QLineEdit", "QTextEdit", "QCheckBox", "QPushButton",
+        "QListWidget", "QScrollArea", "QScrollBar", "QProgressBar", "QDialog",
+        "QTabWidget", "QTabBar",
+    }
+    used = {name for name in need_a_rule if name in widgets_source or name in app_source}
+    missing = sorted(used - styled)
+    assert not missing, (
+        f"these widget types are built but have no stylesheet rule: {missing} — "
+        "they will take the platform colour, which is how a white combo box ended "
+        "up in a dark dialog"
+    )

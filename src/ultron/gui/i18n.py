@@ -319,6 +319,17 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "en": "Cannot read the MCP configuration: {reason}",
     },
 
+    # ── permissions ────────────────────────────────────────────────────
+    "settings.permissions": {"pl": "UPRAWNIENIA", "en": "PERMISSIONS"},
+    "settings.permissions_hint": {
+        "pl": "Czego Ultron może dotknąć. Bez zgody odmawia i mówi, dlaczego.",
+        "en": "What Ultron may touch. Without consent it refuses and says why.",
+    },
+    "settings.permissions_error": {
+        "pl": "Nie mogę wczytać uprawnień: {reason}",
+        "en": "Cannot read the permissions: {reason}",
+    },
+
     # ── spectrum ───────────────────────────────────────────────────────
     "spectrum.idle": {
         "pl": "Wskaźnik mikrofonu — rusza się tylko wtedy, gdy coś słychać",

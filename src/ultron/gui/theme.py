@@ -214,6 +214,29 @@ QStatusBar {{ background: {PANEL}; color: {MUTED}; font-size: 11px; }}
 
 /* The microphone: quiet when idle, red and loud while recording. A control
    that looks the same in both states is one that gets left on. */
+/* Checkboxes: there was no rule at all, so the label took the platform colour
+   and the Settings → Permissions list rendered almost black on a dark panel —
+   thirteen permissions you could tick but not read. */
+QCheckBox {{
+    color: {TEXT};
+    font-size: 11px;
+    spacing: 8px;
+    padding: 2px 0;
+}}
+QCheckBox:disabled {{ color: {MUTED}; }}
+QCheckBox::indicator {{
+    width: 13px;
+    height: 13px;
+    border: 1px solid {BORDER};
+    border-radius: 3px;
+    background: {PANEL};
+}}
+QCheckBox::indicator:hover {{ border-color: {CYAN_DIM}; }}
+QCheckBox::indicator:checked {{
+    background: {GREEN};
+    border-color: {GREEN};
+}}
+
 /* Its own rule, because the shared one sets min-width: 0 and Qt lets the
    stylesheet win over setMinimumWidth. */
 #detailButton {{

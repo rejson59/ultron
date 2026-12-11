@@ -268,6 +268,29 @@ def main() -> int:
         stage = "grab settings mcp"
         dialog.grab().save(f"{out}-settings-mcp.png")
         print(f"saved {out}-settings-mcp.png  servers={len(dialog.mcp_rows)}")
+
+        # Permissions: thirteen checkboxes, and the screen every refusal message
+        # points at. It is the section that did not exist when the messages were
+        # written.
+        stage = "settings scrolled to permissions"
+        if not getattr(dialog, "permission_boxes", None):
+            raise RuntimeError(
+                "no permission checkboxes were built; the section is missing or threw"
+            )
+        from ultron.permissions import CATALOG
+
+        if len(dialog.permission_boxes) != len(CATALOG):
+            raise RuntimeError(
+                f"{len(dialog.permission_boxes)} permission boxes for {len(CATALOG)} permissions"
+            )
+        bar = scroll.verticalScrollBar()
+        # The permissions sit above MCP; a third of the way down puts them in frame.
+        bar.setValue(int(bar.maximum() * 0.62))
+        for _ in range(20):
+            app.processEvents()
+        stage = "grab settings permissions"
+        dialog.grab().save(f"{out}-settings-permissions.png")
+        print(f"saved {out}-settings-permissions.png  boxes={len(dialog.permission_boxes)}")
         dialog.close()
 
         # The save must reach a file. A settings screen that only edits the
