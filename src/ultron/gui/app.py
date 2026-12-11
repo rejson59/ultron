@@ -271,12 +271,13 @@ class UltronWindow(QMainWindow):
             self.settings, self.llm, self.registry, self.memory, self.forge, self.healer
         )
         self.agent.mcp = self.mcp
-        try:
-            self.mcp.refresh_tools()
-        except Exception:
-            # A broken server entry must not stop the window from opening; the
-            # manager reports it per server and the sidebar shows the state.
-            pass
+        # The tools are NOT refreshed here. That starts every enabled server,
+        # each with a 180-second start timeout, on the thread building the window
+        # — a configured server that never answers made the GUI take three
+        # minutes to appear, with no window to say why. `_start_mcp` runs it
+        # after the window is up, off the GUI thread, and the agent picks the
+        # tools up when it builds its next request.
+        self._mcp_ready = False
         self.history: List[Dict[str, str]] = []
         # One tracker for the session: the step cards in the transcript and the
         # header counter read from it, so they cannot disagree.
@@ -475,6 +476,9 @@ class UltronWindow(QMainWindow):
         header.addWidget(self.lang_button)
 
         QTimer.singleShot(1200, self._check_updates)
+        # Off the constructor: a server that hangs must cost a late tool list,
+        # not a window that does not open.
+        QTimer.singleShot(400, self._start_mcp)
         return header
 
     def _open_settings(self) -> None:
@@ -755,6 +759,13 @@ class UltronWindow(QMainWindow):
         self.voice = VoiceBar(speak_available=self.tts.available())
         self.voice.record_clicked.connect(self._toggle_recording)
         self.voice.speak_toggled.connect(self._set_speak_mode)
+        # One timer for the whole window, started and stopped as speech begins
+        # and ends. It is created here, not per reply, because a QTimer with a
+        # parent is never collected until the parent is.
+        self._voice_timer = QTimer(self)
+        self._voice_timer.setInterval(300)
+        self._voice_timer.timeout.connect(self._watch_speaking)
+
         if not self.microphone.available():
             self.voice.btn_mic.setToolTip(
                 t("voice.error.no_mic", reason=self.microphone.unavailable_reason())
@@ -909,6 +920,34 @@ class UltronWindow(QMainWindow):
         return page
 
     # ── actions ─────────────────────────────────────────────────────────
+    def _start_mcp(self) -> None:
+        """Bring MCP tools up after the window is visible.
+
+        The screenshot job and a person double-clicking the app both need the
+        window now; a server that takes two minutes to answer can be late.
+        `BackgroundTask` runs it off the GUI thread, and the result only needs to
+        reach `agent.mcp`, which the agent reads when it builds a request.
+        """
+        if self.mcp is None:
+            return
+        self._mcp_task = BackgroundTask(self.mcp.refresh_tools)
+        self._mcp_task.done.connect(self._on_mcp_ready)
+        self._mcp_task.failed.connect(self._on_mcp_failed)
+        self._workers.append(self._mcp_task)
+        self._mcp_task.start()
+
+    def _on_mcp_ready(self, tools: Any) -> None:
+        self._mcp_ready = True
+        count = len(tools or [])
+        if count:
+            # The sidebar's tool count is what the welcome panel quotes, so a
+            # server that came up after the window opened is not a ghost.
+            self._refresh_stats()
+
+    def _on_mcp_failed(self, message: str) -> None:
+        self._mcp_ready = False
+        self._last_mcp_error = message
+
     def _toggle_details(self, on: bool) -> None:
         self.transcript.set_details_visible(on)
         self.btn_details.setText(t("console.hide_details") if on else t("console.details"))
@@ -947,6 +986,13 @@ class UltronWindow(QMainWindow):
             self._recording = False
             self.voice.set_state("thinking")
             return
+        # One timer for the whole window, started and stopped as speech begins
+        # and ends. It is created here, not per reply, because a QTimer with a
+        # parent is never collected until the parent is.
+        self._voice_timer = QTimer(self)
+        self._voice_timer.setInterval(300)
+        self._voice_timer.timeout.connect(self._watch_speaking)
+
         if not self.microphone.available():
             self.voice.set_state("idle", t("voice.error.no_mic", reason=self.microphone.unavailable_reason()))
             return
@@ -1013,10 +1059,9 @@ class UltronWindow(QMainWindow):
         self.voice.set_state("talking")
         self.speaker.start(text, on_chunk=None)
         # Watch the stream instead of blocking: `speaking` goes false on its own
-        # when the last sentence is done or when the user stops it.
-        self._voice_timer = QTimer(self)
-        self._voice_timer.setInterval(300)
-        self._voice_timer.timeout.connect(self._watch_speaking)
+        # when the last sentence is done or when the user stops it. The timer is
+        # built once with the window — one per reply leaked a ticking QTimer per
+        # reply, and twenty replies left twenty of them running.
         self._voice_timer.start()
 
     def _watch_speaking(self) -> None:

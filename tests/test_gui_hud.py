@@ -616,3 +616,23 @@ def test_every_voice_method_the_window_calls_really_exists():
         )
         checked += 1
     assert checked >= 8, f"only {checked} voice attributes were checked — the scan found too few"
+
+
+def test_speaking_starts_one_timer_and_reuses_it():
+    """Every spoken reply built a new QTimer and left it on the window.
+
+    After twenty replies there were twenty timers ticking every 300 ms, each one
+    still calling `_watch_speaking`. The leak is invisible in a screenshot and
+    invisible in a single turn; it shows up as a window that gets slower the
+    longer the conversation runs. A timer is a resource, so it is created once
+    and started on demand.
+    """
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    match = re.search(r"def _speak\(self, text: str\) -> None:(.*?)\n    def ", source, re.S)
+    assert match, "_speak is gone"
+    body = match.group(1)
+    assert "QTimer(self)" not in body, (
+        "a new QTimer is created on every reply; it is never deleted"
+    )
+    assert "self._voice_timer.start()" in body, "the existing timer is not started"
+

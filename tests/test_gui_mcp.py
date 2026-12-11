@@ -27,16 +27,40 @@ def test_the_window_hands_the_agent_an_mcp_manager():
     )
 
 
-def test_a_broken_server_entry_does_not_stop_the_window_from_opening():
-    """`refresh_tools()` reads a config file a user can edit by hand. A typo in
-    it must cost one grey row in Settings, not a window that will not start."""
+def test_the_window_does_not_start_mcp_servers_while_it_is_being_built():
+    """`refresh_tools()` starts every enabled server, each with a 180-second
+    start timeout, on the thread that builds the window.
+
+    A server entry that points at something slow therefore delayed the window by
+    up to three minutes per server, with no window on screen to say why. The
+    tools may arrive late; they may not hold up the app.
+    """
     source = (GUI / "app.py").read_text(encoding="utf-8")
     match = re.search(r"self\.mcp = MCPManager\(\)(.*?)\n        self\.history", source, re.S)
     assert match, "the MCP setup block is gone"
     block = match.group(1)
-    assert "try:" in block and "except Exception" in block, (
-        "refresh_tools() is called without a guard; a malformed mcp.json kills the window"
+    # Match the *call*, not the word: a comment explaining why it is not called
+    # is not a call, and a test that cannot tell them apart is a test that will
+    # refuse the explanation.
+    assert not re.search(r"^\s*(self\.)?mcp\.refresh_tools\(", block, re.M), (
+        "refresh_tools() runs inside __init__; a slow server blocks the window"
     )
+    assert "QTimer.singleShot(400, self._start_mcp)" in source, (
+        "nothing schedules the MCP start after the window is up"
+    )
+    start = re.search(r"def _start_mcp\(self\)(.*?)\n    def ", source, re.S)
+    assert start, "_start_mcp is gone"
+    assert "BackgroundTask" in start.group(1), (
+        "the servers are started on the GUI thread and freeze it while they answer"
+    )
+
+
+def test_a_broken_server_entry_does_not_stop_the_window_from_opening():
+    """A malformed `mcp_servers.json` must cost a log line, not a traceback."""
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    block = re.search(r"def _on_mcp_failed\(self, message: str\)(.*?)\n    def ", source, re.S)
+    assert block, "_on_mcp_failed is gone"
+    assert "self._mcp_ready = False" in block.group(1)
 
 
 def test_the_settings_dialog_lists_the_servers_and_lets_one_be_switched_off():
