@@ -734,7 +734,7 @@ def test_every_named_text_widget_has_a_rule_for_that_name():
     # Widgets that paint their own background or text colour, and the names they
     # are given. A QLabel with a stylesheet set in code is exempt: it carries its
     # colour with it.
-    painter_types = ("QTextEdit", "QLineEdit", "QListWidget", "QComboBox", "QPushButton")
+    # The types the regex looks for are spelled out in the pattern itself.
     named = []
     for source in (widgets_source, app_source):
         for match in re.finditer(

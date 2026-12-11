@@ -59,6 +59,7 @@ from . import theme
 from .widgets import (
     ActivityTrace,
     AttentionBar,
+    CameraPanel,
     DocumentPanel,
     MalfunctionBanner,
     SettingsDialog,
@@ -705,9 +706,24 @@ class UltronWindow(QMainWindow):
         self.tabs.addTab(self._build_forge_tab(), t("tab.forge"))
         self.tabs.addTab(self._build_heal_tab(), t("tab.heal"))
         self.tabs.addTab(self._build_docs_tab(), t("tab.docs"))
+        self.tabs.addTab(self._build_camera_tab(), t("tab.camera"))
         self.tabs.addTab(self._build_rea_tab(), t("tab.reverse"))
         layout.addWidget(self.tabs, 1)
         return container
+
+    def _build_camera_tab(self) -> QWidget:
+        """One photo from the webcam and a question about it.
+
+        The panel takes the provider because the tab is built after the client
+        is, and importing it back would be a cycle.
+        """
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(10)
+        self.camera_panel = CameraPanel(self.llm)
+        layout.addWidget(self.camera_panel, 1)
+        return page
 
     def _build_console_tab(self) -> QWidget:
         page = QWidget()

@@ -26,6 +26,34 @@ def write_error(stage: str, exc: BaseException) -> None:
         pass
 
 
+def _demo_image():
+    """A QImage to draw in the camera preview, painted by Qt.
+
+    Not a JPEG, and not encoded. `image.save(QBuffer, "JPEG")` kills the process
+    on this runner — no exception, no traceback, exit code 0 — which took a
+    stack of marks on disk to find. `QPixmap.fromImage` is how the panel would
+    draw a real frame anyway, so a demo that goes through it exercises what a
+    person sees.
+    """
+    from PyQt6.QtGui import QColor, QFont, QImage, QPainter
+
+    image = QImage(1280, 720, QImage.Format.Format_RGB32)
+    image.fill(QColor("#1b2430"))
+    painter = QPainter(image)
+    painter.fillRect(140, 120, 1000, 480, QColor("#f4f1e8"))
+    font = QFont("DejaVu Sans")
+    font.setPointSize(40)
+    font.setBold(True)
+    painter.setFont(font)
+    painter.setPen(QColor("#20242c"))
+    painter.drawText(240, 330, "backlog: 3")
+    painter.setPen(QColor("#c8452f"))
+    painter.drawLine(250, 400, 950, 400)
+    painter.drawText(240, 540, "-> ship on Friday")
+    painter.end()
+    return image
+
+
 def main() -> int:
     out = sys.argv[1] if len(sys.argv) > 1 else "shot"
     lang = sys.argv[2] if len(sys.argv) > 2 else "pl"
@@ -258,6 +286,49 @@ def main() -> int:
         stage = "grab documents"
         window.grab().save(f"{out}-documents.png")
         print(f"saved {out}-documents.png  result={window.docs.result.text()[:80]}")
+
+        # The camera tab: one frame, drawn, with an answer beside it.
+        #
+        # No CI machine has a webcam, and a screenshot of "camera unavailable"
+        # would prove only that the tab exists. A frame is handed to the panel
+        # instead, so the picture shows what a person sees when the camera
+        # works — and the run fails if the preview stayed empty, which is the
+        # one failure a status line cannot catch.
+        stage = "camera tab"
+
+        tab_titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
+        if i18n.t("tab.camera") not in tab_titles:
+            raise RuntimeError(f"the camera tab is not in the strip: {tab_titles}")
+        # The index, not parentWidget(): the panel's parent is a layout-managed
+        # widget whose identity is not something a renderer should depend on.
+        window.tabs.setCurrentIndex(tab_titles.index(i18n.t("tab.camera")))
+        for _ in range(10):
+            app.processEvents()
+
+        from ultron import camera as _camera
+
+        demo = _demo_image()
+        _fake = _camera.CameraFrame(
+            data=b"", backend="demo", width=1280, height=720
+        )
+        window.camera_panel._frame = _fake
+        # Through the panel's own path, so the status line says what the picture
+        # shows. The first screenshot had the photo on screen and "camera
+        # unavailable" underneath it, because the demo drew the pixmap itself and
+        # never touched the line a person reads.
+        if not window.camera_panel._show_image(demo, _fake):
+            raise RuntimeError("the camera panel refused the demo frame")
+        window.camera_panel.question.setText(i18n.t("camera.screenshot.question"))
+        window.camera_panel._on_answer(
+            {"ok": True, "answer": i18n.t("camera.screenshot.answer")}
+        )
+        if window.camera_panel.preview.pixmap() is None:
+            raise RuntimeError("the camera preview stayed empty after a frame was handed to it")
+        if window.camera_panel.preview.pixmap().isNull():
+            raise RuntimeError("the camera preview is a null pixmap — it draws nothing")
+        stage = "grab camera"
+        window.grab().save(f"{out}-camera.png")
+        print(f"saved {out}-camera.png  answer={window.camera_panel.answer.text()[:60]}")
         window.tabs.setCurrentIndex(0)
         for _ in range(10):
             app.processEvents()

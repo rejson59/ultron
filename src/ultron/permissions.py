@@ -147,6 +147,19 @@ CATALOG: List[Permission] = [
         "vision",
     ),
     Permission(
+        "camera.capture",
+        "Kamera (wizja)",
+        "Camera (vision)",
+        "Robienie zdjęcia z kamery, gdy zapytasz „co mam przed sobą”. Jedno "
+        "zdjęcie na pytanie; trafia do modelu i nigdzie indziej. Osobna zgoda "
+        "od zrzutu ekranu — to inne ryzyko.",
+        "Take a photo from the webcam when you ask “what is in front of me”. "
+        "One photo per question; it goes to the model and nowhere else. "
+        "Separate from screen capture — it is a different risk.",
+        HIGH,
+        "vision",
+    ),
+    Permission(
         "clipboard",
         "Schowek",
         "Clipboard",

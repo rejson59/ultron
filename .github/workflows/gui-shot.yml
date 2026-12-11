@@ -22,6 +22,8 @@ on:
       # Settings lists the MCP servers, so a change to the manager changes what
       # that screen shows.
       - "src/ultron/mcp/**"
+      # The camera tab draws a frame the camera module produced.
+      - "src/ultron/camera.py"
       - "src/ultron/config.py"
       - "scripts/gui_render.py"
       - "scripts/gui_screenshot.py"
@@ -62,6 +64,10 @@ jobs:
           pip install -e ".[dev]"
       - name: Render both languages
         run: |
+          # A Qt crash is silent without this: it prints nothing and returns 0.
+          # That is how a fatal failure in the camera stage looked like a
+          # successful job for five runs.
+          export QT_LOGGING_RULES="qt.qpa.*=true;qt.gui.*=true"
           set -o pipefail
           # `|| true` is not enough: with pipefail the failing renderer's exit
           # status still surfaces, so capture it deliberately. A renderer that
@@ -156,16 +162,20 @@ jobs:
           DIR: ${{ runner.temp }}
         run: |
           mkdir -p docs/gui
-          for f in "$DIR"/ultron-gui-pl-idle.png "$DIR"/ultron-gui-pl-busy.png \
-                   "$DIR"/ultron-gui-pl-documents.png \
-                   "$DIR"/ultron-gui-pl-settings.png "$DIR"/ultron-gui-pl-settings-mcp.png \
-                   "$DIR"/ultron-gui-pl-settings-permissions.png \
-                   "$DIR"/ultron-gui-en-idle.png "$DIR"/ultron-gui-en-busy.png \
-                   "$DIR"/ultron-gui-en-documents.png \
-                   "$DIR"/ultron-gui-en-settings.png "$DIR"/ultron-gui-en-settings-mcp.png \
-                   "$DIR"/ultron-gui-en-settings-permissions.png; do
+          # Every frame the run produced, by glob rather than by name.
+          #
+          # The list was hand-maintained, and a new stage's frame was silently
+          # left out of it: the camera tab was photographed and the picture
+          # never reached the repository, because nobody remembered to add the
+          # name here. A glob cannot forget.
+          for f in "$DIR"/ultron-gui-*.png; do
             [ -f "$f" ] && cp "$f" docs/gui/
           done
+          # What this run produced, in the checkout: the job log is not
+          # reachable from every machine, and this question came up.
+          ls -1 "$DIR"/ultron-gui-*.png 2>/dev/null | xargs -r -n1 basename \
+            > docs/gui/PRODUCED.txt || true
+
           git config user.name "ultron-ci"
           git config user.email "ci@ultron.local"
           # -A so a re-run that produced no frame also removes the stale one.

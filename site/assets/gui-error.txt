@@ -1,6 +1,7 @@
-stage: busy frame
+stage: camera tab
 
 Traceback (most recent call last):
-  File "/home/runner/work/ultron/ultron/scripts/gui_render.py", line 203, in main
-    raise RuntimeError("no step shows its full result after expanding")
-RuntimeError: no step shows its full result after expanding
+  File "/home/runner/work/ultron/ultron/scripts/gui_render.py", line 329, in main
+    if not window.camera_panel._show_image(demo):
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: CameraPanel._show_image() missing 1 required positional argument: 'frame'

@@ -185,7 +185,7 @@ def test_setText_and_placeholders_also_go_through_t():
 def test_every_tab_label_is_translated():
     source = (GUI / "app.py").read_text(encoding="utf-8")
     tabs = re.findall(r"addTab\([^,]+,\s*([^)]+)\)", source)
-    assert len(tabs) == 5, tabs
+    assert len(tabs) == 6, tabs
     assert all('t("tab.' in tab for tab in tabs), tabs
 
 
@@ -250,7 +250,11 @@ def test_every_key_used_in_the_gui_exists():
     window does not open, with no traceback a user could send. So the keys the
     source mentions are checked against the dictionary, here, without Qt."""
     used = set()
-    for path in GUI.glob("*.py"):
+    # The screenshot script reads keys too, and it is the only reader of a few:
+    # `camera.screenshot.answer` exists so the English frame does not show a
+    # Polish sentence, which it did. A key used only by a script is still used.
+    sources = list(GUI.glob("*.py")) + [GUI.parent.parent.parent / "scripts" / "gui_render.py"]
+    for path in sources:
         if path.name == "i18n.py":
             continue
         source = path.read_text(encoding="utf-8")
@@ -264,7 +268,11 @@ def test_every_string_in_the_dictionary_is_actually_used():
     """The other direction: a key nobody uses is a string that was translated
     and then orphaned by a rename. It costs nothing to notice."""
     used = set()
-    for path in GUI.glob("*.py"):
+    # The screenshot script reads keys too, and it is the only reader of a few:
+    # `camera.screenshot.answer` exists so the English frame does not show a
+    # Polish sentence, which it did. A key used only by a script is still used.
+    sources = list(GUI.glob("*.py")) + [GUI.parents[2] / "scripts" / "gui_render.py"]
+    for path in sources:
         if path.name == "i18n.py":
             continue
         # Every string literal in the file, not just `t("key")`. Some keys are

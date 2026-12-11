@@ -8,6 +8,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QImage, QPixmap
 from PyQt6.QtWidgets import (
     QScrollArea,
     QFrame,
@@ -1486,3 +1487,201 @@ class DocumentPanel(QWidget):
         from PyQt6.QtGui import QDesktopServices
 
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(self._last_path).parent)))
+
+
+# ── camera ───────────────────────────────────────────────────────────────
+class CameraPanel(QWidget):
+    """One photo from the webcam, and the answer to a question about it.
+
+    The camera module can take a frame and ask a model what it shows; without a
+    screen it was reachable only by typing a sentence the model had to interpret
+    as a camera request. A person who wants to know "what does this label say"
+    wants a button.
+
+    The preview is the proof. A panel that reports "frame captured, 640x480" and
+    shows nothing looks identical to one that returned a black rectangle, and
+    the whole point of a camera is the picture.
+    """
+
+    captured = pyqtSignal(object)
+
+    def __init__(self, llm: Any = None, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._frame = None
+        # The provider is handed in, not imported: `app.py` imports this module,
+        # so reaching back into `app` for the client would be a cycle, and a
+        # worker that imports its caller is a thread that can deadlock on import.
+        self._llm = llm
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.btn_grab = QPushButton(t("camera.grab"))
+        self.btn_grab.setObjectName("primary")
+        self.btn_grab.clicked.connect(self._grab)
+        self.btn_ask = QPushButton(t("camera.ask"))
+        self.btn_ask.setObjectName("detailButton")
+        self.btn_ask.setEnabled(False)
+        self.btn_ask.clicked.connect(self._ask)
+        self.question = QLineEdit()
+        self.question.setObjectName("input")
+        self.question.setPlaceholderText(t("camera.question.placeholder"))
+        row.addWidget(self.btn_grab)
+        row.addWidget(self.question, 1)
+        row.addWidget(self.btn_ask)
+        layout.addLayout(row)
+
+        self.preview = QLabel(t("camera.preview.empty"))
+        self.preview.setObjectName("cameraPreview")
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview.setMinimumHeight(240)
+        # The photo is scaled to the label, not to a number guessed at build
+        # time: the first screenshot showed a 1280x720 frame drawn at 360px in
+        # the middle of an empty box, because the scale target was a constant.
+        self._image = None
+        layout.addWidget(self.preview, 1)
+
+        self.answer = QLabel("")
+        self.answer.setWordWrap(True)
+        self.answer.setObjectName("cameraAnswer")
+        layout.addWidget(self.answer)
+
+        self.status = QLabel(t("camera.status"))
+        self.status.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+        layout.addWidget(self.status)
+
+        if not camera_available():
+            self.btn_grab.setEnabled(False)
+            self.btn_grab.setToolTip(camera_reason())
+            self.status.setText(t("camera.unavailable", reason=camera_reason()))
+
+    # ── action ─────────────────────────────────────────────────────────
+    def _grab(self) -> None:
+        self.status.setText(t("camera.grabbing"))
+        self.btn_grab.setEnabled(False)
+        from PyQt6.QtCore import QCoreApplication
+
+        QCoreApplication.processEvents()
+        try:
+            frame = grab_frame()
+        except Exception as exc:  # noqa: BLE001 - a refusal is the answer
+            self.status.setText(t("camera.failed", reason=f"{type(exc).__name__}: {exc}"))
+            self.btn_grab.setEnabled(True)
+            return
+        self._frame = frame
+        if not self._show_frame(frame):
+            self.btn_grab.setEnabled(True)
+            return
+        self.captured.emit({**frame.to_dict()})
+
+    def _show_frame(self, frame: Any) -> bool:
+        """Draw the frame and report it. False means it was not an image.
+
+        Split out of `_grab` so the screenshot script draws a frame through the
+        same code the button uses. A demo path that drew its own picture would
+        photograph something no user can reach.
+        """
+        image = QImage()
+        image.loadFromData(frame.data)
+        return self._show_image(image, frame)
+
+    def _show_image(self, image: "QImage", frame: Any) -> bool:
+        """Draw an already-decoded image and report the frame it came from.
+
+        Split again so the screenshot script can hand in a live QImage: encoding
+        a JPEG in CI killed the process inside Qt's encoder, and there is no
+        reason to encode a picture that is about to be drawn.
+        """
+        if image.isNull():
+            self.status.setText(t("camera.failed", reason="the frame could not be decoded"))
+            return False
+        self._image = image
+        self._fit_preview()
+        self.btn_grab.setEnabled(True)
+        self.btn_ask.setEnabled(True)
+        self.status.setText(
+            t(
+                "camera.captured",
+                width=frame.width,
+                height=frame.height,
+                kb=max(1, frame.size // 1024),
+                backend=frame.backend,
+            )
+        )
+        return True
+
+    def _fit_preview(self) -> None:
+        """Scale the photo to the label, keeping its aspect ratio."""
+        if self._image is None:
+            return
+        box = self.preview.size()
+        width = max(box.width(), 1)
+        height = max(box.height(), 1)
+        self.preview.setPixmap(
+            QPixmap.fromImage(self._image).scaled(
+                width,
+                height,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        )
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().resizeEvent(event)
+        self._fit_preview()
+
+    def _ask(self) -> None:
+        if self._frame is None:
+            return
+        from .worker import BackgroundTask
+
+        self.btn_ask.setEnabled(False)
+        self.answer.setText(t("camera.thinking"))
+        self._task = BackgroundTask(
+            ask_about, self._llm, self.question.text().strip(), self._frame
+        )
+        self._task.done.connect(self._on_answer)
+        self._task.failed.connect(self._on_failed)
+        self._task.finished.connect(lambda: self.btn_ask.setEnabled(True))
+        self._task.start()
+
+    def _on_answer(self, result: Any) -> None:
+        if isinstance(result, dict) and result.get("ok"):
+            self.answer.setText(result.get("answer", ""))
+            return
+        error = result.get("error", "") if isinstance(result, dict) else str(result)
+        self.answer.setText(t("camera.failed", reason=error))
+
+    def _on_failed(self, message: str) -> None:
+        self.answer.setText(t("camera.failed", reason=message))
+
+
+# ── the module-level hooks the panel calls ────────────────────────────
+# Wrapped so the widget can be imported without the camera module's permission
+# store being touched at import time, and so the tests can replace one function
+# instead of a whole module.
+def camera_available() -> bool:
+    from .. import camera
+
+    return bool(camera.available()["camera"])
+
+
+def camera_reason() -> str:
+    from .. import camera
+
+    return camera.unavailable_reason()
+
+
+def grab_frame() -> Any:
+    from .. import camera
+
+    return camera.capture()
+
+
+def ask_about(llm: Any, question: str, frame: Any) -> Any:
+    from .. import camera
+
+    return camera.describe(question, llm, frame=frame)
