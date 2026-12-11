@@ -64,6 +64,8 @@ jobs:
           pip install -e ".[dev]"
       - name: Render both languages
         run: |
+          # A Qt crash is silent without this: it prints nothing and returns 0.
+          export QT_LOGGING_RULES="qt.qpa.*=true;qt.gui.*=true"
           set -o pipefail
           # `|| true` is not enough: with pipefail the failing renderer's exit
           # status still surfaces, so capture it deliberately. A renderer that

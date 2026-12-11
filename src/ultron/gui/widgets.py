@@ -1595,11 +1595,15 @@ class CameraPanel(QWidget):
             self.status.setText(t("camera.failed", reason="the frame could not be decoded"))
             return False
         self.preview.setPixmap(
+            # FastTransformation, not Smooth: this runs once per photo, and a
+            # smooth pass over a 1280x720 frame is a second of CPU for a picture
+            # that is about to be shrunk to fit a label. It also crashed the
+            # screenshot renderer, which is a real signal about the cost.
             QPixmap.fromImage(image).scaled(
                 1280,
                 720,
                 Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
+                Qt.TransformationMode.FastTransformation,
             )
         )
         self.btn_grab.setEnabled(True)

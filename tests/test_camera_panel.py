@@ -153,6 +153,7 @@ def panel(monkeypatch):
 
         class TransformationMode:
             SmoothTransformation = 0
+            FastTransformation = 1
 
         class CursorShape:
             PointingHandCursor = 13
