@@ -2,13 +2,17 @@ ultron-gui-en-busy.png
 ultron-gui-en-camera.png
 ultron-gui-en-documents.png
 ultron-gui-en-idle.png
+ultron-gui-en-plugins.png
 ultron-gui-en-settings-mcp.png
 ultron-gui-en-settings-permissions.png
+ultron-gui-en-settings-update.png
 ultron-gui-en-settings.png
 ultron-gui-pl-busy.png
 ultron-gui-pl-camera.png
 ultron-gui-pl-documents.png
 ultron-gui-pl-idle.png
+ultron-gui-pl-plugins.png
 ultron-gui-pl-settings-mcp.png
 ultron-gui-pl-settings-permissions.png
+ultron-gui-pl-settings-update.png
 ultron-gui-pl-settings.png
