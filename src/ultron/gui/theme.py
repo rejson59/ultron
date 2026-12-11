@@ -119,6 +119,23 @@ QListWidget QScrollBar::add-page:vertical, QListWidget QScrollBar::sub-page:vert
 QListWidget::item:selected {{ background: {PANEL_2}; border: 1px solid {CYAN_DIM}; }}
 QListWidget::item:hover {{ background: {PANEL_2}; }}
 
+QListWidget#pluginList {{
+    background: {PANEL};
+    border: 1px solid {BORDER};
+    border-radius: 12px;
+    color: {TEXT};
+    font-size: 12px;
+    padding: 6px;
+}}
+QListWidget#pluginList::item {{
+    padding: 6px 8px;
+    border-bottom: 1px solid {BORDER};
+}}
+QListWidget#pluginList::item:selected {{
+    background: {PANEL_2};
+    color: {CYAN};
+}}
+
 QTextEdit#cameraAnswer {{
     background: {PANEL};
     border: 1px solid {BORDER};

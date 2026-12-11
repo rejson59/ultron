@@ -111,7 +111,7 @@ def _load_bar():
     # `widgets.py` that the stub does not answer turns every test here into an
     # ImportError — loud, and the reason this list is here rather than behind a
     # `hasattr` guard.
-    for _gui_name in ("QImage", "QPixmap", "QPainter", "QIcon", "QDesktopServices"):
+    for _gui_name in ("QImage", "QPixmap", "QPainter", "QIcon", "QDesktopServices", "QColor"):
         setattr(qt_g, _gui_name, QWidget)
     qt_w.QApplication = QWidget
     qt_w.QMainWindow = type("QMainWindow", (QWidget,), {})
@@ -412,7 +412,7 @@ def _install_stand_in():
     # `widgets.py` that the stub does not answer turns every test here into an
     # ImportError — loud, and the reason this list is here rather than behind a
     # `hasattr` guard.
-    for _gui_name in ("QImage", "QPixmap", "QPainter", "QIcon", "QDesktopServices"):
+    for _gui_name in ("QImage", "QPixmap", "QPainter", "QIcon", "QDesktopServices", "QColor"):
         setattr(qt_g, _gui_name, QWidget)
 
     class Qt:

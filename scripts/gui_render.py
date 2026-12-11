@@ -336,6 +336,35 @@ def main() -> int:
         # The settings screen, photographed as it opens. It is the one screen
         # where a missing widget is invisible in source and obvious here, and it
         # is the feature Brahma had and this window did not.
+        # The plugins tab: a list with a switch on each row, photographed with
+        # one entry switched off, because a switch whose two states look alike
+        # is the thing to check in a picture rather than in a test.
+        stage = "plugins tab"
+        tab_titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
+        if i18n.t("tab.plugins") not in tab_titles:
+            raise RuntimeError(f"the plugins tab is not in the strip: {tab_titles}")
+        window.tabs.setCurrentIndex(tab_titles.index(i18n.t("tab.plugins")))
+        for _ in range(10):
+            app.processEvents()
+        from ultron import plugins as _plugins
+
+        _plugins.set_enabled("weather", False)
+        window.plugins_panel.refresh()
+        for _ in range(10):
+            app.processEvents()
+        if window.plugins_panel.list.count() < 10:
+            raise RuntimeError(
+                f"the plugins list shows {window.plugins_panel.list.count()} rows — it is not populated"
+            )
+        stage = "grab plugins"
+        window.grab().save(f"{out}-plugins.png")
+        print(f"saved {out}-plugins.png  rows={window.plugins_panel.list.count()}")
+        # Put the machine back: a screenshot run must not leave a skill switched
+        # off on the developer's machine.
+        _plugins.set_enabled("weather", True)
+        window.plugins_panel.refresh()
+        window.tabs.setCurrentIndex(0)
+
         stage = "settings frame"
         from ultron.gui.widgets import SettingsDialog
 
@@ -347,6 +376,39 @@ def main() -> int:
         stage = "grab settings"
         dialog.grab().save(f"{out}-settings.png")
         print(f"saved {out}-settings.png  cards={len(dialog._cards)}")
+
+        # The update section: version, mode, and a check. Photographed after a
+        # real check against GitHub, so the picture shows the answer and not an
+        # empty line — but a failed check is expected here (the runner has no
+        # route to every host), so the assertion is that the section rendered,
+        # not that a release was found.
+        stage = "settings scrolled to update"
+        if not getattr(dialog, "update_version", None):
+            raise RuntimeError("the settings dialog has no update section")
+        dialog._check_update_now()
+        for _ in range(20):
+            app.processEvents()
+        if not dialog.update_version.text().strip():
+            raise RuntimeError("the update section rendered no version line")
+        if not dialog.update_hint.text().strip():
+            raise RuntimeError("the update section rendered no mode line")
+        # Scroll to the section itself, not to the bottom. `maximum()` puts the
+        # footer buttons in frame and the update block off the top, which is how
+        # the first picture of this section showed everything except it.
+        scroller = dialog.findChild(QScrollArea)
+        if scroller is not None:
+            scroller.ensureWidgetVisible(dialog.update_version, 0, 40)
+            app.processEvents()
+            bar = scroller.verticalScrollBar()
+            bar.setValue(min(bar.value() + 120, bar.maximum()))
+        for _ in range(20):
+            app.processEvents()
+        stage = "grab settings update"
+        dialog.grab().save(f"{out}-settings-update.png")
+        print(
+            f"saved {out}-settings-update.png  "
+            f"mode_line={dialog.update_hint.text()[:50]}"
+        )
 
         # The MCP section sits below the provider cards, so the first picture is
         # all keys and no servers — the part that was invisible in the window

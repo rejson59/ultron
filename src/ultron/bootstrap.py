@@ -17,6 +17,7 @@ from .memory import Memory
 from .paths import builtin_skills_dir, ensure_state_dirs, user_skills_dir
 from .selfheal.healer import Healer
 from .skills.forge import Forge
+from .plugins import PluginAwareRegistry
 from .skills.registry import SkillRegistry
 
 
@@ -62,7 +63,12 @@ def build_ultron(
     memory = Memory()
     # Built-ins first, so a user skill with the same name shadows it rather
     # than being overwritten by an update.
-    registry = SkillRegistry(skills_dirs or [builtin_skills_dir(), user_skills_dir()])
+    if skills_dirs:
+        registry = SkillRegistry(skills_dirs)
+    else:
+        # A switch in the plugins list has to mean "not offered", not "hidden
+        # from a list": this registry simply never discovers it.
+        registry = PluginAwareRegistry([builtin_skills_dir(), user_skills_dir()])
     registry.discover()
     forge = Forge(llm, memory=memory, registry=registry)
     healer = Healer(llm, memory=memory, settings=settings)

@@ -23,6 +23,8 @@ from .paths import builtin_skills_dir, ultron_home, user_skills_dir
 from .re.mcp_client import MCPClient, MCPError, REAUnavailable
 from .re.playbook import InvestigationBrief, build_investigation_prompt
 from .skills.crucible import Crucible
+from . import plugins
+from .plugins import PluginAwareRegistry
 from .skills.registry import SkillRegistry
 
 logger = logging.getLogger("ultron.cli")
@@ -176,6 +178,50 @@ def cmd_heal(args: argparse.Namespace) -> int:
     outcome = healer.heal(tb_text, context=args.context or "", verification=verification, dry_run=args.dry_run)
     _print_json(outcome.to_dict())
     return 0 if outcome.success else 1
+
+
+def cmd_plugins(args: argparse.Namespace) -> int:
+    """What is installed, and what is switched on."""
+    from . import plugins
+
+    action = args.action
+    name = args.name
+
+    if action in ("enable", "disable"):
+        if not name:
+            print("which plugin? give a name: ultron plugins disable weather")
+            return 2
+        result = plugins.set_enabled(name, action == "enable")
+        if not result["ok"]:
+            print(result["error"])
+            return 1
+        state = "on" if result["enabled"] else "off"
+        print(f"{name}: {state}")
+        return 0
+
+    if action == "remove":
+        if not name:
+            print("which plugin? give a name: ultron plugins remove my_skill")
+            return 2
+        result = plugins.remove(name)
+        if not result["ok"]:
+            print(result["error"])
+            return 1
+        print(f"removed {name}")
+        return 0
+
+    data = plugins.summary()
+    if action == "list" and args.off:
+        data = {**data, "plugins": [p for p in data["plugins"] if not p["enabled"]]}
+    if not data["plugins"]:
+        print("no plugins")
+        return 0
+    for plugin in data["plugins"]:
+        mark = " " if plugin["enabled"] else "-"
+        kind = "built-in" if plugin["kind"] == "builtin" else "user"
+        print(f"{mark} {plugin['name']:<28} v{plugin['version']:<8} {kind:<9} {plugin['description'][:60]}")
+    print(f"\n{data['enabled']} on, {data['disabled']} off, {data['total']} total")
+    return 0
 
 
 def cmd_skills(args: argparse.Namespace) -> int:
@@ -1635,10 +1681,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print("planning:  "
           + " ".join(f"{name}={len(items)}" for name, items in groups)
           + f" threshold={complexity.PLAN_THRESHOLD}")
-    registry = SkillRegistry([builtin_skills_dir(), user_skills_dir()])
+    registry = PluginAwareRegistry([builtin_skills_dir(), user_skills_dir()])
     registry.discover()
-    forged = len(list(user_skills_dir().iterdir())) if user_skills_dir().is_dir() else 0
-    print(f"skills:    {len(registry.list())} available ({len(registry.list()) - forged} built-in, {forged} forged)")
+    summary = plugins.summary()
+    forged = summary["user"]
+    switched_off = summary["disabled"]
+    print(
+        f"skills:    {len(registry.list())} available ({len(registry.list()) - forged} built-in, {forged} forged)"
+        + (f", {switched_off} switched off" if switched_off else "")
+    )
 
     # Optional capabilities: report them all, never crash because one is absent.
     from .documents import find_unicode_font
@@ -1765,6 +1816,13 @@ def build_parser() -> argparse.ArgumentParser:
     heal.add_argument("--dry-run", action="store_true")
     heal.add_argument("--no-verify", action="store_true")
     heal.set_defaults(func=cmd_heal)
+
+    plug = sub.add_parser("plugins", help="list plugins (skills) and switch them on or off")
+    plug.add_argument("action", nargs="?", default="list",
+                      choices=["list", "enable", "disable", "remove"])
+    plug.add_argument("name", nargs="?")
+    plug.add_argument("--off", action="store_true", help="list only the ones switched off")
+    plug.set_defaults(func=cmd_plugins)
 
     skills = sub.add_parser("skills", help="list / inspect / remove skills")
     skills.add_argument("action", nargs="?", default="list", choices=["list", "show", "remove"])

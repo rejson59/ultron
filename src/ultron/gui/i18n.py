@@ -319,6 +319,66 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "en": "Cannot read the MCP configuration: {reason}",
     },
 
+    # ── update ─────────────────────────────────────────────────────────
+    "settings.update": {"pl": "AKTUALIZACJA", "en": "UPDATE"},
+    "settings.update_current": {
+        "pl": "Ta kopia to wersja {version}, tryb aktualizacji: {mode}.",
+        "en": "This copy is version {version}, update mode: {mode}.",
+    },
+    "settings.update_check": {"pl": "sprawdź teraz", "en": "check now"},
+    "settings.update_checking": {"pl": "sprawdzam…", "en": "checking…"},
+    "settings.update_available": {"pl": "Jest nowsza wersja: {version}.", "en": "There is a newer version: {version}."},
+    "settings.update_none": {"pl": "To najnowsza wersja.", "en": "This is the latest one."},
+    "settings.update_error": {"pl": "Nie udało się sprawdzić: {reason}", "en": "Could not check: {reason}"},
+    "settings.update_mode.binary": {
+        "pl": "Zainstalowana kopia podmienia się sama: pobiera wydanie, sprawdza sumę SHA256 i restartuje.",
+        "en": "An installed copy replaces itself: it downloads the release, checks the SHA256 and restarts.",
+    },
+    "settings.update_mode.git": {
+        "pl": "To kopia ze źródeł — aktualizujesz ją przez `git pull`, nie przez podmianę pliku.",
+        "en": "This runs from a source checkout — update it with `git pull`, not by swapping files.",
+    },
+    "settings.update_mode.pip": {
+        "pl": "To pakiet zainstalowany pipem — aktualizujesz go przez `pip install -U ultron`.",
+        "en": "This is a pip-installed package — update it with `pip install -U ultron`.",
+    },
+    "settings.update_mode.none": {
+        "pl": "Nie wiem, jak ta kopia jest zainstalowana, więc nie proponuję podmiany.",
+        "en": "This copy's install method is unknown, so no in-place update is offered.",
+    },
+
+    # ── plugins ────────────────────────────────────────────────────────
+    "tab.plugins": {"pl": "WTYCZKI", "en": "PLUGINS"},
+    "plugins.row": {
+        "pl": "{mark} {name}  wersja {version}  ·  {kind}",
+        "en": "{mark} {name}  v{version}  ·  {kind}",
+    },
+    "plugins.filter.placeholder": {
+        "pl": "szukaj po nazwie albo opisie…",
+        "en": "search by name or description…",
+    },
+    "plugins.refresh": {"pl": "odśwież", "en": "refresh"},
+    "plugins.toggle": {"pl": "włącz / wyłącz", "en": "enable / disable"},
+    "plugins.remove": {"pl": "usuń", "en": "remove"},
+    "plugins.kind.builtin": {"pl": "wbudowana", "en": "shipped with it"},
+    "plugins.kind.user": {"pl": "twoja własna", "en": "written by you"},
+    "plugins.status.empty": {
+        "pl": "Wyłączona wtyczka nie jest w ogóle ładowana — model nie widzi jej nazwy.",
+        "en": "A disabled plugin is not loaded at all — the model never sees its name.",
+    },
+    "plugins.status.count": {
+        "pl": "{enabled} z {total} włączonych. Wyłączona wtyczka nie jest ładowana — znika z listy narzędzi modelu.",
+        "en": "{enabled} of {total} on. A disabled plugin is not loaded — it leaves the model's tool list.",
+    },
+    "plugins.failed": {"pl": "Nie wyszło: {reason}", "en": "That did not work: {reason}"},
+    "plugins.changed": {
+        "pl": "Wtyczki: {name} — {state}",
+        "en": "Plugins: {name} — {state}",
+    },
+    "plugins.state.on": {"pl": "włączona", "en": "on"},
+    "plugins.state.off": {"pl": "wyłączona", "en": "off"},
+    "plugins.removed": {"pl": "Usunięto wtyczkę {name}", "en": "Removed the plugin {name}"},
+
     # ── camera ─────────────────────────────────────────────────────────
     "tab.camera": {"pl": "KAMERA", "en": "CAMERA"},
     "camera.grab": {"pl": "zrób zdjęcie", "en": "take a photo"},

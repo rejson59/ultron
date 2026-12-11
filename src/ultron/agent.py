@@ -1702,6 +1702,17 @@ class Agent:
         catalogue = self._tool_catalogue()
         if catalogue:
             system += "\n\n" + catalogue
+        # A skill the person switched off is not in the catalogue, and a model
+        # that sees a name missing without being told why will explain it — and
+        # invent a reason. One line, only when something is off.
+        try:
+            from . import plugins
+
+            off_line = plugins.describe_for_prompt()
+        except Exception:
+            off_line = ""
+        if off_line:
+            system += "\n\n" + off_line
         # A request that is shaped like several steps gets told so. This is the
         # one place where the agent nudges the model towards ultron_plan; it is
         # a hint in the prompt, not an override, so a simple request is
