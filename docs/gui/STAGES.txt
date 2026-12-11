@@ -3,8 +3,24 @@ camera: tabs=['KONSOLA', 'KUŹNIA', 'SAMOLECZENIE', 'DOKUMENTY', 'KAMERA', 'ŚLE
 camera: tab selected
 camera: module imported
 camera: image painted
+pixmap: import ok
+pixmap: fromImage null=False size=1280x720
+pixmap: scaled null=False
+pixmap: about to setPixmap
+pixmap: setPixmap done
+camera: frame drawn
+camera: about to save
+camera: saved=True
 camera: entered
 camera: tabs=['CONSOLE', 'FORGE', 'SELF-HEAL', 'DOCUMENTS', 'CAMERA', 'REVERSE']
 camera: tab selected
 camera: module imported
 camera: image painted
+pixmap: import ok
+pixmap: fromImage null=False size=1280x720
+pixmap: scaled null=False
+pixmap: about to setPixmap
+pixmap: setPixmap done
+camera: frame drawn
+camera: about to save
+camera: saved=True
