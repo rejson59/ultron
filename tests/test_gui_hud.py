@@ -717,3 +717,46 @@ def test_every_widget_kind_used_in_the_window_has_a_stylesheet_rule():
         "they will take the platform colour, which is how a white combo box ended "
         "up in a dark dialog"
     )
+
+
+def test_every_named_text_widget_has_a_rule_for_that_name():
+    """A type can have a rule and an instance still be unstyled.
+
+    `QTextEdit#transcript` and `QTextEdit#trace` are styled; the documents tab
+    added a third QTextEdit under the name `docBody`, so it inherited nothing and
+    rendered as a white box in a dark window. The widget-type check passed —
+    QTextEdit has a rule — which is exactly why this one asks about names.
+    """
+    widgets_source = (GUI / "widgets.py").read_text(encoding="utf-8")
+    app_source = (GUI / "app.py").read_text(encoding="utf-8")
+    theme_source = (GUI / "theme.py").read_text(encoding="utf-8")
+
+    # Widgets that paint their own background or text colour, and the names they
+    # are given. A QLabel with a stylesheet set in code is exempt: it carries its
+    # colour with it.
+    painter_types = ("QTextEdit", "QLineEdit", "QListWidget", "QComboBox", "QPushButton")
+    named = []
+    for source in (widgets_source, app_source):
+        for match in re.finditer(
+            r"(\w+) = (QTextEdit|QLineEdit|QListWidget|QComboBox|QPushButton)\(\)(.*?)\n(.*?)setObjectName\(\"([\w-]+)\"\)",
+            source,
+            re.S,
+        ):
+            named.append((match.group(2), match.group(5)))
+
+    assert named, "no named painter widgets found — the scan is broken"
+    missing = []
+    for widget_type, name in named:
+        # A rule either names this object (`#docBody`) or covers every instance
+        # of the type without a name selector (a bare `QLineEdit { ... }`).
+        if f"#{name}" in theme_source:
+            continue
+        bare = re.search(rf"^{widget_type}\s*\{{", theme_source, re.M)
+        if bare:
+            continue
+        missing.append(f"{widget_type}#{name}")
+    assert not missing, (
+        f"these widgets are named but have no rule for that name: {missing} — "
+        "they take the platform colour, which is how a white text box ended up "
+        "in the documents tab"
+    )

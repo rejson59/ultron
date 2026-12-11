@@ -119,7 +119,7 @@ QListWidget QScrollBar::add-page:vertical, QListWidget QScrollBar::sub-page:vert
 QListWidget::item:selected {{ background: {PANEL_2}; border: 1px solid {CYAN_DIM}; }}
 QListWidget::item:hover {{ background: {PANEL_2}; }}
 
-QTextEdit#transcript, QTextEdit#trace {{
+QTextEdit#transcript, QTextEdit#trace, QTextEdit#docBody {{
     background: {PANEL};
     border: 1px solid {BORDER};
     border-radius: 12px;
@@ -127,10 +127,12 @@ QTextEdit#transcript, QTextEdit#trace {{
     font-size: 13px;
     padding: 8px;
 }}
-QTextEdit#transcript QScrollBar:vertical, QTextEdit#trace QScrollBar:vertical {{
+QTextEdit#transcript QScrollBar:vertical, QTextEdit#trace QScrollBar:vertical,
+QTextEdit#docBody QScrollBar:vertical {{
     background: transparent; width: 8px; margin: 4px;
 }}
-QTextEdit#transcript QScrollBar::handle:vertical, QTextEdit#trace QScrollBar::handle:vertical {{
+QTextEdit#transcript QScrollBar::handle:vertical, QTextEdit#trace QScrollBar::handle:vertical,
+QTextEdit#docBody QScrollBar::handle:vertical {{
     background: {BORDER}; border-radius: 4px; min-height: 24px;
 }}
 
