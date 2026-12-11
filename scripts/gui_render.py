@@ -37,7 +37,16 @@ def _demo_jpeg() -> bytes:
     from PyQt6.QtCore import QBuffer, QByteArray
     from PyQt6.QtGui import QColor, QFont, QImage, QPainter
 
+    def _mark(what: str) -> None:
+        try:
+            with open(os.environ.get("GUI_STAGE_TRACE", "gui-stages.txt"), "a", encoding="utf-8") as handle:
+                handle.write(what + "\n")
+        except OSError:
+            pass
+
+    _mark("demo: start")
     image = QImage(1280, 720, QImage.Format.Format_RGB32)
+    _mark(f"demo: image null={image.isNull()}")
     image.fill(QColor("#1b2430"))
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -57,12 +66,20 @@ def _demo_jpeg() -> bytes:
     painter.drawText(240, 540, "-> ship on Friday")
     painter.setPen(QColor("#20242c"))
     painter.end()
+    _mark("demo: painted")
 
+    _mark("demo: buffer next")
     buf = QBuffer(QByteArray())
+    _mark("demo: buffer made")
     buf.open(QBuffer.OpenModeFlag.WriteOnly)
-    if not image.save(buf, "JPEG", 90):
+    _mark("demo: buffer opened")
+    ok = image.save(buf, "JPEG", 90)
+    _mark(f"demo: save returned {ok}")
+    if not ok:
         raise RuntimeError("Qt refused to encode the demo frame as JPEG")
-    return bytes(buf.data())
+    data = bytes(buf.data())
+    _mark(f"demo: {len(data)} bytes")
+    return data
 
 
 def main() -> int:
@@ -349,6 +366,8 @@ def main() -> int:
         )
         if window.camera_panel.preview.pixmap() is None:
             raise RuntimeError("the camera preview stayed empty after a frame was handed to it")
+        if window.camera_panel.preview.pixmap().isNull():
+            raise RuntimeError("the camera preview is a null pixmap — it draws nothing")
         _mark("camera: about to save")
         stage = "grab camera"
         saved = window.grab().save(f"{out}-camera.png")
