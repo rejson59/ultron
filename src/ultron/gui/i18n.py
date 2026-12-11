@@ -319,6 +319,12 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "en": "Cannot read the MCP configuration: {reason}",
     },
 
+    # ── spectrum ───────────────────────────────────────────────────────
+    "spectrum.idle": {
+        "pl": "Wskaźnik mikrofonu — rusza się tylko wtedy, gdy coś słychać",
+        "en": "Microphone meter — moves only while something is being heard",
+    },
+
     # ── documents ──────────────────────────────────────────────────────
     "tab.docs": {"pl": "DOKUMENTY", "en": "DOCUMENTS"},
     "doc.kind.docx": {"pl": "Word (.docx)", "en": "Word (.docx)"},

@@ -636,3 +636,49 @@ def test_speaking_starts_one_timer_and_reuses_it():
     )
     assert "self._voice_timer.start()" in body, "the existing timer is not started"
 
+
+
+# ── the spectrum bar ──────────────────────────────────────────────────
+def test_the_spectrum_bar_accepts_short_and_long_frames_without_index_errors():
+    """A frame with fewer levels than bars must pad, not raise.
+
+    The first block of a recording is shorter than the meter has bars, and a
+    paint callback that throws leaves the header half-drawn. `set_levels` lives
+    in `hud.py`; reading `widgets.py` for it found nothing and the test failed
+    for the wrong reason before this was fixed.
+    """
+    source = (GUI / "hud.py").read_text(encoding="utf-8")
+    match = re.search(r"def set_levels\(self[^)]*\)[^:]*:(.*?)\n    def ", source, re.S)
+    assert match, "set_levels is gone"
+    body = match.group(1)
+    assert "self.BARS - len(levels)" in body, "a short frame is not padded"
+    assert "levels[: self.BARS]" in body, "a long frame is not cut"
+    assert "max(0.0, min(1.0" in body, "levels are not clamped to 0..1"
+
+
+def test_the_spectrum_bar_is_zero_when_nothing_is_recording():
+    """A meter that moves with no input is decoration pretending to be a
+    measurement. It resets when the clip ends."""
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    match = re.search(r"def _on_recorded\(self, result: Any\)(.*?)\n    def ", source, re.S)
+    assert match, "_on_recorded is gone"
+    body = match.group(1)
+    assert "self.spectrum.reset()" in body, "the meter keeps its last frame after the clip"
+    assert "_meter_timer.stop()" in body, "the meter timer keeps polling the microphone"
+
+
+def test_the_meter_reads_the_microphone_and_not_the_recording_result():
+    """`record()` returns when the speaker stops — far too late for a bar."""
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    match = re.search(r"def _feed_meter\(self\)(.*?)\n    def ", source, re.S)
+    assert match, "_feed_meter is gone"
+    assert "latest_pcm()" in match.group(1), (
+        "the meter does not read the live block, so it cannot move while recording"
+    )
+
+
+def test_the_spectrum_bar_is_in_the_header():
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    assert re.search(r"header\.addWidget\(\s*self\.spectrum\b", source), (
+        "the meter is built but not placed in the header"
+    )

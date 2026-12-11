@@ -30,7 +30,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from PyQt6.QtCore import QPointF, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import (
     QColor,
     QPainter,
@@ -473,3 +473,61 @@ def _orb_labels() -> Dict[str, str]:
         "muted": t("orb.label.muted"),
         "error": t("orb.label.error"),
     }
+
+
+class SpectrumBar(QWidget):
+    """Nine bars that move with the microphone, the way a voice assistant's do.
+
+    Brahma's header has a reactive frequency spectrum. Ours had a halo that grew
+    with elapsed time, which says how long a turn has run and nothing about
+    whether anything is being heard — so a dead microphone and a silent room
+    looked the same.
+
+    The bars are fed by `spectrum_levels` on real PCM blocks during a recording.
+    They fall back to zero when nothing is being captured, because a meter that
+    keeps moving with no input is decoration pretending to be a measurement.
+    """
+
+    BARS = 9
+    HEIGHT = 18
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(self.HEIGHT)
+        self.setMinimumWidth(self.BARS * 5)
+        self._levels: List[float] = [0.0] * self.BARS
+        self._color = theme.CYAN
+        self.setToolTip(t("spectrum.idle"))
+
+    def set_levels(self, levels: List[float], colour: Optional[str] = None) -> None:
+        """Take one frame. Short lists are padded, long ones cut: the widget's
+        width is fixed, and a bar with no data is zero, not missing."""
+        padded = list(levels[: self.BARS]) + [0.0] * max(0, self.BARS - len(levels))
+        self._levels = [max(0.0, min(1.0, level)) for level in padded]
+        if colour:
+            self._color = colour
+        self.update()
+
+    def reset(self) -> None:
+        self._levels = [0.0] * self.BARS
+        self.update()
+
+    def levels(self) -> List[float]:
+        return list(self._levels)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        colour = QColor(self._color)
+        gap = 2.0
+        width = max(2.0, (self.width() - gap * (self.BARS - 1)) / self.BARS)
+        for index, level in enumerate(self._levels):
+            height = max(1.5, level * (self.height() - 2))
+            x = index * (width + gap)
+            y = self.height() - height
+            # Taller bars are more opaque: the eye reads height first and
+            # brightness second, and both should say the same thing.
+            alpha = int(90 + 165 * level)
+            painter.setBrush(QColor(colour.red(), colour.green(), colour.blue(), alpha))
+            painter.drawRoundedRect(QRectF(x, y, width, height), 1.5, 1.5)
