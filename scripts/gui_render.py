@@ -233,6 +233,35 @@ def main() -> int:
         window.grab().save(f"{out}-busy.png")
         print(f"saved {out}-busy.png  orb={window.orb.state()} counter={window.counter.value()}")
 
+        # The documents tab: a page in the window that produces a real file
+        # without a model. Photographed with a title and a body filled in, and
+        # a file actually made, so the picture shows a result line and not an
+        # empty form pretending to work.
+        stage = "documents tab"
+        window.tabs.setCurrentIndex(3)
+        for _ in range(10):
+            app.processEvents()
+        tab_titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
+        if i18n.t("tab.docs") not in tab_titles:
+            raise RuntimeError(f"the documents tab is not in the strip: {tab_titles}")
+        window.docs.kind.setCurrentIndex(0)  # Word
+        window.docs.title.setText("Raport z nocy")
+        window.docs.body.setPlainText(
+            "Co się zmieniło\n\nTrzy karty kroków mają teraz tło zależne od wyniku.\n\n"
+            "Co dalej\n\nMikrofon i widmo czekają na kartę dźwiękową."
+        )
+        window.docs._make()
+        for _ in range(20):
+            app.processEvents()
+        if not window.docs.btn_open.isEnabled():
+            raise RuntimeError("the documents tab did not produce a file: " + window.docs.result.text())
+        stage = "grab documents"
+        window.grab().save(f"{out}-documents.png")
+        print(f"saved {out}-documents.png  result={window.docs.result.text()[:80]}")
+        window.tabs.setCurrentIndex(0)
+        for _ in range(10):
+            app.processEvents()
+
         # The settings screen, photographed as it opens. It is the one screen
         # where a missing widget is invisible in source and obvious here, and it
         # is the feature Brahma had and this window did not.
