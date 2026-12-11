@@ -288,7 +288,6 @@ def main() -> int:
         print(f"saved {out}-documents.png  result={window.docs.result.text()[:80]}")
 
         # The camera tab: one frame, drawn, with an answer beside it.
-        # (Re-run: the previous job finished before this stage existed in its checkout.)
         #
         # No CI machine has a webcam, and a screenshot of "camera unavailable"
         # would prove only that the tab exists. A frame is handed to the panel
@@ -297,31 +296,18 @@ def main() -> int:
         # one failure a status line cannot catch.
         stage = "camera tab"
 
-        def _mark(what: str) -> None:
-            """Leave a trace on disk, not in a log this machine cannot read."""
-            try:
-                with open(os.environ.get("GUI_STAGE_TRACE", "gui-stages.txt"), "a", encoding="utf-8") as handle:
-                    handle.write(what + "\n")
-            except OSError:
-                pass
-
-        _mark("camera: entered")
         tab_titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
-        _mark(f"camera: tabs={tab_titles}")
         if i18n.t("tab.camera") not in tab_titles:
             raise RuntimeError(f"the camera tab is not in the strip: {tab_titles}")
         # The index, not parentWidget(): the panel's parent is a layout-managed
         # widget whose identity is not something a renderer should depend on.
         window.tabs.setCurrentIndex(tab_titles.index(i18n.t("tab.camera")))
-        _mark("camera: tab selected")
         for _ in range(10):
             app.processEvents()
 
         from ultron import camera as _camera
 
-        _mark("camera: module imported")
         demo = _demo_image()
-        _mark("camera: image painted")
         _fake = _camera.CameraFrame(
             data=b"", backend="demo", width=1280, height=720
         )
@@ -332,7 +318,6 @@ def main() -> int:
         # never touched the line a person reads.
         if not window.camera_panel._show_image(demo, _fake):
             raise RuntimeError("the camera panel refused the demo frame")
-        _mark("camera: frame drawn")
         window.camera_panel.question.setText(i18n.t("camera.screenshot.question"))
         window.camera_panel._on_answer(
             {"ok": True, "answer": i18n.t("camera.screenshot.answer")}
@@ -341,10 +326,8 @@ def main() -> int:
             raise RuntimeError("the camera preview stayed empty after a frame was handed to it")
         if window.camera_panel.preview.pixmap().isNull():
             raise RuntimeError("the camera preview is a null pixmap — it draws nothing")
-        _mark("camera: about to save")
         stage = "grab camera"
-        saved = window.grab().save(f"{out}-camera.png")
-        _mark(f"camera: saved={saved}")
+        window.grab().save(f"{out}-camera.png")
         print(f"saved {out}-camera.png  answer={window.camera_panel.answer.text()[:60]}")
         window.tabs.setCurrentIndex(0)
         for _ in range(10):

@@ -65,6 +65,8 @@ jobs:
       - name: Render both languages
         run: |
           # A Qt crash is silent without this: it prints nothing and returns 0.
+          # That is how a fatal failure in the camera stage looked like a
+          # successful job for five runs.
           export QT_LOGGING_RULES="qt.qpa.*=true;qt.gui.*=true"
           set -o pipefail
           # `|| true` is not enough: with pipefail the failing renderer's exit
@@ -169,14 +171,11 @@ jobs:
           for f in "$DIR"/ultron-gui-*.png; do
             [ -f "$f" ] && cp "$f" docs/gui/
           done
-          # The renderer appends the stage it reached; this is the only trace of
-          # a stage that produced no frame and no traceback.
-          [ -f gui-stages.txt ] && cp gui-stages.txt docs/gui/STAGES.txt || true
-          # What actually came out, in the repository: the log of this job is
-          # not reachable from every machine, and "the picture is missing" is a
-          # question that should be answerable from a checkout.
+          # What this run produced, in the checkout: the job log is not
+          # reachable from every machine, and this question came up.
           ls -1 "$DIR"/ultron-gui-*.png 2>/dev/null | xargs -r -n1 basename \
             > docs/gui/PRODUCED.txt || true
+
           git config user.name "ultron-ci"
           git config user.email "ci@ultron.local"
           # -A so a re-run that produced no frame also removes the stale one.
