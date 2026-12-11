@@ -392,10 +392,15 @@ def main() -> int:
             raise RuntimeError("the update section rendered no version line")
         if not dialog.update_hint.text().strip():
             raise RuntimeError("the update section rendered no mode line")
-        logger = dialog.findChild(QScrollArea)
-        if logger is not None:
-            bar = logger.verticalScrollBar()
-            bar.setValue(bar.maximum())
+        # Scroll to the section itself, not to the bottom. `maximum()` puts the
+        # footer buttons in frame and the update block off the top, which is how
+        # the first picture of this section showed everything except it.
+        scroller = dialog.findChild(QScrollArea)
+        if scroller is not None:
+            scroller.ensureWidgetVisible(dialog.update_version, 0, 40)
+            app.processEvents()
+            bar = scroller.verticalScrollBar()
+            bar.setValue(min(bar.value() + 120, bar.maximum()))
         for _ in range(20):
             app.processEvents()
         stage = "grab settings update"
