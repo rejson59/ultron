@@ -1,2 +1,8 @@
-camera tab
-camera tab
+camera: entered
+camera: tabs=['KONSOLA', 'KUŹNIA', 'SAMOLECZENIE', 'DOKUMENTY', 'KAMERA', 'ŚLEDZTWO']
+camera: tab selected
+camera: module imported
+camera: entered
+camera: tabs=['CONSOLE', 'FORGE', 'SELF-HEAL', 'DOCUMENTS', 'CAMERA', 'REVERSE']
+camera: tab selected
+camera: module imported
