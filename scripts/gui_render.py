@@ -32,7 +32,7 @@ def main() -> int:
     stage = "import"
 
     try:
-        from PyQt6.QtWidgets import QApplication
+        from PyQt6.QtWidgets import QApplication, QScrollArea
 
         app = QApplication(sys.argv[:1])
 
@@ -226,6 +226,27 @@ def main() -> int:
         stage = "grab settings"
         dialog.grab().save(f"{out}-settings.png")
         print(f"saved {out}-settings.png  cards={len(dialog._cards)}")
+
+        # The MCP section sits below the provider cards, so the first picture is
+        # all keys and no servers — the part that was invisible in the window
+        # before this round. Scroll to it and photograph it on its own.
+        stage = "settings scrolled to MCP"
+        scroll = dialog.findChild(QScrollArea)
+        if scroll is None:
+            raise RuntimeError("the settings dialog has no scroll area")
+        bar = scroll.verticalScrollBar()
+        bar.setValue(bar.maximum())
+        for _ in range(20):
+            app.processEvents()
+        if not dialog.mcp_rows and dialog._mcp is not None:
+            # No servers configured on the runner: the section must still say so
+            # rather than vanish. The empty line is the proof it rendered.
+            text = dialog.mcp_hint.text() + " " + dialog.mcp_hint.text()
+            if not text.strip():
+                raise RuntimeError("the MCP section rendered nothing at all")
+        stage = "grab settings mcp"
+        dialog.grab().save(f"{out}-settings-mcp.png")
+        print(f"saved {out}-settings-mcp.png  servers={len(dialog.mcp_rows)}")
         dialog.close()
 
         # The save must reach a file. A settings screen that only edits the
