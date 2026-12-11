@@ -190,10 +190,49 @@ class SpeakStream:
         self._thread: Optional[threading.Thread] = None
         self.spoken = 0
         self.cancelled = False
+        # The first error, kept: a stream that silently says nothing is
+        # indistinguishable from a stream that was never asked to speak.
+        self.last_error = ""
         # Injectable so tests never touch the network.
-        self._synth = synth or (lambda text: _edge_tts_stream(text, self.language))
+        self._injected = synth is not None
+        self._synth = synth if synth is not None else (
+            lambda text: _edge_tts_stream(text, self.language)
+        )
 
     # ── control ────────────────────────────────────────────────────────
+    def available(self) -> bool:
+        """Whether *this* stream can produce sound, not whether TTS can at all.
+
+        `SpeakStream` streams through edge-tts, which needs the package and the
+        network. `TextToSpeech.available()` answers about its own three backends
+        — one of which is `sapi` on Windows, requiring no network — so the window
+        enabled "read aloud" on a machine where every syllable would fail and
+        nothing would be said, with no message. The two questions are different
+        and were being answered by the same call.
+        """
+        if self._injected:
+            return True
+        try:
+            import edge_tts  # noqa: F401
+        except Exception:
+            return False
+        # The package being installed is not the same as the service being
+        # reachable, but a reachability probe here costs up to a second of window
+        # start and can still be wrong — this sandbox accepts the TCP connection
+        # and fails the TLS handshake, so the probe answers yes either way. The
+        # honest check is the first sentence: `start()` reports what happened and
+        # the window reacts. A probe that cannot tell the two cases apart would
+        # only add a delay to every launch.
+        return True
+
+    @property
+    def unavailable_reason(self) -> str:
+        return (
+            "streaming speech needs edge-tts and a network connection "
+            "(pip install 'ultron[voice]'); the settings dialog's text-to-speech "
+            "may still work"
+        )
+
     def start(self, text: str, on_chunk=None) -> "SpeakStream":
         previous = self._thread
         if previous and previous.is_alive():
@@ -251,6 +290,8 @@ class SpeakStream:
                             on_chunk(chunk)
                 except Exception as exc:  # one bad sentence must not end the reply
                     logger.debug("speak chunk failed: %s", exc)
+                    if not self.last_error:
+                        self.last_error = f"{type(exc).__name__}: {str(exc)[:160]}"
         finally:
             stop.set()
 

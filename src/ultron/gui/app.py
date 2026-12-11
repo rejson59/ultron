@@ -1082,9 +1082,20 @@ class UltronWindow(QMainWindow):
         self._voice_timer.start()
 
     def _watch_speaking(self) -> None:
-        if not self.speaker.speaking:
-            self._voice_timer.stop()
-            self.voice.set_state("idle")
+        if self.speaker.speaking:
+            return
+        self._voice_timer.stop()
+        self.voice.set_state("idle")
+        error = getattr(self.speaker, "last_error", "")
+        if not error:
+            return
+        # It failed. Saying nothing while the toggle still reads "czytaj: tak"
+        # is the failure this method exists to prevent: the next reply would
+        # fail the same way and the person would hear silence twice and blame
+        # the speakers. Turn it off, say why, leave text alone.
+        self.voice.set_speaking(False)
+        self.voice.set_speak_available(False, t("voice.speak.failed", reason=error))
+        self.transcript.add_system(t("voice.speak.failed_line", reason=error))
 
     def _on_turn(self, turn: Any, user_text: str) -> None:
         self.orb.set_state("idle")

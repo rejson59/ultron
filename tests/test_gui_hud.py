@@ -760,3 +760,47 @@ def test_every_named_text_widget_has_a_rule_for_that_name():
         "they take the platform colour, which is how a white text box ended up "
         "in the documents tab"
     )
+
+
+def test_a_failed_reply_is_reported_and_turns_the_toggle_off():
+    """Silence with the toggle still on is the failure this guards.
+
+    On a machine where edge-tts cannot reach its host, every sentence threw and
+    the stream swallowed it: `spoken == 0`, no message, the toggle still reading
+    "read aloud: on". The next answer would fail identically and the person would
+    blame their speakers.
+    """
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    match = re.search(r"def _watch_speaking\(self\)(.*?)\n    def ", source, re.S)
+    assert match, "_watch_speaking is gone"
+    body = match.group(1)
+    assert "last_error" in body, "the stream's error is never read"
+    assert "set_speaking(False)" in body, "the toggle stays on after speech failed"
+    assert "set_speak_available(False" in body, "the button stays usable after failing"
+    assert "add_system(" in body, "nothing is written to the transcript to explain"
+
+
+def test_the_stream_keeps_the_first_error():
+    from ultron.voice import SpeakStream
+
+    def broken(_text):
+        raise RuntimeError("no route to the voice host")
+
+    stream = SpeakStream(synth=broken)
+    stream.start("pierwsze zdanie. drugie zdanie.")
+    stream.wait(timeout=2.0)
+
+    assert stream.last_error, "the failure was swallowed"
+    assert "no route" in stream.last_error
+    assert stream.spoken == 0
+
+
+def test_a_working_stream_reports_no_error():
+    from ultron.voice import SpeakStream
+
+    stream = SpeakStream(synth=lambda _text: iter([b"a" * 10]))
+    stream.start("zdanie.")
+    stream.wait(timeout=2.0)
+
+    assert stream.spoken == 10
+    assert stream.last_error == ""
