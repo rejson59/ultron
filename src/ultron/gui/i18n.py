@@ -319,6 +319,34 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "en": "Cannot read the MCP configuration: {reason}",
     },
 
+    # ── update ─────────────────────────────────────────────────────────
+    "settings.update": {"pl": "AKTUALIZACJA", "en": "UPDATE"},
+    "settings.update_current": {
+        "pl": "Ta kopia to wersja {version}, tryb aktualizacji: {mode}.",
+        "en": "This copy is version {version}, update mode: {mode}.",
+    },
+    "settings.update_check": {"pl": "sprawdź teraz", "en": "check now"},
+    "settings.update_checking": {"pl": "sprawdzam…", "en": "checking…"},
+    "settings.update_available": {"pl": "Jest nowsza wersja: {version}.", "en": "There is a newer version: {version}."},
+    "settings.update_none": {"pl": "To najnowsza wersja.", "en": "This is the latest one."},
+    "settings.update_error": {"pl": "Nie udało się sprawdzić: {reason}", "en": "Could not check: {reason}"},
+    "settings.update_mode.binary": {
+        "pl": "Zainstalowana kopia podmienia się sama: pobiera wydanie, sprawdza sumę SHA256 i restartuje.",
+        "en": "An installed copy replaces itself: it downloads the release, checks the SHA256 and restarts.",
+    },
+    "settings.update_mode.git": {
+        "pl": "To kopia ze źródeł — aktualizujesz ją przez `git pull`, nie przez podmianę pliku.",
+        "en": "This runs from a source checkout — update it with `git pull`, not by swapping files.",
+    },
+    "settings.update_mode.pip": {
+        "pl": "To pakiet zainstalowany pipem — aktualizujesz go przez `pip install -U ultron`.",
+        "en": "This is a pip-installed package — update it with `pip install -U ultron`.",
+    },
+    "settings.update_mode.none": {
+        "pl": "Nie wiem, jak ta kopia jest zainstalowana, więc nie proponuję podmiany.",
+        "en": "This copy's install method is unknown, so no in-place update is offered.",
+    },
+
     # ── plugins ────────────────────────────────────────────────────────
     "tab.plugins": {"pl": "WTYCZKI", "en": "PLUGINS"},
     "plugins.row": {

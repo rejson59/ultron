@@ -1044,6 +1044,29 @@ class SettingsDialog(QDialog):
         layout.addWidget(self.ollama_card)
 
         # Permissions. The refusal message the rest of the app prints says
+        # Update: what version this is, how this installation updates, and a
+        # check on demand. The header button only appears when GitHub says there
+        # is something newer, and hides again on error — so a person with a
+        # question about updating had nowhere to ask it. This is that place.
+        layout.addWidget(self._section(t("settings.update")))
+        self.update_version = QLabel("")
+        self.update_version.setWordWrap(True)
+        self.update_version.setStyleSheet(f"color:{theme.TEXT}; font-size:11px;")
+        layout.addWidget(self.update_version)
+        self.update_hint = QLabel("")
+        self.update_hint.setWordWrap(True)
+        self.update_hint.setStyleSheet(f"color:{theme.MUTED}; font-size:9px;")
+        layout.addWidget(self.update_hint)
+        row_update = QHBoxLayout()
+        self.btn_check_update = QPushButton(t("settings.update_check"))
+        self.btn_check_update.setObjectName("detailButton")
+        self.btn_check_update.clicked.connect(self._check_update_now)
+        row_update.addWidget(self.btn_check_update)
+        row_update.addStretch(1)
+        layout.addLayout(row_update)
+        self._update_state = {}
+        self._show_update_state()
+
         # "enable it in Settings → Permissions", and there was no such section —
         # the advice pointed at a screen that did not exist. One checkbox per
         # permission, grouped, in both languages.
@@ -1148,6 +1171,71 @@ class SettingsDialog(QDialog):
 
         if available is not None:
             self.resize(min(680, available.width() - 80), min(780, available.height() - 90))
+
+    # ── update ─────────────────────────────────────────────────────────
+    def _show_update_state(self) -> None:
+        """Say the version and how this copy updates, in words."""
+        state = self._update_state
+        version = state.get("current") or ""
+        mode = state.get("mode") or ""
+        if not version:
+            try:
+                from .. import __version__
+
+                version = __version__
+            except Exception:
+                version = "?"
+        if not mode:
+            try:
+                from ..updater import update_mode
+
+                mode = update_mode()
+            except Exception:
+                mode = ""
+        self.update_version.setText(t("settings.update_current", version=version, mode=mode or "?"))
+        # A lookup table rather than an f-string: a key built at runtime is a
+        # key nothing can find, and the translator check that catches orphans
+        # cannot see it.
+        mode_text = {
+            "binary": t("settings.update_mode.binary"),
+            "git": t("settings.update_mode.git"),
+            "pip": t("settings.update_mode.pip"),
+        }.get(mode, t("settings.update_mode.none"))
+        text = mode_text
+        if state.get("latest") and state.get("available"):
+            text = t("settings.update_available", version=state["latest"]) + " " + text
+        elif state.get("checked") and not state.get("error"):
+            text = t("settings.update_none") + " " + text
+        elif state.get("error"):
+            text = t("settings.update_error", reason=str(state["error"])[:160]) + " " + text
+        self.update_hint.setText(text)
+
+    def _check_update_now(self) -> None:
+        """Ask GitHub, on the UI thread, with the button disabled while it runs.
+
+        A check is one HTTPS request with a short timeout; it is not worth a
+        worker thread and the complexity of marshalling a result back.
+        """
+        self.btn_check_update.setEnabled(False)
+        self.btn_check_update.setText(t("settings.update_checking"))
+        from PyQt6.QtCore import QCoreApplication
+
+        QCoreApplication.processEvents()
+        try:
+            from ..updater import check_for_update
+
+            info = check_for_update()
+            self._update_state = {**info, "checked": True}
+        except Exception as exc:  # noqa: BLE001 - an offline check is an answer
+            self._update_state = {"error": f"{type(exc).__name__}: {exc}", "checked": True}
+        finally:
+            self.btn_check_update.setEnabled(True)
+            self.btn_check_update.setText(t("settings.update_check"))
+        self._show_update_state()
+
+    def update_report(self) -> Dict[str, Any]:
+        """What the last check found. Empty before the first one."""
+        return dict(self._update_state)
 
     def _section(self, text: str) -> QLabel:
         label = QLabel(text)
