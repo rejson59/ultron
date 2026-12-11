@@ -319,6 +319,38 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "en": "Cannot read the MCP configuration: {reason}",
     },
 
+    # ── plugins ────────────────────────────────────────────────────────
+    "tab.plugins": {"pl": "WTYCZKI", "en": "PLUGINS"},
+    "plugins.row": {
+        "pl": "{mark} {name}  wersja {version}  ·  {kind}",
+        "en": "{mark} {name}  v{version}  ·  {kind}",
+    },
+    "plugins.filter.placeholder": {
+        "pl": "szukaj po nazwie albo opisie…",
+        "en": "search by name or description…",
+    },
+    "plugins.refresh": {"pl": "odśwież", "en": "refresh"},
+    "plugins.toggle": {"pl": "włącz / wyłącz", "en": "enable / disable"},
+    "plugins.remove": {"pl": "usuń", "en": "remove"},
+    "plugins.kind.builtin": {"pl": "wbudowana", "en": "shipped with it"},
+    "plugins.kind.user": {"pl": "twoja własna", "en": "written by you"},
+    "plugins.status.empty": {
+        "pl": "Wyłączona wtyczka nie jest w ogóle ładowana — model nie widzi jej nazwy.",
+        "en": "A disabled plugin is not loaded at all — the model never sees its name.",
+    },
+    "plugins.status.count": {
+        "pl": "{enabled} z {total} włączonych. Wyłączona wtyczka nie jest ładowana — znika z listy narzędzi modelu.",
+        "en": "{enabled} of {total} on. A disabled plugin is not loaded — it leaves the model's tool list.",
+    },
+    "plugins.failed": {"pl": "Nie wyszło: {reason}", "en": "That did not work: {reason}"},
+    "plugins.changed": {
+        "pl": "Wtyczki: {name} — {state}",
+        "en": "Plugins: {name} — {state}",
+    },
+    "plugins.state.on": {"pl": "włączona", "en": "on"},
+    "plugins.state.off": {"pl": "wyłączona", "en": "off"},
+    "plugins.removed": {"pl": "Usunięto wtyczkę {name}", "en": "Removed the plugin {name}"},
+
     # ── camera ─────────────────────────────────────────────────────────
     "tab.camera": {"pl": "KAMERA", "en": "CAMERA"},
     "camera.grab": {"pl": "zrób zdjęcie", "en": "take a photo"},

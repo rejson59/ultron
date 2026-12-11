@@ -133,6 +133,27 @@ The same stream is what the PWA's **Dostęp → Wzrok** panel drives over the
 WebSocket: `stream` starts or stops it, `see` answers a question with the frame
 first so you see what is being looked at.
 
+### Switched off means not loaded
+
+`ultron plugins` lists every skill on this machine and can switch one off. The
+distinction matters: a disabled skill is **not discovered**, so the model never
+sees its name and a call cannot arrive by accident. Hiding it from a list while
+the agent still had the tool would be a switch that lies.
+
+```bash
+ultron plugins                    # everything installed, and its state
+ultron plugins disable weather    # not offered as a tool from now on
+ultron plugins enable weather     # back
+ultron plugins remove my_skill    # only for skills you wrote
+```
+
+Switching off never touches a skill's files — the decision lives in
+`~/.ultron/plugins.json`, so a shipped skill can be turned off without editing
+the install, and an upgrade does not resurrect it. Deleting is different, and
+is refused for anything that ships with Ultron: the next update would put it
+back, and "it came back by itself" is the worst bug report to receive. The same
+list is the **WTYCZKI** tab in the window.
+
 ### The camera, once per question
 
 `ultron camera` takes a single frame from the webcam, sends it to a
@@ -363,6 +384,7 @@ ultron volume [PERCENT]           read or set the output level
 ultron mute                       toggle the output mute
 ultron brightness [PERCENT]       read or set the screen brightness
 ultron permissions [grant|revoke] what Ultron is allowed to touch
+ultron plugins [enable|disable|remove] skills on this machine, and a switch for each
 ultron attention [--preview]      what it would say unprompted, and why it stays quiet
 ultron brain [--install]          which local model answers, and how to get one
 

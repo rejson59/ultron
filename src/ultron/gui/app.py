@@ -53,7 +53,7 @@ from ..memory import Memory
 from ..paths import builtin_skills_dir, ensure_state_dirs, user_skills_dir
 from ..selfheal.healer import Healer
 from ..skills.forge import Forge
-from ..skills.registry import SkillRegistry
+from ..plugins import PluginAwareRegistry
 from ..voice import Microphone, SpeakStream, TextToSpeech, Transcriber, spectrum_levels
 from . import theme
 from .widgets import (
@@ -61,6 +61,7 @@ from .widgets import (
     AttentionBar,
     CameraPanel,
     DocumentPanel,
+    PluginPanel,
     MalfunctionBanner,
     SettingsDialog,
     SkillList,
@@ -255,7 +256,7 @@ class UltronWindow(QMainWindow):
         # showed "0 skills" and an empty list while the program shipped sixteen.
         # A window that says you have nothing when you have sixteen things is
         # not a cosmetic bug.
-        self.registry = SkillRegistry([builtin_skills_dir(), user_skills_dir()])
+        self.registry = PluginAwareRegistry([builtin_skills_dir(), user_skills_dir()])
         self.registry.discover()
         self.forge = Forge(self.llm, memory=self.memory, registry=self.registry)
         self.healer = Healer(self.llm, memory=self.memory, settings=self.settings)
@@ -707,6 +708,7 @@ class UltronWindow(QMainWindow):
         self.tabs.addTab(self._build_heal_tab(), t("tab.heal"))
         self.tabs.addTab(self._build_docs_tab(), t("tab.docs"))
         self.tabs.addTab(self._build_camera_tab(), t("tab.camera"))
+        self.tabs.addTab(self._build_plugins_tab(), t("tab.plugins"))
         self.tabs.addTab(self._build_rea_tab(), t("tab.reverse"))
         layout.addWidget(self.tabs, 1)
         return container
@@ -724,6 +726,42 @@ class UltronWindow(QMainWindow):
         self.camera_panel = CameraPanel(self.llm)
         layout.addWidget(self.camera_panel, 1)
         return page
+
+    def _build_plugins_tab(self) -> QWidget:
+        """What is installed, and a switch for each. The forge makes them; this
+        is the only place a person can see or stop one."""
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(10)
+        self.plugins_panel = PluginPanel()
+        self.plugins_panel.changed.connect(self._on_plugin_changed)
+        layout.addWidget(self.plugins_panel, 1)
+        return page
+
+    def _on_plugin_changed(self, data: dict) -> None:
+        """Rebuild the tools the agent offers, and say it in the transcript.
+
+        The agent holds the registry it was built with, so a switch that only
+        updated this panel would leave the model with the old tool list.
+        """
+        try:
+            self.registry.discover()
+        except Exception:
+            pass
+        if data.get("action") == "remove":
+            line = t("plugins.removed", name=data.get("name", ""))
+        else:
+            state = t("plugins.state.on") if data.get("enabled") else t("plugins.state.off")
+            line = t("plugins.changed", name=data.get("name", ""), state=state)
+        try:
+            self.transcript.add_system(line)
+        except Exception:
+            pass
+        try:
+            self._refresh_skills()
+        except Exception:
+            pass
 
     def _build_console_tab(self) -> QWidget:
         page = QWidget()

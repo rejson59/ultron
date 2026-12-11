@@ -336,6 +336,35 @@ def main() -> int:
         # The settings screen, photographed as it opens. It is the one screen
         # where a missing widget is invisible in source and obvious here, and it
         # is the feature Brahma had and this window did not.
+        # The plugins tab: a list with a switch on each row, photographed with
+        # one entry switched off, because a switch whose two states look alike
+        # is the thing to check in a picture rather than in a test.
+        stage = "plugins tab"
+        tab_titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
+        if i18n.t("tab.plugins") not in tab_titles:
+            raise RuntimeError(f"the plugins tab is not in the strip: {tab_titles}")
+        window.tabs.setCurrentIndex(tab_titles.index(i18n.t("tab.plugins")))
+        for _ in range(10):
+            app.processEvents()
+        from ultron import plugins as _plugins
+
+        _plugins.set_enabled("weather", False)
+        window.plugins_panel.refresh()
+        for _ in range(10):
+            app.processEvents()
+        if window.plugins_panel.list.count() < 10:
+            raise RuntimeError(
+                f"the plugins list shows {window.plugins_panel.list.count()} rows — it is not populated"
+            )
+        stage = "grab plugins"
+        window.grab().save(f"{out}-plugins.png")
+        print(f"saved {out}-plugins.png  rows={window.plugins_panel.list.count()}")
+        # Put the machine back: a screenshot run must not leave a skill switched
+        # off on the developer's machine.
+        _plugins.set_enabled("weather", True)
+        window.plugins_panel.refresh()
+        window.tabs.setCurrentIndex(0)
+
         stage = "settings frame"
         from ultron.gui.widgets import SettingsDialog
 

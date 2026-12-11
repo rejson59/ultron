@@ -8,7 +8,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QImage, QPixmap
+from PyQt6.QtGui import QColor, QImage, QPixmap
 from PyQt6.QtWidgets import (
     QScrollArea,
     QFrame,
@@ -1685,3 +1685,164 @@ def ask_about(llm: Any, question: str, frame: Any) -> Any:
     from .. import camera
 
     return camera.describe(question, llm, frame=frame)
+
+
+# ── plugins ──────────────────────────────────────────────────────────────
+class PluginPanel(QWidget):
+    """Every skill on this machine, and a switch for each one.
+
+    The forge tab makes skills; nothing in the window could show, disable or
+    delete one. That is a shape this project keeps producing — a working module
+    behind no screen — and it is the shape this panel exists to close.
+
+    A disabled row is not simply greyed out: the skill is not loaded at all, so
+    the model never sees the name. The panel says that in the status line,
+    because "off" in a list can mean a great many things.
+    """
+
+    changed = pyqtSignal(object)
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._rows: Dict[str, Any] = {}
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.filter = QLineEdit()
+        self.filter.setObjectName("input")
+        self.filter.setPlaceholderText(t("plugins.filter.placeholder"))
+        self.filter.textChanged.connect(self._apply_filter)
+        self.btn_refresh = QPushButton(t("plugins.refresh"))
+        self.btn_refresh.setObjectName("detailButton")
+        self.btn_refresh.clicked.connect(self.refresh)
+        row.addWidget(self.filter, 1)
+        row.addWidget(self.btn_refresh)
+        layout.addLayout(row)
+
+        self.list = QListWidget()
+        self.list.setObjectName("pluginList")
+        layout.addWidget(self.list, 1)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(8)
+        self.btn_toggle = QPushButton(t("plugins.toggle"))
+        self.btn_toggle.setObjectName("primary")
+        self.btn_toggle.clicked.connect(self._toggle)
+        self.btn_remove = QPushButton(t("plugins.remove"))
+        self.btn_remove.setObjectName("detailButton")
+        self.btn_remove.clicked.connect(self._remove)
+        buttons.addWidget(self.btn_toggle)
+        buttons.addWidget(self.btn_remove)
+        buttons.addStretch(1)
+        layout.addLayout(buttons)
+
+        self.status = QLabel(t("plugins.status.empty"))
+        self.status.setWordWrap(True)
+        self.status.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+        layout.addWidget(self.status)
+
+        self.refresh()
+
+    # ── data ───────────────────────────────────────────────────────────
+    def refresh(self) -> None:
+        rows = plugin_list()
+        self._all = rows
+        self.list.clear()
+        self._rows.clear()
+        for plugin in rows:
+            mark = "●" if plugin["enabled"] else "○"
+            kind = t("plugins.kind.builtin") if plugin["kind"] == "builtin" else t("plugins.kind.user")
+            # The whole row goes through `t`: the test that forbids a literal in
+            # a widget constructor is right, and a row assembled from translated
+            # parts with an f-string is still a hard-coded widget text.
+            item = QListWidgetItem(
+                t(
+                    "plugins.row",
+                    mark=mark,
+                    name=plugin["name"],
+                    version=plugin["version"],
+                    kind=kind,
+                )
+            )
+            item.setToolTip(plugin["description"])
+            item.setData(Qt.ItemDataRole.UserRole, plugin["name"])
+            if not plugin["enabled"]:
+                item.setForeground(QColor(theme.MUTED))
+            self.list.addItem(item)
+            self._rows[plugin["name"]] = plugin
+        self._update_status()
+        if self.list.count() and self.list.currentRow() < 0:
+            self.list.setCurrentRow(0)
+
+    def _apply_filter(self, text: str) -> None:
+        needle = text.strip().lower()
+        for index in range(self.list.count()):
+            item = self.list.item(index)
+            name = item.data(Qt.ItemDataRole.UserRole) or ""
+            plugin = self._rows.get(name, {})
+            haystack = f"{name} {plugin.get('description', '')}".lower()
+            self.list.item(index).setHidden(bool(needle) and needle not in haystack)
+
+    def _update_status(self) -> None:
+        enabled = sum(1 for p in self._rows.values() if p["enabled"])
+        total = len(self._rows)
+        self.status.setText(
+            t("plugins.status.count", enabled=enabled, total=total)
+        )
+
+    def _selected(self) -> Optional[str]:
+        item = self.list.currentItem()
+        if item is None:
+            return None
+        return item.data(Qt.ItemDataRole.UserRole)
+
+    # ── actions ────────────────────────────────────────────────────────
+    def _toggle(self) -> None:
+        name = self._selected()
+        if not name:
+            return
+        plugin = self._rows.get(name)
+        if not plugin:
+            return
+        result = set_plugin_enabled(name, not plugin["enabled"])
+        if not result.get("ok"):
+            self.status.setText(t("plugins.failed", reason=result.get("error", "")))
+            return
+        self.refresh()
+        self.changed.emit({"action": "toggle", "name": name, "enabled": result["enabled"]})
+
+    def _remove(self) -> None:
+        name = self._selected()
+        if not name:
+            return
+        result = remove_plugin(name)
+        if not result.get("ok"):
+            # A built-in refusal names the reason and the alternative. Showing
+            # "failed" here would hide the only useful half of the answer.
+            self.status.setText(t("plugins.failed", reason=result.get("error", "")))
+            return
+        self.refresh()
+        self.changed.emit({"action": "remove", "name": name})
+
+
+# ── the module-level hooks the panel calls ────────────────────────────
+def plugin_list() -> List[Dict[str, Any]]:
+    from .. import plugins
+
+    return plugins.summary()["plugins"]
+
+
+def set_plugin_enabled(name: str, enabled: bool) -> Dict[str, Any]:
+    from .. import plugins
+
+    return plugins.set_enabled(name, enabled)
+
+
+def remove_plugin(name: str) -> Dict[str, Any]:
+    from .. import plugins
+
+    return plugins.remove(name)
