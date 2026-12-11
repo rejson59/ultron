@@ -30,7 +30,7 @@ from PyQt6.QtWidgets import (
 )
 
 from . import theme
-from .i18n import t
+from .i18n import current_language, t
 
 
 class StatTile(QFrame):
@@ -1042,6 +1042,45 @@ class SettingsDialog(QDialog):
         self._cards.append(self.ollama_card)
         layout.addWidget(self.ollama_card)
 
+        # Permissions. The refusal message the rest of the app prints says
+        # "enable it in Settings → Permissions", and there was no such section —
+        # the advice pointed at a screen that did not exist. One checkbox per
+        # permission, grouped, in both languages.
+        layout.addWidget(self._section(t("settings.permissions")))
+        perm_hint = QLabel(t("settings.permissions_hint"))
+        perm_hint.setWordWrap(True)
+        perm_hint.setStyleSheet(f"color:{theme.MUTED}; font-size:9px;")
+        layout.addWidget(perm_hint)
+        self.permission_boxes: List[tuple] = []
+        self._permissions = None
+        try:
+            from ..permissions import CATALOG, store
+
+            self._permissions = store()
+            granted = set(self._permissions.granted())
+            language = current_language()
+            by_group: Dict[str, list] = {}
+            for perm in CATALOG:
+                by_group.setdefault(perm.group, []).append(perm)
+            for group, perms in by_group.items():
+                group_label = QLabel(group.upper())
+                group_label.setStyleSheet(
+                    f"color:{theme.CYAN}; font-size:9px; font-weight:700; letter-spacing:1px;"
+                )
+                layout.addWidget(group_label)
+                for perm in perms:
+                    label = perm.title_pl if language == "pl" else perm.title_en
+                    box = QCheckBox(label)
+                    box.setChecked(perm.id in granted)
+                    box.setToolTip(perm.why_pl if language == "pl" else perm.why_en)
+                    layout.addWidget(box)
+                    self.permission_boxes.append((perm.id, box))
+        except Exception as exc:
+            broken = QLabel(t("settings.permissions_error", reason=f"{type(exc).__name__}: {exc}"))
+            broken.setWordWrap(True)
+            broken.setStyleSheet(f"color:{theme.RED}; font-size:9px;")
+            layout.addWidget(broken)
+
         # MCP servers, which were invisible here before: they could be added with
         # `ultron mcp add` and then never turn up in the window. A list with a
         # checkbox each is the smallest honest thing — it says which are
@@ -1122,6 +1161,20 @@ class SettingsDialog(QDialog):
         values["ollama_enabled"] = "1" if self.ollama_card.values()["ollama_model"] else "0"
         return values
 
+    def _save_permissions(self) -> None:
+        """Write the checkboxes. Separate write, separate failure: a permission
+        file that cannot be saved must not lose the API keys."""
+        if getattr(self, "_permissions", None) is None:
+            return
+        for perm_id, box in getattr(self, "permission_boxes", []):
+            try:
+                if box.isChecked():
+                    self._permissions.grant(perm_id)
+                else:
+                    self._permissions.revoke(perm_id)
+            except Exception:
+                continue
+
     def _save_mcp(self) -> None:
         """Persist the checkboxes. Separate from `_save` so a failure here
         cannot stop the .env from being written, or the other way round."""
@@ -1153,6 +1206,7 @@ class SettingsDialog(QDialog):
         # The MCP switches are saved after the .env, so a server entry that
         # refuses to be written still leaves the keys saved rather than undoing
         # both.
+        self._save_permissions()
         self._save_mcp()
         self.result_label.setText(t("settings.saved", path=str(path)))
         self.result_label.setStyleSheet(f"color:{theme.GREEN}; font-size:10px;")
