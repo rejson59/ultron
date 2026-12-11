@@ -111,6 +111,7 @@ for the twentieth.
 ```bash
 ultron init                # one consent screen, then a health check
 ultron see "co to za błąd?"  # look at the screen and answer
+ultron camera "co trzymam?"   # one photo from the webcam, one answer
 ultron watch               # report screen changes as they happen
 ```
 
@@ -131,6 +132,26 @@ ultron watch --save              # keep each reported frame in ~/.ultron/capture
 The same stream is what the PWA's **Dostęp → Wzrok** panel drives over the
 WebSocket: `stream` starts or stops it, `see` answers a question with the frame
 first so you see what is being looked at.
+
+### The camera, once per question
+
+`ultron camera` takes a single frame from the webcam, sends it to a
+vision-capable model, and returns the answer. One photo per question, not a
+stream: a camera that ships every frame is the screen-watching problem with
+worse lighting. It finds a backend itself — `ffmpeg` with DirectShow,
+AVFoundation or V4L2, then `imagesnap`, then `fswebcam` — and when none is
+there it names the one to install instead of failing silently.
+
+```bash
+ultron camera                      # what does the photo show?
+ultron camera "co mówi etykieta?"  # ask about this frame
+ultron camera --save               # keep the JPEG, and print the path
+```
+
+The same frame is what the **KAMERA** tab in the window shows: a preview, the
+question, the answer. The photo goes to the model and is written nowhere else
+unless you ask for `--save`. `camera.capture` is its own permission, separate
+from `screen.capture` — granting one does not grant the other.
 
 ### Most questions never reach a model
 

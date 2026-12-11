@@ -1151,6 +1151,33 @@ def cmd_see(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_camera(args: argparse.Namespace) -> int:
+    """One photo from the webcam, one question, one answer."""
+    from . import camera
+    from .config import Settings
+    from .llm import LLMClient
+    from .permissions import PermissionDenied
+
+    settings = Settings.load()
+    llm = LLMClient(settings)
+    try:
+        frame = camera.capture()
+    except PermissionDenied as exc:
+        print(str(exc))
+        return 1
+    except camera.CameraUnavailable as exc:
+        print(f"nie mogę zrobić zdjęcia: {exc}")
+        return 1
+    if args.save:
+        print(f"zdjęcie: {camera.save_frame(frame)}")
+    result = camera.describe(args.question, llm, language=getattr(settings, "language", "pl"), frame=frame)
+    if not result.get("ok"):
+        print(f"błąd: {result.get('error')}")
+        return 1
+    print(result["answer"])
+    return 0
+
+
 def cmd_attention(args: argparse.Namespace) -> int:
     """What Ultron would say unprompted — and proof it knows when to stay quiet."""
     from . import system, watcher as watcher_module
@@ -1909,6 +1936,11 @@ def build_parser() -> argparse.ArgumentParser:
     watch.add_argument("--question", default="Co istotnego się zmieniło?", help="what to ask when describing")
     watch.add_argument("--save", action="store_true", help="write each reported frame to ~/.ultron/captures")
     watch.set_defaults(func=cmd_watch)
+
+    cam = sub.add_parser("camera", help="one photo from the webcam and an answer about it")
+    cam.add_argument("question", nargs="?", default="Co jest na tym zdjęciu?")
+    cam.add_argument("--save", action="store_true", help="keep the JPEG and print its path")
+    cam.set_defaults(func=cmd_camera)
 
     see = sub.add_parser("see", help="look at the screen and answer a question about it")
     see.add_argument("question", nargs="?", default="Co jest na ekranie?")

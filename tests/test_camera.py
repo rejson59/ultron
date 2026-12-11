@@ -301,3 +301,48 @@ def test_a_permission_refusal_is_not_swallowed_by_describe(monkeypatch):
     monkeypatch.setattr(camera, "require", refuse)
     with pytest.raises(camera.PermissionDenied):
         camera.describe("co to jest?", _Vision())
+
+
+# ── the command, and the README that describes it ────────────────────────
+def test_the_camera_command_exists_and_asks_for_consent():
+    """`ultron camera` is in the README, so it has to be in the parser.
+
+    It was not, once: the section was written before the command, and the first
+    run of `ultron camera --help` died with "invalid choice". A document that
+    describes a command nobody can run is the same false claim as a tool list
+    naming a tool the agent does not have.
+    """
+    from ultron import cli
+
+    parsed = cli.build_parser().parse_args(["camera", "co mówi etykieta?", "--save"])
+    assert parsed.func is cli.cmd_camera
+    assert parsed.question == "co mówi etykieta?"
+    assert parsed.save is True
+
+
+def test_every_readme_camera_example_is_a_real_command():
+    """Every `ultron camera ...` line in the README must survive argparse."""
+    import re
+    import shlex
+    from pathlib import Path
+
+    from ultron import cli
+
+    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    # Shell lines only — a line inside code spans is prose, not a command.
+    lines = [line for line in re.findall(r"^ultron camera[^\n#]*", readme, re.M)
+             if not line.startswith("`")]
+    assert lines, "the README stopped mentioning the camera command"
+    parser = cli.build_parser()
+    for line in lines:
+        assert parser.parse_args(shlex.split(line)[1:]).func is cli.cmd_camera, line
+
+
+def test_the_camera_command_is_in_the_generated_reference():
+    """The page's command list is generated, and the camera has to be in it."""
+    from pathlib import Path
+
+    html = (Path(__file__).resolve().parent.parent / "site" / "index.html").read_text(encoding="utf-8")
+    block = html.split("<!-- BEGIN GENERATED COMMANDS -->", 1)[1].split(
+        "<!-- END GENERATED COMMANDS -->", 1)[0]
+    assert "<code>camera</code>" in block
