@@ -43,6 +43,13 @@ def _recover() -> str:
 def _report_crash(exc: BaseException) -> None:
     """Leave a record a person can read, and try to put something on screen."""
     details = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    # Told to the frozen entry point, which has its own last-resort reporter:
+    # one crash should produce one record, not two copies of the same traceback
+    # in the same log. Set on the exception because that is what travels.
+    try:
+        exc._ultron_reported = True  # type: ignore[attr-defined]
+    except Exception:
+        pass
     try:
         from . import bootsentry
 
