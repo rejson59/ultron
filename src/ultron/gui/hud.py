@@ -489,12 +489,14 @@ class SpectrumBar(QWidget):
     """
 
     BARS = 9
-    HEIGHT = 18
+    # 22 px, not 18: at 18 the bars were a smudge next to the counter, and the
+    # whole point is that they are readable while the rest of the window is busy.
+    HEIGHT = 22
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setFixedHeight(self.HEIGHT)
-        self.setMinimumWidth(self.BARS * 5)
+        self.setMinimumWidth(self.BARS * 7 + 16)
         self._levels: List[float] = [0.0] * self.BARS
         self._color = theme.CYAN
         self.setToolTip(t("spectrum.idle"))
@@ -520,14 +522,16 @@ class SpectrumBar(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
         colour = QColor(self._color)
-        gap = 2.0
+        gap = 3.0
         width = max(2.0, (self.width() - gap * (self.BARS - 1)) / self.BARS)
         for index, level in enumerate(self._levels):
             height = max(1.5, level * (self.height() - 2))
             x = index * (width + gap)
             y = self.height() - height
-            # Taller bars are more opaque: the eye reads height first and
-            # brightness second, and both should say the same thing.
-            alpha = int(90 + 165 * level)
+            # Taller bars are brighter: the eye reads height first and brightness
+            # second, and both should say the same thing. The floor is 150, not
+            # 90 — at 90 a quiet bar on a black header was invisible, and an
+            # invisible bar reads as a missing one.
+            alpha = int(150 + 105 * level)
             painter.setBrush(QColor(colour.red(), colour.green(), colour.blue(), alpha))
-            painter.drawRoundedRect(QRectF(x, y, width, height), 1.5, 1.5)
+            painter.drawRoundedRect(QRectF(x, y, width, height), 2.0, 2.0)
