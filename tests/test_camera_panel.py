@@ -365,6 +365,12 @@ def test_the_captured_signal_carries_the_frame_facts(panel, monkeypatch):
     assert seen and seen[0]["width"] == 640 and seen[0]["backend"] == "ffmpeg-dshow"
 
 
+def _widgets_source() -> str:
+    return (Path(__file__).resolve().parent.parent / "src" / "ultron" / "gui" / "widgets.py").read_text(
+        encoding="utf-8"
+    )
+
+
 def test_the_screenshot_script_draws_through_the_button_path():
     """A screenshot that draws its own picture photographs nothing a person can reach.
 
@@ -375,9 +381,32 @@ def test_the_screenshot_script_draws_through_the_button_path():
     script = (Path(__file__).resolve().parent.parent / "scripts" / "gui_render.py").read_text(
         encoding="utf-8"
     )
-    assert "window.camera_panel._show_frame(" in script
+    assert "window.camera_panel._show_image(" in script
     assert "preview.pixmap() is None" in script, "the run can pass with a blank preview"
-    # The demo frame must be encoded, not a string that will not decode — the
-    # panel would then say "could not be decoded" and the stage would photograph
-    # a preview it never got.
-    assert '"JPEG"' in script
+    # The demo image must not go through an encoder. `image.save(QBuffer,
+    # "JPEG")` killed the renderer on CI — no exception, no traceback, exit 0 —
+    # and the only way that stays fixed is if the script never encodes.
+    assert 'save(buf, "JPEG"' not in script, "the demo path encodes again"
+    assert "_show_image" in _widgets_source(), "the panel has no draw-an-image path"
+
+
+def test_a_live_image_can_be_drawn_without_decoding_anything(panel, monkeypatch):
+    """The CI renderer hands in a painted QImage; nothing is encoded or decoded.
+
+    `image.save(buf, "JPEG")` killed the renderer on the runner — no exception,
+    exit code 0 — so the screenshot path must never call an encoder. This is the
+    seam that makes that possible, and it still refuses a null image.
+    """
+    monkeypatch.setattr(panel, "camera_available", lambda: True)
+
+    p = panel.CameraPanel()
+    image = _Image()
+    image._data = b"already-decoded"
+
+    assert p._show_image(image, _frame()) is True
+    assert p.preview.pixmap() is not None
+    assert "640" in p.status.text()
+
+    empty = _Image()
+    assert p._show_image(empty, _frame()) is False
+    assert "could not be decoded" in p.status.text()

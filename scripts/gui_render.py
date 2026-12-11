@@ -26,35 +26,21 @@ def write_error(stage: str, exc: BaseException) -> None:
         pass
 
 
-def _demo_jpeg() -> bytes:
-    """A real JPEG, drawn by Qt, for the camera screenshot.
+def _demo_image():
+    """A QImage to draw in the camera preview, painted by Qt.
 
-    There is no webcam in CI and no PIL in the runtime dependencies, so the
-    frame is painted with the toolkit that is already there and encoded by it.
-    An arbitrary string would not decode, and the screenshot would then
-    "prove" a preview that never draws.
+    Not a JPEG, and not encoded. `image.save(QBuffer, "JPEG")` kills the process
+    on this runner — no exception, no traceback, exit code 0 — which took a
+    stack of marks on disk to find. `QPixmap.fromImage` is how the panel would
+    draw a real frame anyway, so a demo that goes through it exercises what a
+    person sees.
     """
-    from PyQt6.QtCore import QBuffer, QByteArray
     from PyQt6.QtGui import QColor, QFont, QImage, QPainter
 
-    def _mark(what: str) -> None:
-        try:
-            with open(os.environ.get("GUI_STAGE_TRACE", "gui-stages.txt"), "a", encoding="utf-8") as handle:
-                handle.write(what + "\n")
-        except OSError:
-            pass
-
-    _mark("demo: start")
     image = QImage(1280, 720, QImage.Format.Format_RGB32)
-    _mark(f"demo: image null={image.isNull()}")
     image.fill(QColor("#1b2430"))
     painter = QPainter(image)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.fillRect(140, 120, 1000, 480, QColor("#f4f1e8"))
-    # Point size set after construction, and no QFont.Weight enum: the
-    # QFont(family, pointSize, weight) overload takes a plain int in older
-    # bindings and raises TypeError in others, which is a crash that only shows
-    # up on the machine the screenshot runs on.
     font = QFont("DejaVu Sans")
     font.setPointSize(40)
     font.setBold(True)
@@ -64,22 +50,8 @@ def _demo_jpeg() -> bytes:
     painter.setPen(QColor("#c8452f"))
     painter.drawLine(250, 400, 950, 400)
     painter.drawText(240, 540, "-> ship on Friday")
-    painter.setPen(QColor("#20242c"))
     painter.end()
-    _mark("demo: painted")
-
-    _mark("demo: buffer next")
-    buf = QBuffer(QByteArray())
-    _mark("demo: buffer made")
-    buf.open(QBuffer.OpenModeFlag.WriteOnly)
-    _mark("demo: buffer opened")
-    ok = image.save(buf, "JPEG", 90)
-    _mark(f"demo: save returned {ok}")
-    if not ok:
-        raise RuntimeError("Qt refused to encode the demo frame as JPEG")
-    data = bytes(buf.data())
-    _mark(f"demo: {len(data)} bytes")
-    return data
+    return image
 
 
 def main() -> int:
@@ -348,13 +320,13 @@ def main() -> int:
         from ultron import camera as _camera
 
         _mark("camera: module imported")
-        frame_data = _demo_jpeg()
-        _mark(f"camera: jpeg {len(frame_data)} bytes")
+        demo = _demo_image()
+        _mark("camera: image painted")
         _fake = _camera.CameraFrame(
-            data=frame_data, backend="demo", width=1280, height=720
+            data=b"", backend="demo", width=1280, height=720
         )
         window.camera_panel._frame = _fake
-        if not window.camera_panel._show_frame(_fake):
+        if not window.camera_panel._show_image(demo):
             raise RuntimeError("the camera panel refused the demo frame")
         _mark("camera: frame drawn")
         window.camera_panel.question.setText("co jest na tym zdjęciu?")

@@ -1582,6 +1582,15 @@ class CameraPanel(QWidget):
         """
         image = QImage()
         image.loadFromData(frame.data)
+        return self._show_image(image, frame)
+
+    def _show_image(self, image: "QImage", frame: Any) -> bool:
+        """Draw an already-decoded image and report the frame it came from.
+
+        Split again so the screenshot script can hand in a live QImage: encoding
+        a JPEG in CI killed the process inside Qt's encoder, and there is no
+        reason to encode a picture that is about to be drawn.
+        """
         if image.isNull():
             self.status.setText(t("camera.failed", reason="the frame could not be decoded"))
             return False
