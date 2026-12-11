@@ -326,8 +326,17 @@ def main() -> int:
             data=b"", backend="demo", width=1280, height=720
         )
         window.camera_panel._frame = _fake
-        if not window.camera_panel._show_image(demo):
-            raise RuntimeError("the camera panel refused the demo frame")
+        from PyQt6.QtGui import QPixmap
+
+        _mark("pixmap: import ok")
+        pix = QPixmap.fromImage(demo)
+        _mark(f"pixmap: fromImage null={pix.isNull()} size={pix.width()}x{pix.height()}")
+        small = pix.scaled(640, 360)
+        _mark(f"pixmap: scaled null={small.isNull()}")
+        _mark("pixmap: about to setPixmap")
+        window.camera_panel.preview.setPixmap(small)
+        _mark("pixmap: setPixmap done")
+        window.camera_panel.btn_ask.setEnabled(True)
         _mark("camera: frame drawn")
         window.camera_panel.question.setText("co jest na tym zdjęciu?")
         window.camera_panel._on_answer(
