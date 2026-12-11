@@ -291,6 +291,7 @@ def main() -> int:
         print(f"saved {out}-documents.png  result={window.docs.result.text()[:80]}")
 
         # The camera tab: one frame, drawn, with an answer beside it.
+        # (Re-run: the previous job finished before this stage existed in its checkout.)
         #
         # No CI machine has a webcam, and a screenshot of "camera unavailable"
         # would prove only that the tab exists. A frame is handed to the panel
