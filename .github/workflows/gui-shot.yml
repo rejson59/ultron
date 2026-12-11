@@ -157,9 +157,11 @@ jobs:
         run: |
           mkdir -p docs/gui
           for f in "$DIR"/ultron-gui-pl-idle.png "$DIR"/ultron-gui-pl-busy.png \
+                   "$DIR"/ultron-gui-pl-documents.png \
                    "$DIR"/ultron-gui-pl-settings.png "$DIR"/ultron-gui-pl-settings-mcp.png \
                    "$DIR"/ultron-gui-pl-settings-permissions.png \
                    "$DIR"/ultron-gui-en-idle.png "$DIR"/ultron-gui-en-busy.png \
+                   "$DIR"/ultron-gui-en-documents.png \
                    "$DIR"/ultron-gui-en-settings.png "$DIR"/ultron-gui-en-settings-mcp.png \
                    "$DIR"/ultron-gui-en-settings-permissions.png; do
             [ -f "$f" ] && cp "$f" docs/gui/
