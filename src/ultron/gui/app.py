@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 
 from .. import __codename__, __version__
 from . import i18n
-from .hud import Counter, OrbReadout, StepTracker
+from .hud import Counter, OrbReadout, SpectrumBar, StepTracker
 from .i18n import t
 from ..agent import Agent
 from ..config import Settings
@@ -54,7 +54,7 @@ from ..paths import builtin_skills_dir, ensure_state_dirs, user_skills_dir
 from ..selfheal.healer import Healer
 from ..skills.forge import Forge
 from ..skills.registry import SkillRegistry
-from ..voice import Microphone, SpeakStream, TextToSpeech, Transcriber
+from ..voice import Microphone, SpeakStream, TextToSpeech, Transcriber, spectrum_levels
 from . import theme
 from .widgets import (
     ActivityTrace,
@@ -271,6 +271,20 @@ class UltronWindow(QMainWindow):
             self.settings, self.llm, self.registry, self.memory, self.forge, self.healer
         )
         self.agent.mcp = self.mcp
+
+        # One timer for the whole window, started and stopped as speech begins
+        # and ends. It is created here, not per reply, because a QTimer with a
+        # parent is never collected until the parent is.
+        self._voice_timer = QTimer(self)
+        self._voice_timer.setInterval(300)
+        self._voice_timer.timeout.connect(self._watch_speaking)
+
+        # Watches the microphone while a clip is being recorded: `record()`
+        # returns when the speaker stops, which is far too late for a bar to move.
+        self._meter_timer = QTimer(self)
+        self._meter_timer.setInterval(60)
+        self._meter_timer.timeout.connect(self._feed_meter)
+
         # The tools are NOT refreshed here. That starts every enabled server,
         # each with a 180-second start timeout, on the thread building the window
         # — a configured server that never answers made the GUI take three
@@ -455,6 +469,11 @@ class UltronWindow(QMainWindow):
         # tool runs, which is feedback a static number cannot give.
         self.counter = Counter()
         header.addWidget(self.counter)
+        # A reactor bar in the header: it moves only while the microphone is
+        # hearing something, and it is zero otherwise. Brahma has one, and the
+        # reason is honest — a still bar is evidence the microphone is silent.
+        self.spectrum = SpectrumBar()
+        header.addWidget(self.spectrum)
 
         # The language switch, in the header where it is impossible to miss.
         # Without a visible control, `ULTRON_LANG` would be a setting only the
@@ -759,13 +778,6 @@ class UltronWindow(QMainWindow):
         self.voice = VoiceBar(speak_available=self.tts.available())
         self.voice.record_clicked.connect(self._toggle_recording)
         self.voice.speak_toggled.connect(self._set_speak_mode)
-        # One timer for the whole window, started and stopped as speech begins
-        # and ends. It is created here, not per reply, because a QTimer with a
-        # parent is never collected until the parent is.
-        self._voice_timer = QTimer(self)
-        self._voice_timer.setInterval(300)
-        self._voice_timer.timeout.connect(self._watch_speaking)
-
         if not self.microphone.available():
             self.voice.btn_mic.setToolTip(
                 t("voice.error.no_mic", reason=self.microphone.unavailable_reason())
@@ -986,18 +998,14 @@ class UltronWindow(QMainWindow):
             self._recording = False
             self.voice.set_state("thinking")
             return
-        # One timer for the whole window, started and stopped as speech begins
-        # and ends. It is created here, not per reply, because a QTimer with a
-        # parent is never collected until the parent is.
-        self._voice_timer = QTimer(self)
-        self._voice_timer.setInterval(300)
-        self._voice_timer.timeout.connect(self._watch_speaking)
-
         if not self.microphone.available():
             self.voice.set_state("idle", t("voice.error.no_mic", reason=self.microphone.unavailable_reason()))
             return
         self._recording = True
+        self.microphone.clear_latest()
         self.voice.set_state("recording")
+        self.spectrum.set_levels([0.0] * SpectrumBar.BARS, colour=theme.GREEN)
+        self._meter_timer.start()
         self._recorder = BackgroundTask(
             self.microphone.record, max_seconds=15.0, should_stop=lambda: not self._recording
         )
@@ -1006,9 +1014,18 @@ class UltronWindow(QMainWindow):
         self._workers.append(self._recorder)
         self._recorder.start()
 
+    def _feed_meter(self) -> None:
+        """Draw what the microphone is hearing right now."""
+        block = self.microphone.latest_pcm()
+        if not block:
+            return
+        self.spectrum.set_levels(spectrum_levels(block), colour=theme.GREEN)
+
     def _on_recorded(self, result: Any) -> None:
         ok, payload = result
         self._recording = False
+        self._meter_timer.stop()
+        self.spectrum.reset()
         if not ok:
             # `payload` is already a sentence written for a person; showing it
             # in the tooltip and the state line is the whole error handling.

@@ -128,6 +128,27 @@ def main() -> int:
         if not hasattr(window, "tabs") or not hasattr(window, "docs"):
             raise RuntimeError("the documents tab is missing from the window")
 
+        # The meter must be in the header and must draw a frame. Feeding it a
+        # real tone is the only way to see whether nine bars fit: an empty bar
+        # area looks the same as a missing one on a dark screenshot.
+        if not hasattr(window, "spectrum"):
+            raise RuntimeError("the spectrum bar is missing from the header")
+        import math
+        import struct
+
+        from ultron.voice import spectrum_levels
+
+        n = 512
+        pcm = struct.pack(
+            f"<{n}h",
+            *[int(9000 * math.sin(2 * math.pi * 700 * i / 16000)) for i in range(n)],
+        )
+        window.spectrum.set_levels(spectrum_levels(pcm))
+        if max(window.spectrum.levels()) <= 0.0:
+            raise RuntimeError("the spectrum bar accepted a tone and drew nothing")
+        for _ in range(10):
+            app.processEvents()
+
         stage = "busy frame"
         window.welcome.hide()
         window.starters.hide()

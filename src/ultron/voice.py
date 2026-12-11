@@ -456,6 +456,11 @@ class Microphone:
         self.channels = channels
         self.block_ms = block_ms
         self._stream_factory = stream_factory
+        # The most recent block, so a meter can draw what is being heard while
+        # the recording is still running. Guarded by a lock because the recorder
+        # thread writes it and the GUI thread reads it.
+        self._latest = b""
+        self._latest_lock = threading.Lock()
 
     def available(self) -> bool:
         if self._stream_factory is not None:
@@ -470,6 +475,20 @@ class Microphone:
     @staticmethod
     def unavailable_reason() -> str:
         return "sounddevice is not installed (pip install 'ultron[voice]')"
+
+    def latest_pcm(self) -> bytes:
+        """The last block captured, empty when nothing is recording.
+
+        A meter has to see the audio *while* it is being recorded; the return
+        value of `record()` arrives when the clip is over, which is too late for
+        a bar to move.
+        """
+        with self._latest_lock:
+            return self._latest
+
+    def clear_latest(self) -> None:
+        with self._latest_lock:
+            self._latest = b""
 
     def _blocksize(self) -> int:
         return max(1, int(self.sample_rate * self.block_ms / 1000))
@@ -522,6 +541,8 @@ class Microphone:
                 data, _overflowed = stream.read(blocksize)
                 raw = bytes(data)
                 chunks.append(raw)
+                with self._latest_lock:
+                    self._latest = raw
                 if _rms(raw) >= energy_threshold:
                     heard_speech = True
                     silent_blocks = 0
@@ -541,3 +562,77 @@ class Microphone:
         if not heard_speech:
             return False, "no speech heard — nothing was loud enough to transcribe"
         return True, b"".join(chunks)
+
+
+def spectrum_levels(
+    pcm_bytes: bytes,
+    bands: int = 8,
+    sample_rate: int = 16_000,
+    window: int = 512,
+) -> List[float]:
+    """Split one block of PCM into `bands` energy levels, each 0.0–1.0.
+
+    A microphone meter that only shows loudness cannot tell speech from a door
+    closing. This is a real spectrum: a Hann window, a discrete Fourier transform
+    over a small number of bands, and each band's magnitude scaled against a
+    reference so the result is comparable from block to block.
+
+    No numpy: eight bands over 512 samples is a few thousand arithmetic
+    operations, and a 40 ms timer has time for it. Adding a 15 MB dependency to
+    draw eight bars would be the wrong trade.
+
+    Bands are spread logarithmically — human hearing is not linear, and eight
+    equal-width bins over 0–8 kHz would put seven of them in the treble where
+    speech has almost nothing.
+    """
+    import array
+    import cmath
+    import math
+
+    levels = [0.0] * max(1, bands)
+    usable = len(pcm_bytes) - (len(pcm_bytes) % 2)
+    if usable < 4:
+        return levels
+    samples = array.array("h")
+    samples.frombytes(pcm_bytes[:usable])
+    if len(samples) > window:
+        samples = samples[-window:]
+    count = len(samples)
+    if count < 8:
+        return levels
+
+    # Hann window: without it, the block edges leak energy into every band and
+    # silence looks like broadband noise.
+    hann = [0.5 - 0.5 * math.cos(2 * math.pi * i / (count - 1)) for i in range(count)]
+    windowed = [samples[i] * hann[i] for i in range(count)]
+
+    nyquist = sample_rate / 2.0
+    # Logarithmic edges from 80 Hz to the Nyquist frequency.
+    low, high = 80.0, max(nyquist, 160.0)
+    span = len(levels)
+    edges = [low * (high / low) ** (i / span) for i in range(span + 1)]
+
+    for band in range(len(levels)):
+        f_lo, f_hi = edges[band], edges[band + 1]
+        # Bin range for this band, at least one bin wide.
+        k_lo = max(1, int(f_lo * count / sample_rate))
+        k_hi = max(k_lo + 1, int(f_hi * count / sample_rate))
+        energy = 0.0
+        # The DFT is evaluated only at the bins this band needs, over every
+        # sample. An earlier version sampled every 4th point to save time and it
+        # folded the spectrum: a 5 kHz tone appeared at 1 kHz, in band 4, because
+        # decimating by 4 moves anything above 2 kHz. A bar that points at the
+        # wrong frequency is worse than no bar.
+        for k in range(k_lo, min(k_hi, count // 2)):
+            angle = -2j * math.pi * k / count
+            total = 0j
+            for n in range(count):
+                total += windowed[n] * cmath.exp(angle * n)
+            energy += abs(total)
+        bins = max(1, min(k_hi, count // 2) - k_lo)
+        magnitude = energy / bins / max(1, count)
+        # 32768 is full scale; a speech peak sits well under it. The reference is
+        # empirical and capped, because a bar pinned at 1.0 says nothing.
+        level = magnitude / 900.0
+        levels[band] = max(0.0, min(1.0, level))
+    return levels
