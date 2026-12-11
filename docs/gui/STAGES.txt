@@ -2,19 +2,9 @@ camera: entered
 camera: tabs=['KONSOLA', 'KUŹNIA', 'SAMOLECZENIE', 'DOKUMENTY', 'KAMERA', 'ŚLEDZTWO']
 camera: tab selected
 camera: module imported
-demo: start
-demo: image null=False
-demo: painted
-demo: buffer next
-demo: buffer made
-demo: buffer opened
+camera: image painted
 camera: entered
 camera: tabs=['CONSOLE', 'FORGE', 'SELF-HEAL', 'DOCUMENTS', 'CAMERA', 'REVERSE']
 camera: tab selected
 camera: module imported
-demo: start
-demo: image null=False
-demo: painted
-demo: buffer next
-demo: buffer made
-demo: buffer opened
+camera: image painted
