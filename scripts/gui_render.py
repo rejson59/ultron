@@ -377,6 +377,34 @@ def main() -> int:
         dialog.grab().save(f"{out}-settings.png")
         print(f"saved {out}-settings.png  cards={len(dialog._cards)}")
 
+        # The update section: version, mode, and a check. Photographed after a
+        # real check against GitHub, so the picture shows the answer and not an
+        # empty line — but a failed check is expected here (the runner has no
+        # route to every host), so the assertion is that the section rendered,
+        # not that a release was found.
+        stage = "settings scrolled to update"
+        if not getattr(dialog, "update_version", None):
+            raise RuntimeError("the settings dialog has no update section")
+        dialog._check_update_now()
+        for _ in range(20):
+            app.processEvents()
+        if not dialog.update_version.text().strip():
+            raise RuntimeError("the update section rendered no version line")
+        if not dialog.update_hint.text().strip():
+            raise RuntimeError("the update section rendered no mode line")
+        logger = dialog.findChild(QScrollArea)
+        if logger is not None:
+            bar = logger.verticalScrollBar()
+            bar.setValue(bar.maximum())
+        for _ in range(20):
+            app.processEvents()
+        stage = "grab settings update"
+        dialog.grab().save(f"{out}-settings-update.png")
+        print(
+            f"saved {out}-settings-update.png  "
+            f"mode_line={dialog.update_hint.text()[:50]}"
+        )
+
         # The MCP section sits below the provider cards, so the first picture is
         # all keys and no servers — the part that was invisible in the window
         # before this round. Scroll to it and photograph it on its own.
