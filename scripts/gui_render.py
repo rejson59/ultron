@@ -326,24 +326,16 @@ def main() -> int:
             data=b"", backend="demo", width=1280, height=720
         )
         window.camera_panel._frame = _fake
-        from PyQt6.QtGui import QPixmap
-
-        _mark("pixmap: import ok")
-        pix = QPixmap.fromImage(demo)
-        _mark(f"pixmap: fromImage null={pix.isNull()} size={pix.width()}x{pix.height()}")
-        small = pix.scaled(640, 360)
-        _mark(f"pixmap: scaled null={small.isNull()}")
-        _mark("pixmap: about to setPixmap")
-        window.camera_panel.preview.setPixmap(small)
-        _mark("pixmap: setPixmap done")
-        window.camera_panel.btn_ask.setEnabled(True)
+        # Through the panel's own path, so the status line says what the picture
+        # shows. The first screenshot had the photo on screen and "camera
+        # unavailable" underneath it, because the demo drew the pixmap itself and
+        # never touched the line a person reads.
+        if not window.camera_panel._show_image(demo, _fake):
+            raise RuntimeError("the camera panel refused the demo frame")
         _mark("camera: frame drawn")
-        window.camera_panel.question.setText("co jest na tym zdjęciu?")
+        window.camera_panel.question.setText(i18n.t("camera.screenshot.question"))
         window.camera_panel._on_answer(
-            {
-                "ok": True,
-                "answer": 'Biała kartka z odręcznym napisem "backlog: 3" i strzałką w prawo.',
-            }
+            {"ok": True, "answer": i18n.t("camera.screenshot.answer")}
         )
         if window.camera_panel.preview.pixmap() is None:
             raise RuntimeError("the camera preview stayed empty after a frame was handed to it")

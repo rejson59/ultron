@@ -1538,6 +1538,10 @@ class CameraPanel(QWidget):
         self.preview.setObjectName("cameraPreview")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setMinimumHeight(240)
+        # The photo is scaled to the label, not to a number guessed at build
+        # time: the first screenshot showed a 1280x720 frame drawn at 360px in
+        # the middle of an empty box, because the scale target was a constant.
+        self._image = None
         layout.addWidget(self.preview, 1)
 
         self.answer = QLabel("")
@@ -1594,18 +1598,8 @@ class CameraPanel(QWidget):
         if image.isNull():
             self.status.setText(t("camera.failed", reason="the frame could not be decoded"))
             return False
-        self.preview.setPixmap(
-            # FastTransformation, not Smooth: this runs once per photo, and a
-            # smooth pass over a 1280x720 frame is a second of CPU for a picture
-            # that is about to be shrunk to fit a label. It also crashed the
-            # screenshot renderer, which is a real signal about the cost.
-            QPixmap.fromImage(image).scaled(
-                1280,
-                720,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.FastTransformation,
-            )
-        )
+        self._image = image
+        self._fit_preview()
         self.btn_grab.setEnabled(True)
         self.btn_ask.setEnabled(True)
         self.status.setText(
@@ -1618,6 +1612,26 @@ class CameraPanel(QWidget):
             )
         )
         return True
+
+    def _fit_preview(self) -> None:
+        """Scale the photo to the label, keeping its aspect ratio."""
+        if self._image is None:
+            return
+        box = self.preview.size()
+        width = max(box.width(), 1)
+        height = max(box.height(), 1)
+        self.preview.setPixmap(
+            QPixmap.fromImage(self._image).scaled(
+                width,
+                height,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        )
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt naming
+        super().resizeEvent(event)
+        self._fit_preview()
 
     def _ask(self) -> None:
         if self._frame is None:

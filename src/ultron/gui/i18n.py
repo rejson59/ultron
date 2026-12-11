@@ -340,6 +340,17 @@ STRINGS: Dict[str, Dict[str, str]] = {
     },
     "camera.unavailable": {"pl": "Kamera niedostępna: {reason}", "en": "Camera unavailable: {reason}"},
     "camera.failed": {"pl": "Nie wyszło: {reason}", "en": "That did not work: {reason}"},
+    # Only the screenshot script reads these two: it needs a question and an
+    # answer to photograph, and a hard-coded Polish answer showed up in the
+    # English frame. Text a person can see belongs in here, not in a script.
+    "camera.screenshot.question": {
+        "pl": "co jest na tym zdjęciu?",
+        "en": "what is in this photo?",
+    },
+    "camera.screenshot.answer": {
+        "pl": 'Biała kartka z odręcznym napisem "backlog: 3" i strzałką w prawo.',
+        "en": 'A white card with "backlog: 3" written on it and an arrow to the right.',
+    },
 
     # ── permissions ────────────────────────────────────────────────────
     "settings.permissions": {"pl": "UPRAWNIENIA", "en": "PERMISSIONS"},

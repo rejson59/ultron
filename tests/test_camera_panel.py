@@ -82,6 +82,23 @@ class _Widget:
     def pixmap(self):
         return self._pixmap
 
+    def size(self):
+        return _Size(720, 420)
+
+    def resizeEvent(self, event):  # noqa: N802 - Qt naming
+        pass
+
+
+class _Size:
+    def __init__(self, w: int, h: int) -> None:
+        self._w, self._h = w, h
+
+    def width(self) -> int:
+        return self._w
+
+    def height(self) -> int:
+        return self._h
+
 
 class _Layout(_Widget):
     def setContentsMargins(self, *a) -> None:
@@ -411,3 +428,53 @@ def test_a_live_image_can_be_drawn_without_decoding_anything(panel, monkeypatch)
     empty = _Image()
     assert p._show_image(empty, _frame()) is False
     assert "could not be decoded" in p.status.text()
+
+
+def test_the_screenshot_does_not_hard_code_a_language():
+    """The English frame showed a Polish answer, because the script wrote it.
+
+    The question and the answer the renderer photographs are text a person
+    sees; text a person sees belongs in the dictionary. This reads the script
+    for the two calls, so a literal cannot creep back in.
+    """
+    script = (Path(__file__).resolve().parent.parent / "scripts" / "gui_render.py").read_text(
+        encoding="utf-8"
+    )
+    assert 'i18n.t("camera.screenshot.question")' in script
+    assert 'i18n.t("camera.screenshot.answer")' in script
+    # And the answer is not a Polish literal sitting next to the call.
+    assert "Biała kartka" not in script
+
+
+def test_the_preview_is_fitted_to_the_label_it_is_drawn_in(panel, monkeypatch):
+    """A frame scaled to a constant is drawn small in a big empty box.
+
+    The first camera screenshot was exactly that: a 1280x720 photo rendered at
+    360px in the middle of a panel that was 720 wide, because the scale target
+    was a number rather than the label.
+    """
+    monkeypatch.setattr(panel, "camera_available", lambda: True)
+
+    p = panel.CameraPanel()
+    image = _Image()
+    image._data = b"decoded"
+    p._show_image(image, _frame())
+
+    calls = []
+    real = panel.QPixmap.fromImage
+
+    def recording_from_image(img):
+        pix = real(img)
+
+        def scaled(width, height, *rest):
+            calls.append((width, height))
+            return pix
+
+        pix.scaled = scaled
+        return pix
+
+    monkeypatch.setattr(panel.QPixmap, "fromImage", staticmethod(recording_from_image))
+    p._fit_preview()
+
+    assert calls, "the preview was never fitted"
+    assert calls[-1] == (720, 420), f"scaled to {calls[-1]}, not the label size"
