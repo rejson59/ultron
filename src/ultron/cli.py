@@ -1634,6 +1634,13 @@ def cmd_hardware(args: argparse.Namespace) -> int:
 def cmd_doctor(args: argparse.Namespace) -> int:
     settings = Settings.load()
     print(BANNER)
+    # Which version this is, first. A bug report that starts with "it crashes on
+    # start" cannot be answered until that is known, and a fixed bug in an old
+    # release is the most common answer.
+    from . import __version__
+
+    frozen = " (gotowa aplikacja)" if getattr(sys, "frozen", False) else " (ze źródeł)"
+    print(f"version:   {__version__}{frozen}")
     print(f"home:      {ultron_home()}")
     print(f"skills:    {user_skills_dir()}")
     print(f"autonomy:  {settings.autonomy}")

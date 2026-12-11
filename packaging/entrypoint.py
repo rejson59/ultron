@@ -19,19 +19,41 @@ import traceback
 
 
 def _open_log():
-    """Point stdout/stderr at a file and return its path. Never raises."""
+    """Point stdout/stderr at a file and return its path. Never raises.
+
+    The home is tried first and the system temp folder last. A log in temp is
+    a log the user is told the location of and cannot find next week — but it
+    still beats a windowed build whose output goes nowhere at all, which is the
+    failure this function exists to prevent. ``_explain_failure`` names whichever
+    path was chosen, so "in temp" is visible rather than silent.
+    """
+    candidates = []
     try:
         from ultron.paths import ultron_home
 
-        log_dir = ultron_home()
-        log_dir.mkdir(parents=True, exist_ok=True)
-        path = log_dir / "ultron.log"
-        stream = open(path, "a", buffering=1, encoding="utf-8", errors="replace")
+        candidates.append(ultron_home() / "ultron.log")
+    except Exception:
+        pass
+    # Reached when the home itself is unreadable — an install into a folder the
+    # current user cannot write, or a roaming profile that is not there.
+    try:
+        import tempfile
+        from pathlib import Path
+
+        candidates.append(Path(tempfile.gettempdir()) / "ultron" / "ultron.log")
+    except Exception:
+        pass
+
+    for path in candidates:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            stream = open(path, "a", buffering=1, encoding="utf-8", errors="replace")
+        except Exception:
+            continue
         sys.stdout = stream
         sys.stderr = stream
         return path
-    except Exception:
-        return None
+    return None
 
 
 def _explain_failure(log_path) -> None:
@@ -42,8 +64,15 @@ def _explain_failure(log_path) -> None:
             tail = "\n".join(log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-15:])
     except Exception:
         pass
+    version = ""
+    try:
+        from ultron import __version__ as _v
+
+        version = f" (wersja {_v})"
+    except Exception:
+        pass
     message = (
-        "Ultron zakończył się błędem.\n\n"
+        f"Ultron{version} zakończył się błędem.\n\n"
         + (tail or "Brak szczegółów.")
         + ("\n\nPełny log: " + str(log_path) if log_path else "")
     )
@@ -107,15 +136,22 @@ def main() -> int:
         return cli_main(argv)
     except SystemExit:
         raise
-    except BaseException:
-        try:
-            if sys.stderr:
-                sys.stderr.write("\n=== unhandled exception ===\n")
-                traceback.print_exc()
-                sys.stderr.flush()
-        except Exception:
-            pass
-        _explain_failure(log_path)
+    except BaseException as exc:
+        # `ultron.__main__` logs what it catches and puts a message box up on
+        # Windows. When the exception came through there, it has been recorded
+        # once already, and writing it again turns one crash into a report that
+        # reads like two. The marker is an attribute rather than a set lookup so
+        # this stays a string comparison the process can do with nothing loaded.
+        already_reported = getattr(exc, "_ultron_reported", False)
+        if not already_reported:
+            try:
+                if sys.stderr:
+                    sys.stderr.write("\n=== unhandled exception ===\n")
+                    traceback.print_exc()
+                    sys.stderr.flush()
+            except Exception:
+                pass
+            _explain_failure(log_path)
         return 1
 
 

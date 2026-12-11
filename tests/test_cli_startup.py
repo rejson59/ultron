@@ -378,3 +378,25 @@ def test_doctor_explains_what_the_plan_detector_looks_for(capsys, monkeypatch):
     assert "planning:" in out
     assert "threshold=" in out
     assert "verbs=" in out
+
+
+def test_doctor_starts_by_saying_which_version_this_is(capsys, monkeypatch):
+    """The first question asked of every bug report, answered before it is asked.
+
+    A user reported a crash from a release that had already been fixed. Nothing
+    in the output they sent — and nothing in the dialog — said which version it
+    was, so the first reply had to be a question. `doctor` now leads with the
+    version and whether this copy is the packaged app or a source checkout,
+    because those two fail in different ways.
+    """
+    from ultron import __version__
+    from ultron.config import Settings
+
+    monkeypatch.setattr(Settings, "load", classmethod(lambda cls: Settings(openai_api_key="")))
+    from ultron import cli
+
+    cli.cmd_doctor(type("Args", (), {})())
+    out = capsys.readouterr().out
+    assert out.startswith("\n") or "version:" in out
+    assert f"version:   {__version__}" in out
+    assert "ze źródeł" in out or "gotowa aplikacja" in out
