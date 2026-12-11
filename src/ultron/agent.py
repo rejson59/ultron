@@ -1713,6 +1713,23 @@ class Agent:
             off_line = ""
         if off_line:
             system += "\n\n" + off_line
+        # Whether the person is at the machine, and how long they have been
+        # away. Without it the agent answers a question typed an hour ago as if
+        # it had just been asked, and every scheduled turn reads as a live one.
+        # `presence` says None when it cannot tell, and None says nothing — that
+        # is the whole reason it is not a boolean.
+        try:
+            from . import sensorium
+
+            presence = sensorium.presence()
+            if presence.active is False and presence.idle_s is not None:
+                minutes = max(1, int(presence.idle_s // 60))
+                system += (
+                    f"\n\nThe user has been away from the machine for about "
+                    f"{minutes} minute(s); they may be reading this later."
+                )
+        except Exception:
+            pass
         # A request that is shaped like several steps gets told so. This is the
         # one place where the agent nudges the model towards ultron_plan; it is
         # a hint in the prompt, not an override, so a simple request is
