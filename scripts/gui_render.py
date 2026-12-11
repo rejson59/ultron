@@ -26,6 +26,37 @@ def write_error(stage: str, exc: BaseException) -> None:
         pass
 
 
+def _demo_jpeg() -> bytes:
+    """A real JPEG, drawn by Qt, for the camera screenshot.
+
+    There is no webcam in CI and no PIL in the runtime dependencies, so the
+    frame is painted with the toolkit that is already there and encoded by it.
+    An arbitrary string would not decode, and the screenshot would then
+    "prove" a preview that never draws.
+    """
+    from PyQt6.QtCore import QBuffer, QByteArray
+    from PyQt6.QtGui import QColor, QFont, QImage, QPainter
+
+    image = QImage(1280, 720, QImage.Format.Format_RGB32)
+    image.fill(QColor("#1b2430"))
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.fillRect(140, 120, 1000, 480, QColor("#f4f1e8"))
+    painter.setPen(QColor("#20242c"))
+    painter.setFont(QFont("DejaVu Sans", 54, QFont.Weight.Bold))
+    painter.drawText(240, 330, "backlog: 3")
+    painter.setPen(QColor("#c8452f"))
+    painter.drawLine(250, 400, 950, 400)
+    painter.drawText(240, 540, "→  ship on Friday")
+    painter.end()
+
+    buf = QBuffer(QByteArray())
+    buf.open(QBuffer.OpenModeFlag.WriteOnly)
+    if not image.save(buf, "JPEG", 90):
+        raise RuntimeError("Qt refused to encode the demo frame as JPEG")
+    return bytes(buf.data())
+
+
 def main() -> int:
     out = sys.argv[1] if len(sys.argv) > 1 else "shot"
     lang = sys.argv[2] if len(sys.argv) > 2 else "pl"
@@ -258,6 +289,42 @@ def main() -> int:
         stage = "grab documents"
         window.grab().save(f"{out}-documents.png")
         print(f"saved {out}-documents.png  result={window.docs.result.text()[:80]}")
+
+        # The camera tab: one frame, drawn, with an answer beside it.
+        #
+        # No CI machine has a webcam, and a screenshot of "camera unavailable"
+        # would prove only that the tab exists. A frame is handed to the panel
+        # instead, so the picture shows what a person sees when the camera
+        # works — and the run fails if the preview stayed empty, which is the
+        # one failure a status line cannot catch.
+        stage = "camera tab"
+        tab_titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
+        if i18n.t("tab.camera") not in tab_titles:
+            raise RuntimeError(f"the camera tab is not in the strip: {tab_titles}")
+        window.tabs.setCurrentWidget(window.camera_panel.parentWidget())
+        for _ in range(10):
+            app.processEvents()
+
+        from ultron import camera as _camera
+
+        _fake = _camera.CameraFrame(
+            data=_demo_jpeg(), backend="demo", width=1280, height=720
+        )
+        window.camera_panel._frame = _fake
+        if not window.camera_panel._show_frame(_fake):
+            raise RuntimeError("the camera panel refused the demo frame")
+        window.camera_panel.question.setText("co jest na tym zdjęciu?")
+        window.camera_panel._on_answer(
+            {
+                "ok": True,
+                "answer": 'Biała kartka z odręcznym napisem "backlog: 3" i strzałką w prawo.',
+            }
+        )
+        if window.camera_panel.preview.pixmap() is None:
+            raise RuntimeError("the camera preview stayed empty after a frame was handed to it")
+        stage = "grab camera"
+        window.grab().save(f"{out}-camera.png")
+        print(f"saved {out}-camera.png  answer={window.camera_panel.answer.text()[:60]}")
         window.tabs.setCurrentIndex(0)
         for _ in range(10):
             app.processEvents()

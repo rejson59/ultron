@@ -319,6 +319,28 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "en": "Cannot read the MCP configuration: {reason}",
     },
 
+    # ── camera ─────────────────────────────────────────────────────────
+    "tab.camera": {"pl": "KAMERA", "en": "CAMERA"},
+    "camera.grab": {"pl": "zrób zdjęcie", "en": "take a photo"},
+    "camera.ask": {"pl": "zapytaj", "en": "ask"},
+    "camera.question.placeholder": {
+        "pl": "np. co jest przede mną? co mówi ta etykieta?",
+        "en": "e.g. what is in front of me? what does this label say?",
+    },
+    "camera.preview.empty": {"pl": "brak zdjęcia", "en": "no photo yet"},
+    "camera.status": {
+        "pl": "Zdjęcie trafia do modelu i nigdzie indziej — na dysk tylko na wyraźne życzenie.",
+        "en": "The photo goes to the model and nowhere else — to disk only on request.",
+    },
+    "camera.grabbing": {"pl": "Robię zdjęcie…", "en": "Taking a photo…"},
+    "camera.thinking": {"pl": "Patrzę…", "en": "Looking…"},
+    "camera.captured": {
+        "pl": "Zdjęcie: {width}×{height}, {kb} KB, przez {backend}",
+        "en": "Photo: {width}×{height}, {kb} KB, via {backend}",
+    },
+    "camera.unavailable": {"pl": "Kamera niedostępna: {reason}", "en": "Camera unavailable: {reason}"},
+    "camera.failed": {"pl": "Nie wyszło: {reason}", "en": "That did not work: {reason}"},
+
     # ── permissions ────────────────────────────────────────────────────
     "settings.permissions": {"pl": "UPRAWNIENIA", "en": "PERMISSIONS"},
     "settings.permissions_hint": {

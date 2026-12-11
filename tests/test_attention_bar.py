@@ -106,6 +106,13 @@ def _load_bar():
                  "QVBoxLayout", "QGridLayout", "QSizePolicy"):
         cls = _Layout if "Layout" in name else QWidget
         setattr(qt_w, name, type(name, (cls,), {}))
+
+    # The camera panel draws the frame into a pixmap. A new import in
+    # `widgets.py` that the stub does not answer turns every test here into an
+    # ImportError — loud, and the reason this list is here rather than behind a
+    # `hasattr` guard.
+    for _gui_name in ("QImage", "QPixmap", "QPainter", "QIcon", "QDesktopServices"):
+        setattr(qt_g, _gui_name, QWidget)
     qt_w.QApplication = QWidget
     qt_w.QMainWindow = type("QMainWindow", (QWidget,), {})
     qt_w.QIcon = lambda *a, **k: None
@@ -400,6 +407,13 @@ def _install_stand_in():
                  "QVBoxLayout", "QGridLayout", "QSizePolicy"):
         cls = _Layout if "Layout" in name else QWidget
         setattr(qt_w, name, type(name, (cls,), {}))
+
+    # The camera panel draws the frame into a pixmap. A new import in
+    # `widgets.py` that the stub does not answer turns every test here into an
+    # ImportError — loud, and the reason this list is here rather than behind a
+    # `hasattr` guard.
+    for _gui_name in ("QImage", "QPixmap", "QPainter", "QIcon", "QDesktopServices"):
+        setattr(qt_g, _gui_name, QWidget)
 
     class Qt:
         class CursorShape:

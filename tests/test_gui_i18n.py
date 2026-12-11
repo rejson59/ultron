@@ -185,7 +185,7 @@ def test_setText_and_placeholders_also_go_through_t():
 def test_every_tab_label_is_translated():
     source = (GUI / "app.py").read_text(encoding="utf-8")
     tabs = re.findall(r"addTab\([^,]+,\s*([^)]+)\)", source)
-    assert len(tabs) == 5, tabs
+    assert len(tabs) == 6, tabs
     assert all('t("tab.' in tab for tab in tabs), tabs
 
 
