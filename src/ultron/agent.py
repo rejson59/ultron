@@ -657,6 +657,20 @@ class Agent:
             {
                 "type": "function",
                 "function": {
+                    "name": "ultron_look_camera",
+                    "description": "Take one photo from the webcam and answer a question about it (what is in front of the user, what a label says). Requires the camera.capture permission.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "question": {"type": "STRING", "description": "What to look for in the frame."},
+                        },
+                        "required": [],
+                    },
+                },
+            },
+            {
+                "type": "function",
+                "function": {
                     "name": "ultron_permissions",
                     "description": "Show which permissions are granted, and optionally grant or revoke one, or open first-run onboarding.",
                     "parameters": {
@@ -1524,6 +1538,14 @@ class Agent:
 
             language = getattr(self.settings, "language", "pl")
             return vision.describe(args.get("question", ""), self.llm, language=language)
+        if name == "ultron_look_camera":
+            note("tool", tool=name)
+            from . import camera
+
+            language = getattr(self.settings, "language", "pl")
+            return camera.describe(
+                args.get("question", ""), self.llm, language=language
+            )
         if name == "ultron_permissions":
             from . import permissions
 
