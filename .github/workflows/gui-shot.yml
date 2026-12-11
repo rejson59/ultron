@@ -167,6 +167,9 @@ jobs:
           for f in "$DIR"/ultron-gui-*.png; do
             [ -f "$f" ] && cp "$f" docs/gui/
           done
+          # The renderer appends the stage it reached; this is the only trace of
+          # a stage that produced no frame and no traceback.
+          [ -f gui-stages.txt ] && cp gui-stages.txt docs/gui/STAGES.txt || true
           # What actually came out, in the repository: the log of this job is
           # not reachable from every machine, and "the picture is missing" is a
           # question that should be answerable from a checkout.

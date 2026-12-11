@@ -42,12 +42,20 @@ def _demo_jpeg() -> bytes:
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.fillRect(140, 120, 1000, 480, QColor("#f4f1e8"))
+    # Point size set after construction, and no QFont.Weight enum: the
+    # QFont(family, pointSize, weight) overload takes a plain int in older
+    # bindings and raises TypeError in others, which is a crash that only shows
+    # up on the machine the screenshot runs on.
+    font = QFont("DejaVu Sans")
+    font.setPointSize(40)
+    font.setBold(True)
+    painter.setFont(font)
     painter.setPen(QColor("#20242c"))
-    painter.setFont(QFont("DejaVu Sans", 54, QFont.Weight.Bold))
     painter.drawText(240, 330, "backlog: 3")
     painter.setPen(QColor("#c8452f"))
     painter.drawLine(250, 400, 950, 400)
-    painter.drawText(240, 540, "→  ship on Friday")
+    painter.drawText(240, 540, "-> ship on Friday")
+    painter.setPen(QColor("#20242c"))
     painter.end()
 
     buf = QBuffer(QByteArray())
@@ -299,6 +307,13 @@ def main() -> int:
         # works — and the run fails if the preview stayed empty, which is the
         # one failure a status line cannot catch.
         stage = "camera tab"
+        # A marker on disk, not a log line: this job's log is not reachable from
+        # every machine, and "did the stage run" was unanswerable without it.
+        try:
+            with open(os.environ.get("GUI_STAGE_TRACE", "gui-stages.txt"), "a", encoding="utf-8") as handle:
+                handle.write("camera tab\n")
+        except OSError:
+            pass
         tab_titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
         if i18n.t("tab.camera") not in tab_titles:
             raise RuntimeError(f"the camera tab is not in the strip: {tab_titles}")
