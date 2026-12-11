@@ -24,7 +24,7 @@ na **bezpieczeństwie, weryfikacji i samorozwoju**.
 | CI | 3 OS × test + 3 OS × build + release | 2 workflow (build, windows-checks) |
 | Lint | ruff (F,E9) w CI | brak |
 | Moduły `core/` | 24 | 43 (3 sieroty: `audio_devices`, `skill_discovery`, `updater_ota`) |
-| Tool-calling LLM | tak (`agent._build_tools`, 14 narzędzi + MCP) | tylko Gemini Live w `main.py`; reszta regex |
+| Tool-calling LLM | tak (`agent._build_tools`, 40 narzędzi + MCP) | tylko Gemini Live w `main.py`; reszta regex |
 
 ## Co Brahma ma, a Ultron nie
 
@@ -37,9 +37,17 @@ zależnościowe, raport z czasami na krok. **Ale**: cel rozpoznaje regexami
 (`macro_phrases`, `is_composite_goal`), nie LLM-em. To planer sztywny —
 działa dla „przygotuj mi system", nie dla celu, którego nie przewidzieli.
 
-**Dlaczego to dla nas ważne:** nasz agent ma pętlę narzędziową, ale **jedną
-linię**. Nie umie rozłożyć „zrób X, potem Y zależnie od wyniku X na trzy
-równoległe zadania". To jest największa realna luka funkcjonalna.
+**Korekta (2026-12-11):** ten akapit twierdził, że nasz agent „ma pętlę
+narzędziową, ale **jedną linię**", i nazywał to największą luką. To przestało
+być prawdą i zostało w dokumencie przez kilka rund. `subagents.py` uruchamia
+2-4 briefy **równocześnie** w ograniczonej puli wątków-daemonów,
+`ultron_delegate` jest narzędziem rdzeniowym (model może po nie wyciągnąć sam),
+a `planner.py` robi DAG z `depends_on` i wykonuje kroki równolegle. Różnica
+względem Brahmy jest w drugą stronę: ich planer rozpoznaje cel regexami, nasz
+jest planowany przez model i walidowany jako DAG przed wykonaniem.
+
+Wniosek dla planu: **ta pozycja nie jest luką.** Planer i delegacja są zrobione
+i przetestowane (`test_tasks_run_concurrently_not_in_sequence`).
 
 ### 2. Sensorium — percepcja kontekstu — `core/sensorium.py`
 
@@ -50,9 +58,10 @@ obserwuje **system** (RAM, dysk, bateria), nie **użytkownika**.
 ### 3. Pamięć z TF-IDF/BM25 i wykrywaniem nawyków — `core/memory_cortex.py`
 
 SQLite WAL, scoring leksykalny + semantyczny, zanik czasowy, waga ważności,
-**habit graph** (korelacja godzina/trigger → akcja). Nasza `memory.py` ma
-hybrydowy indeks semantyczny, więc jesteśmy blisko — brakuje nam **wykrywania
-nawyków** (mamy `patterns.py` z sugestiami rutyn, ale bez grafu korelacji).
+**habit graph** (korelacja godzina/trigger → akcja). **Korekta:** `patterns.py`
+już to robi — `turn_signatures` ma kolumnę `hour`, `candidates()` grupuje po
+sygnaturze i godzinie, a `distinct_days` odsiewa przypadkowe zbiegi. Twierdzenie
+o „braku grafu korelacji" było nieprawdziwe, gdy powstało.
 
 ### 4. Weryfikacja wykonania — `core/execution_reflection.py`
 
@@ -64,7 +73,7 @@ wynikowi narzędzia. Uczciwie: to dobra idea i tania w implementacji.
 
 `computer_settings.py` (głośność, jasność, power), `computer_control.py`
 (mysz/klawiatura), `audio_devices.py`, `hotkey.py` (globalne skróty).
-Mamy `system_control` w skills, ale bez jasności, myszy i hotkeyów.
+Mamy `system_control` w skills; jasność jest w `ultron brightness` / `hardware.py`, mysz i klawiatura w `input.control`. Brakuje hotkeyów globalnych.
 
 ### 6. Aplikacja mobilna — `brahma-connect-android/` + `brahma_connect/gateway/`
 
@@ -131,7 +140,7 @@ podczas nadrabiania.
 | Mechanizm | Ultron | Brahma |
 |---|---|---|
 | Sandbox skilla | AST + zakaz imports + RLIMIT_CPU/AS + brak sieci (7 użyć RLIMIT) | `skill_crucible.py` — subprocess z timeoutem, komentarz „sandboxed", bez limitów jądra |
-| Pętla narzędzi | 14 narzędzi + MCP, wyniki wstrzykiwane z powrotem | regex + kilka ścieżek LLM |
+| Pętla narzędzi | 40 narzędzi + MCP, wyniki wstrzykiwane z powrotem | regex + kilka ścieżek LLM |
 | Healer | patch całego pliku, weryfikacja testami, **automatyczny rollback** | `auto_heal_engine.py` — patch bez dowodu |
 | Undo | wspólny stack, `push/peek/history/clear`, głębokość | `undo.py` (podobny) |
 | Permisje | `granted` / `revoked` z timestampem, `PermissionDenied` | `confirm.py` — dobre, ale węższe |
@@ -165,6 +174,13 @@ regexowym planerze.
    okien ani klawiszy: wiedza „ktoś jest" wystarcza, żeby zdecydować, czy
    mówić; wiedza „co pisze" to inny produkt.
 
+   **Uzupełnienie (2026-12-11):** do tej pory `presence()` czytał tylko
+   watcher i scheduler. Sam agent — ten, który odpowiada w rozmowie — nigdy nie
+   pytał, więc pytanie wpisane godzinę temu dostawało odpowiedź, jakby ktoś stał
+   nad klawiaturą. Teraz `_llm_turn` dokleja do promptu zdanie „użytkownik jest
+   nieobecny od ~N minut", a przy `None` — nic, bo nieznana obecność nie jest
+   nieobecnością. Test: `test_the_agent_is_told_when_the_person_went_away`.
+
 ### Faza 2 — powierzchnia
 
 4. ✅ `src/ultron/hardware.py` — głośność i jasność (pycaw / osascript /
@@ -196,7 +212,7 @@ Uczciwa lista, nie lista pobożnych życzeń.
 | `study_guard`, `game_sentinel` | Pomodoro i tryb gry. Nasz `watcher.py` już to sygnalizuje; osobny 700-liniowy moduł to koszt bez nowej zdolności. |
 | `live_voice_engine` (656 l.) | Full-duplex Gemini Live z barge-in. **To realna luka** i najbardziej kosztowna: wymaga dostawcy z Live API, nie da się zrobić „przy okazji". |
 | `brahma-connect-android` | Prawdziwa aplikacja Android + gateway z parowaniem. Osobny projekt (Gradle, APK), nie moduł Pythona. |
-| Dashboard web | Mamy `gui/` (PyQt6) i `web/` (PWA). Brakuje panelu zdalnego. Faza 3. |
+| Dashboard web | Mamy `gui/` (PyQt6) i `web/` (PWA), a `api.py` serwuje `/dashboard` — panel zdalny **jest**. Brakuje w nim tylko sterowania głosem (Live API). |
 | HUD-y 3D (`globe_window`, `radar_hud`) | Demo, nie narzędzie. |
 
 ## Czego nie robić
