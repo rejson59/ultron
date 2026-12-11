@@ -395,6 +395,16 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "pl": "Brak silnika mowy — doinstaluj: pip install 'ultron[voice]'",
         "en": "No speech engine — install: pip install 'ultron[voice]'",
     },
+    "voice.speak.failed": {
+        "pl": "Czytanie nie działa: {reason}",
+        "en": "Reading aloud failed: {reason}",
+    },
+    "voice.speak.failed_line": {
+        "pl": "Nie udało się przeczytać odpowiedzi ({reason}). Wyłączyłem czytanie — "
+              "komenda `ultron doctor` sprawdzi, czego brakuje.",
+        "en": "Could not read the answer aloud ({reason}). I turned read-aloud off — "
+              "`ultron doctor` will say what is missing.",
+    },
     "voice.error.no_mic": {
         "pl": "Nie mogę nagrać: {reason}",
         "en": "Cannot record: {reason}",
