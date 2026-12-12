@@ -80,13 +80,7 @@ def _home() -> Path:
     if override:
         return Path(override).expanduser().resolve()
     if getattr(sys, "frozen", False):
-        if os.name == "nt":
-            base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-        elif sys.platform == "darwin":
-            base = Path.home() / "Library" / "Application Support"
-        else:
-            base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-        return (base / "Ultron").resolve()
+        return (Path.home() / ".ultron").resolve()
     repo_root = Path(__file__).resolve().parent.parent.parent
     return (repo_root / ".ultron").resolve()
 

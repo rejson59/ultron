@@ -38,11 +38,14 @@ and double-click it. That is the whole procedure — there is no separate
 installer to run afterwards.
 
 The executable *is* the installer. It asks for a folder (default
-`%LOCALAPPDATA%\Ultron`), copies the complete application there — staged in a
+`%LOCALAPPDATA%\Programs\Ultron`), copies the complete application there — staged in a
 sibling folder and swapped in, so an interrupted install leaves the previous
 one working — creates a Start-menu entry that points at the installed copy, and
-relaunches from it. Your data stays in `%USERPROFILE%\.ultron` and survives both
-reinstalling and uninstalling.
+relaunches from it. Your data stays in `%USERPROFILE%\.ultron` — a different
+folder from the program — and survives both reinstalling and uninstalling.
+Earlier builds kept both in `%LOCALAPPDATA%\Ultron`, where reinstalling removed
+the data with the program; the first start after upgrading copies it across and
+says so.
 
 ```powershell
 Ultron-Setup.exe setup D:\Apps\Ultron   # skip the dialog, choose the folder upfront
