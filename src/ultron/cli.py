@@ -1173,6 +1173,31 @@ def _run_onboarding(store) -> int:
     return 0
 
 
+def cmd_draw(args: argparse.Namespace) -> int:
+    """Make a picture from a description, and say where it went."""
+    from . import images
+    from .config import Settings
+
+    prompt = " ".join(args.prompt).strip()
+    if not prompt:
+        print("Opisz, co narysować: ultron draw \"kot astronom\"")
+        return 2
+    result = images.generate(
+        prompt,
+        settings=Settings.load(),
+        path=args.out,
+        size=args.size,
+    )
+    if not result.ok:
+        # The reason, not a status code. `generate` already names the fix when
+        # nothing is configured, and names each provider's failure when some are.
+        print(f"Nie udało się: {result.error}")
+        return 1
+    print(f"Zapisane: {result.path}")
+    print(f"  {result.provider} / {result.model}, {result.size}, {result.seconds:.1f} s")
+    return 0
+
+
 def cmd_see(args: argparse.Namespace) -> int:
     """One screenshot, one question, one answer."""
     from . import vision
@@ -2006,6 +2031,12 @@ def build_parser() -> argparse.ArgumentParser:
     cam.add_argument("question", nargs="?", default="Co jest na tym zdjęciu?")
     cam.add_argument("--save", action="store_true", help="keep the JPEG and print its path")
     cam.set_defaults(func=cmd_camera)
+
+    draw = sub.add_parser("draw", help="generate an image from a description")
+    draw.add_argument("prompt", nargs="+", help="what the picture shows")
+    draw.add_argument("--out", help="where to write it (default: the artifacts folder)")
+    draw.add_argument("--size", default="1024x1024", help="e.g. 1024x1024 or 1536x1024")
+    draw.set_defaults(func=cmd_draw)
 
     see = sub.add_parser("see", help="look at the screen and answer a question about it")
     see.add_argument("question", nargs="?", default="Co jest na ekranie?")

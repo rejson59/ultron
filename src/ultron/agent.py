@@ -226,7 +226,7 @@ class Agent:
         "ultron_profile", "ultron_read_document", "ultron_permissions",
         "ultron_meeting", "ultron_mock_api", "ultron_read_page", "ultron_fill_form",
         "ultron_check_schema", "ultron_check_docker", "ultron_github",
-        "ultron_scaffold",
+        "ultron_scaffold", "ultron_draw",
         # The three that change the program itself. A model that has to be told
         # these exist will never reach for them, and they are the reason this
         # project exists rather than being a chat window with a file browser.
@@ -356,6 +356,26 @@ class Agent:
                     "name": "ultron_recall",
                     "description": "Search long-term memory and learned rules.",
                     "parameters": {"type": "OBJECT", "properties": {"query": {"type": "STRING"}}, "required": ["query"]},
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "ultron_draw",
+                    "description": (
+                        "Generate an image file from a text description. Writes a real PNG/JPG "
+                        "and returns its path. If no image provider is configured, says so "
+                        "instead of describing the picture it would have made."
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "prompt": {"type": "STRING", "description": "What the picture shows, concretely."},
+                            "path": {"type": "STRING", "description": "Where to write it (optional)."},
+                            "size": {"type": "STRING", "description": "e.g. 1024x1024, 1536x1024 (optional)."},
+                        },
+                        "required": ["prompt"],
+                    },
                 },
             },
             {
@@ -1182,6 +1202,17 @@ class Agent:
                 "memories": self.memory.recall(args.get("query", ""), limit=8),
                 "rules": self.memory.rules(),
             }
+        if name == "ultron_draw":
+            from . import images
+
+            note("tool", tool=name, prompt=args.get("prompt", "")[:120])
+            result = images.generate(
+                args.get("prompt", ""),
+                settings=self.settings,
+                path=args.get("path"),
+                size=args.get("size") or "1024x1024",
+            )
+            return result.to_dict()
         if name == "ultron_reverse_engineer":
             return self._reverse_engineer(args.get("target", ""), args.get("question", ""), bool(args.get("execute")), note)
         if name == "ultron_space":
@@ -1713,6 +1744,16 @@ class Agent:
             off_line = ""
         if off_line:
             system += "\n\n" + off_line
+        # Whether drawing is possible at all. Silence here made the model promise
+        # pictures it had no way to make — a promise the user discovers is empty
+        # only after asking. Saying which providers exist lets it answer honestly
+        # and name the fix in the same breath.
+        try:
+            from . import images
+
+            system += "\n\n" + images.describe_for_prompt(self.settings)
+        except Exception:
+            pass
         # Whether the person is at the machine, and how long they have been
         # away. Without it the agent answers a question typed an hour ago as if
         # it had just been asked, and every scheduled turn reads as a live one.
