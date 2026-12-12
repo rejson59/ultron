@@ -24,7 +24,7 @@ na **bezpieczeństwie, weryfikacji i samorozwoju**.
 | CI | 3 OS × test + 3 OS × build + release | 2 workflow (build, windows-checks) |
 | Lint | ruff (F,E9) w CI | brak |
 | Moduły `core/` | 24 | 43 (3 sieroty: `audio_devices`, `skill_discovery`, `updater_ota`) |
-| Tool-calling LLM | tak (`agent._build_tools`, 40 narzędzi + MCP) | tylko Gemini Live w `main.py`; reszta regex |
+| Tool-calling LLM | tak (`agent._build_tools`, 41 narzędzi + MCP) | tylko Gemini Live w `main.py`; reszta regex |
 
 ## Co Brahma ma, a Ultron nie
 
@@ -129,8 +129,18 @@ również **najdroższa** pozycja do nadrobienia i najmniej krytyczna.
 `playwright_mcp_client.py`, `spotify_controller.py`, `youtube_video.py`,
 `google_workspace_mcp.py`, `instagram_*`.
 
-My mamy `documents.py` (docx/xlsx/pptx/pdf) — czyli **rdzeń już jest**. Brakuje
-generatora obrazów i przepływu YouTube/Spotify jako gotowych recipes.
+My mamy `documents.py` (docx/xlsx/pptx/pdf) — czyli **rdzeń już jest**.
+
+**Korekta (2026-12-11):** generator obrazów też już jest — `images.py`,
+narzędzie `ultron_draw` i komenda `ultron draw`. Nie przez ciężką zależność,
+lecz przez klucz, który użytkownik już ma (OpenAI albo Gemini), albo przez
+lokalny serwer wskazany w `ULTRON_IMAGE_BASE_URL`. Gdy nie ma żadnego z nich,
+mówi to wprost i nazywa rozwiązanie. Brakuje więc tylko przepływu
+YouTube/Spotify jako gotowych recipes — i to jest w Brahmie raczej wygodą niż
+funkcją, bo obie mają MCP.
+
+Jedna rzecz, której ten moduł świadomie **nie** robi: nie udaje. Ścieżka do
+nieistniejącego pliku jest gorsza niż błąd, a obrazek z szumu — gorszy niż oba.
 
 ## Co Ultron ma, a Brahma nie — i musi tego pilnować
 
@@ -140,7 +150,7 @@ podczas nadrabiania.
 | Mechanizm | Ultron | Brahma |
 |---|---|---|
 | Sandbox skilla | AST + zakaz imports + RLIMIT_CPU/AS + brak sieci (7 użyć RLIMIT) | `skill_crucible.py` — subprocess z timeoutem, komentarz „sandboxed", bez limitów jądra |
-| Pętla narzędzi | 40 narzędzi + MCP, wyniki wstrzykiwane z powrotem | regex + kilka ścieżek LLM |
+| Pętla narzędzi | 41 narzędzi + MCP, wyniki wstrzykiwane z powrotem | regex + kilka ścieżek LLM |
 | Healer | patch całego pliku, weryfikacja testami, **automatyczny rollback** | `auto_heal_engine.py` — patch bez dowodu |
 | Undo | wspólny stack, `push/peek/history/clear`, głębokość | `undo.py` (podobny) |
 | Permisje | `granted` / `revoked` z timestampem, `PermissionDenied` | `confirm.py` — dobre, ale węższe |

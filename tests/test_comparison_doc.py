@@ -118,20 +118,28 @@ def test_the_remote_panel_is_not_listed_as_missing(doc):
     assert "/dashboard" in source
 
 
-def test_every_module_the_document_calls_missing_is_actually_missing(doc):
-    """The reverse direction: a gap named in the document must be a real gap.
+def test_a_capability_the_document_calls_missing_is_reachable(doc):
+    """The reverse direction: the document must not name a gap we closed.
 
-    Otherwise the plan spends a round on something that shipped — which is
-    exactly what happened with parallel subagents.
+    It used to assert that `images.py` did **not** exist, which was a fair test
+    of a true claim. Then the module was written, and the test failed — which is
+    the point: a stale "we do not have this" sends the next round to build what
+    already shipped, and that has now happened twice (parallel subagents, image
+    generation).
+
+    Existence alone is not the claim, though. A module nobody can reach is not a
+    capability, so this checks the path a user actually walks: the agent declares
+    the tool, and the code that draws is the module the document names.
     """
-    # Names the document uses for "we do not have this". Each one must not
-    # resolve to a module, or the claim is stale.
-    candidates = {
-        "generator obrazów": None,          # no image module, and that is true
-    }
-    for claim, module in candidates.items():
-        if module is None:
-            assert not (REPO / "src" / "ultron" / "images.py").exists()
+    from ultron.agent import Agent
+    from ultron import images
+
+    assert (REPO / "src" / "ultron" / "images.py").exists()
+    assert "ultron_draw" in Agent.CORE_TOOLS, "the document says images shipped; the agent must offer it"
+    assert callable(images.generate)
+    # And the document no longer calls it missing.
+    assert "Brakuje\ngeneratora obrazów" not in doc
+    assert "Brakuje generatora obrazów" not in doc
 
 
 def test_the_agent_is_told_when_the_person_went_away(tmp_path, monkeypatch):
