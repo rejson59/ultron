@@ -26,7 +26,6 @@ shortcut instead of assuming the one on disk is already correct.
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import sys
 import time
@@ -84,13 +83,24 @@ def payload_files() -> List[Path]:
 
 
 def default_install_dir() -> Path:
-    """Where most people will accept, so the dialog opens somewhere sensible."""
+    """Where most people will accept, so the dialog opens somewhere sensible.
+
+    Deliberately *not* the data folder. On Windows both used to resolve to
+    ``%LOCALAPPDATA%\\Ultron``, so the program and the user's memory, keys and
+    skills shared one directory — and every upgrade, reinstall or uninstall that
+    replaced or removed the program took the data with it.
+
+    The program goes under ``Programs``; user data stays in
+    ``paths.ultron_home()``, one level up and never touched by an install.
+    """
+    from .paths import per_user_base
+
+    base = per_user_base()
     if sys.platform == "win32":
-        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-        return Path(base.replace("\\", "/")) / "Ultron"
+        return base / "Programs" / "Ultron"
     if sys.platform == "darwin":
-        return Path.home() / "Applications" / "Ultron"
-    return Path.home() / ".local" / "share" / "ultron"
+        return base / "Ultron"
+    return base / "ultron"
 
 
 def _marker_path() -> Path:

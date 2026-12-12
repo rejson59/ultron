@@ -348,8 +348,8 @@ def test_bootsentry_home_under_a_frozen_build_is_in_the_profile(monkeypatch):
     monkeypatch.delenv("ULTRON_HOME", raising=False)
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     home = bootsentry._home()
-    assert home.name == "Ultron"
-    assert "/.ultron" not in str(home)
+    assert home.name == ".ultron"
+    assert home.parent == Path.home()
 
 
 def test_bootsentry_does_not_import_paths_at_all():
@@ -567,3 +567,31 @@ def test_it_does_not_retry_without_a_recovery(tmp_path, monkeypatch):
 
     assert entry.main() == 1
     assert attempts["n"] == 1
+
+
+def test_the_sentry_and_paths_agree_on_every_platform(monkeypatch, tmp_path):
+    """Two copies of one rule, so a test that fails when they drift.
+
+    The sentry cannot import `paths` (that is the whole point of the copy), and
+    both used `os.name` to detect Windows. Patching `sys.platform` — which is
+    how every other platform test in this suite works — picked the Windows
+    branch for `paths` and skipped it here, so the two disagreed the moment
+    either changed. They now read the same field.
+    """
+
+    monkeypatch.delenv("ULTRON_HOME", raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    for platform, local in (
+        ("win32", r"C:\Users\x\AppData\Local"),
+        ("linux", "/home/x/.local/share"),
+        ("darwin", ""),
+    ):
+        monkeypatch.setattr(sys, "platform", platform)
+        if local:
+            monkeypatch.setenv("LOCALAPPDATA", local)
+        else:
+            monkeypatch.delenv("LOCALAPPDATA", raising=False)
+        # Not against `paths.ultron_home` itself: the shared fixture replaces it
+        # with a temp path, so that comparison would pass for the wrong reason.
+        # The rule is what has to agree, and the rule is the same on every OS.
+        assert bootsentry._home() == (Path.home() / ".ultron").resolve(), platform

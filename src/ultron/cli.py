@@ -2269,6 +2269,21 @@ def _first_run_onboarding(args: argparse.Namespace) -> None:
     _run_onboarding(perms.store())
 
 
+def _migrate_data_out_of_the_install() -> None:
+    """Say out loud when user data had to be rescued from an install folder.
+
+    The move itself lives in ``paths``. It is reported here because a migration
+    a user cannot see is indistinguishable from data loss: the app starts,
+    everything is there, and nobody knows a copy was left behind in a folder
+    that an uninstall might still remove.
+    """
+    from . import paths
+
+    message = paths.migrate_data_out_of_the_install_folder()
+    if message:
+        print(message)
+
+
 def _first_run_install_shortcut() -> None:
     """A downloaded .exe should never be a file you have to hunt for.
 
@@ -2309,7 +2324,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     # question. A user who cannot launch Ultron at all because a nicety raised is
     # a total failure of the product, so each is contained individually — the
     # same mistake in a helper must not take the whole launch down again.
-    for step in (_first_run_install_shortcut, lambda: _first_run_onboarding(args)):
+    for step in (
+        _first_run_install_shortcut,
+        _migrate_data_out_of_the_install,
+        lambda: _first_run_onboarding(args),
+    ):
         try:
             step()
         except Exception:
