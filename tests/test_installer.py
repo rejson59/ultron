@@ -100,11 +100,40 @@ def test_a_damaged_marker_does_not_crash(tmp_path, monkeypatch):
 def test_default_install_dir_is_per_platform(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setenv("LOCALAPPDATA", r"C:\Users\x\AppData\Local")
-    assert str(installer.default_install_dir()).replace("/", "\\").endswith("Local\\Ultron")
+    assert str(installer.default_install_dir()).replace("/", "\\").endswith("Local\\Programs\\Ultron")
 
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.delenv("LOCALAPPDATA", raising=False)
     assert "ultron" in str(installer.default_install_dir()).lower()
+
+
+def test_the_program_is_never_installed_into_the_data_folder(monkeypatch):
+    """The bug this replaces: both were `%LOCALAPPDATA%\\Ultron`.
+
+    Sharing one directory meant `ultron reinstall` — exactly the command the
+    crash dialog recommends — removed memory.db, .env and the user's skills,
+    because they lived inside the folder being replaced.
+    """
+    from ultron import paths
+
+    for platform, local in (
+        ("win32", r"C:\Users\x\AppData\Local"),
+        ("linux", "/home/x/.local/share"),
+        ("darwin", ""),
+    ):
+        monkeypatch.setattr(sys, "platform", platform)
+        if local:
+            monkeypatch.setenv("LOCALAPPDATA", local)
+        else:
+            monkeypatch.delenv("LOCALAPPDATA", raising=False)
+
+        monkeypatch.setenv("ULTRON_HOME", f"{local or '/home/x/Library/Application Support'}/Ultron")
+        data = paths.ultron_home()
+        program = installer.default_install_dir()
+        assert data != program, f"{platform}: data and program share {data}"
+        # And the data folder must not be inside the program folder, or an
+        # uninstall that removes the program takes the data with it.
+        assert program not in data.parents, f"{platform}: {data} lives inside {program}"
 
 
 def test_already_running_from_is_compared_resolved(frozen_build, tmp_path):
@@ -170,6 +199,12 @@ def test_a_frozen_build_keeps_data_in_the_profile_not_the_install_dir(tmp_path):
 
     Run in a subprocess: this session replaces ``paths.ultron_home`` with a
     stub, so the real function has to be exercised in a clean interpreter.
+
+    The answer used to depend on the platform's data variable, and on Windows
+    that variable pointed at the folder the program was installed into — which
+    is the bug. The data folder is now `~/.ultron` everywhere, which is what the
+    README has promised since the first release and what makes the location
+    independent of where the program happens to live.
     """
     import subprocess
     import sys
@@ -179,36 +214,19 @@ def test_a_frozen_build_keeps_data_in_the_profile_not_the_install_dir(tmp_path):
         "import sys; sys.path.insert(0, {src!r}); sys.frozen = True;"
         "from ultron.paths import ultron_home; print(ultron_home())"
     ).format(src=src)
-    # The probe must speak the platform's language: a Windows profile lives
-    # under APPDATA, not XDG_DATA_HOME, and PATH="/usr/bin:/bin" is not a path
-    # Windows can execute. Passing a POSIX env to a Windows interpreter tested
-    # the host's assumptions rather than the code.
     import os
 
-    # Exactly the variable paths.ultron_home() reads on each platform: Windows
-    # uses LOCALAPPDATA (per-user, not roaming), macOS ignores XDG entirely and
-    # uses ~/Library, Linux uses XDG_DATA_HOME.
-    if sys.platform == "win32":
-        home_var = "LOCALAPPDATA"
-    elif sys.platform == "darwin":
-        home_var = None
-    else:
-        home_var = "XDG_DATA_HOME"
     env = dict(os.environ)
-    if home_var is not None:
-        env[home_var] = str(tmp_path / "data")
     # The test session sets ULTRON_HOME for its own isolation; the probe must
     # decide for itself, so it cannot leak into the clean interpreter.
     for leaking in ("ULTRON_HOME", "LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME"):
         env.pop(leaking, None)
-    if home_var is not None:
-        env[home_var] = str(tmp_path / "data")
 
     out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, env=env, timeout=60)
     assert out.returncode == 0, out.stderr
-    if home_var is not None:
-        assert str(tmp_path / "data") in out.stdout
-    assert "Ultron" in out.stdout
+    home = Path(out.stdout.strip())
+    assert home.name == ".ultron"
+    assert home.parent == Path.home(), "data belongs in the profile, not next to the program"
 
     # A source checkout keeps its old behaviour and stays inside the repo.
     probe_source = (
