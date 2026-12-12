@@ -79,8 +79,15 @@ def test_a_crash_is_written_down_instead_of_vanishing(frozen_env, monkeypatch):
     assert exit_info.value.code == 1
 
     logged = _log_file(frozen_env).read_text(encoding="utf-8")
-    assert "unhandled exception" in logged
+    # The heading comes from `ultron.__main__`, which is now the code that sees
+    # the crash first. The old assertion looked for the entry point's heading,
+    # and passed only because the entry point called `cli.main` directly and
+    # skipped the boot sentry entirely — the bug that made this fail.
+    assert "Ultron crashed while starting" in logged
     assert "boom during startup" in logged
+    # How many times it appears is `test_crash_report`'s subject, not this
+    # one's: counting it in both places means fixing one file breaks the other
+    # for no reason, and the duplicate check belongs next to the two writers.
 
 
 def test_a_startup_crash_never_opens_a_message_box(monkeypatch):
