@@ -30,7 +30,15 @@ def allocates(n):
 
 # ── scaling ───────────────────────────────────────────────────────────
 def test_linear_code_is_called_linear():
-    result = perf.scaling(linear, 2000, 8000, repeat=2)
+    """A wider ratio, for the same reason the quadratic test has one below.
+
+    `sum(range(n))` spends a real fraction of its time in interpreter startup
+    at small sizes, which flattens the measured growth; under a loaded suite
+    that was enough to push a linear function over the 1.6 threshold and fail.
+    Four times the data is still four times the work — the ratio just has to be
+    large enough that the constant costs do not dominate it.
+    """
+    result = perf.scaling(linear, 2000, 80_000, repeat=2)
     assert result.growth < 1.6, result.growth
     assert "liniowo" in result.shape()
 

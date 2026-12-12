@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import sys
 import traceback
+from pathlib import Path
 
 
 def _recover() -> str:
@@ -62,15 +63,36 @@ def _report_crash(exc: BaseException) -> None:
     else:
         sys.stderr.write(f"\nUltron crashed while starting.\n{details}\n")
 
+    # `ultron.log` is only written here when stderr is *not* already that file.
+    # A packaged build points stderr at ultron.log before anything imports, so
+    # writing details again poured the same traceback in twice — the duplicated
+    # block in the crash dialog users sent. The comment this replaces called the
+    # second copy "for the case where nobody saw the window", which was true of
+    # a console build and false of the only build that has a window at all.
+    log_path = None
     try:
         from . import paths
 
-        (paths.ultron_home() / "ultron.log").open("a", encoding="utf-8").write(details)
-    except Exception as exc:
-        # The traceback is already on stderr above; this is the second copy for
-        # the case where nobody saw the window. If even that fails, the failure
-        # itself is the last useful thing we have, so it goes to stderr too.
-        sys.stderr.write(f"(could not append to ultron.log: {exc})\n")
+        log_path = paths.ultron_home() / "ultron.log"
+    except Exception:
+        log_path = None
+
+    same_file = False
+    if log_path is not None:
+        try:
+            err = sys.stderr
+            same_file = err is not None and Path(getattr(err, "name", "")).resolve() == log_path.resolve()
+        except Exception:
+            same_file = False
+
+    if log_path is not None and not same_file:
+        try:
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            log_path.open("a", encoding="utf-8").write(details)
+        except Exception as exc:
+            # The traceback is already on stderr above. If even the log fails,
+            # the failure itself is the last useful thing we have.
+            sys.stderr.write(f"(could not append to ultron.log: {exc})\n")
 
     # Last resort on Windows: a double-clicked console program that exits with
     # a traceback shows nothing at all, so the window closes on a mystery.
@@ -97,6 +119,13 @@ def _run_cli() -> int:
 
 
 def main() -> int:
+    """Start Ultron. Reads ``sys.argv``, which the frozen entry point sets.
+
+    No ``argv`` parameter on purpose: `_run_cli` is monkeypatched by the boot
+    sentry tests, and a signature change here broke them for a reason that had
+    nothing to do with what those tests check. The entry point sets sys.argv
+    instead, which works because `cli.main` reads it when given no argument.
+    """
     notice = _recover()
     if notice:
         # Said out loud on purpose. A program that quietly rewrites its own
@@ -105,6 +134,13 @@ def main() -> int:
 
     try:
         code = _run_cli()
+    except SystemExit as done:
+        # `--version` and `--help` leave through SystemExit(0), and argparse
+        # raises SystemExit(2) for a usage error. Neither is a crash: logging
+        # them as one would fill the log with "Ultron crashed while starting"
+        # every time somebody asked which version they have, and would make the
+        # boot sentry think the last start failed.
+        code = done.code
     except BaseException as exc:  # noqa: BLE001 - a crash here must still be logged
         # Record the crash *before* deciding whether to try the rescue, because
         # the rescue reads "the previous run crashed" from that record. Without

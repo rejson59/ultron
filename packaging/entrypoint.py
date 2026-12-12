@@ -130,19 +130,37 @@ def main() -> int:
     try:
         argv = sys.argv[1:]
         if not argv:
+            # A double-clicked .exe opens the window; every other launch passes
+            # its own arguments through. Set on sys.argv because `__main__`
+            # reads it, and the reason to go through __main__ rather than
+            # cli.main directly is the boot sentry it runs first.
             argv = ["gui"]
-        from ultron.cli import main as cli_main
+        sys.argv = [sys.argv[0] if sys.argv else "ultron", *argv]
+        # `ultron.__main__`, not `ultron.cli.main`. The two differ: __main__ runs
+        # the boot sentry first (undo a patch the previous run died on, record
+        # that this one started), logs a crash before attempting the rescue, and
+        # retries once with the patch rolled back. Calling cli.main directly —
+        # which this did until now — skipped all of it, so the released .exe
+        # shipped with self-repair present in the source tree and absent from
+        # the binary. The import is inside the try so a broken __main__ is
+        # reported like any other crash rather than vanishing.
+        from ultron.__main__ import main as app_main
 
-        return cli_main(argv)
+        return app_main()
     except SystemExit:
         raise
     except BaseException as exc:
-        # `ultron.__main__` logs what it catches and puts a message box up on
-        # Windows. When the exception came through there, it has been recorded
-        # once already, and writing it again turns one crash into a report that
-        # reads like two. The marker is an attribute rather than a set lookup so
-        # this stays a string comparison the process can do with nothing loaded.
-        already_reported = getattr(exc, "_ultron_reported", False)
+        # There is no crash to log here in the ordinary case. `ultron.__main__`
+        # catches its own exceptions, traces them to stderr — which is this log
+        # file — writes the fatal record and returns 1. Reaching this handler is
+        # the *other* case: something failed outside that safety net, such as the
+        # import of __main__ itself. Only then is there anything to add.
+        #
+        # It used to add it unconditionally, and the attribute marker below
+        # never fired: __main__ returns 1 rather than re-raising, so this code
+        # had no exception to inspect and Python handed it the SystemExit. One
+        # crash, two identical tracebacks — the report in the screenshot.
+        already_reported = getattr(exc, "_ultron_reported", False) or isinstance(exc, SystemExit)
         if not already_reported:
             try:
                 if sys.stderr:
