@@ -166,7 +166,11 @@ def test_the_section_names_the_version_and_the_mode(widgets, monkeypatch):
     dialog = _dialog(widgets, monkeypatch, mode="git")
     dialog._show_update_state()
     assert "git" in dialog.update_version.text()
-    assert "0.5" in dialog.update_version.text() or "?" in dialog.update_version.text()
+    # The real version, not a hardcoded fragment: a pin like "0.5" fails on
+    # every bump and makes the release look broken when it is only this test.
+    from ultron import __version__
+
+    assert __version__ in dialog.update_version.text() or "?" in dialog.update_version.text()
 
 
 def test_a_git_checkout_is_told_to_use_git(widgets, monkeypatch):
