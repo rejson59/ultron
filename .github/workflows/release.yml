@@ -32,15 +32,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # No macOS leg, deliberately. Its runners queue for tens of minutes and
+        # `publish` waits for every leg, so one slow platform held every release
+        # hostage: v0.6.0 sat with two finished builds and no download while
+        # macOS waited in line. The README promises "Linux + Windows" releases,
+        # and that is what this ships. Re-add `os: macos-latest` here when its
+        # runners stop queueing — the build steps below are already identical.
         include:
           - os: windows-latest
             artifact: ultron-windows-x64
             binary: ultron.exe
           - os: ubuntu-latest
             artifact: ultron-linux-x64
-            binary: ultron
-          - os: macos-latest
-            artifact: ultron-macos-arm64
             binary: ultron
     runs-on: ${{ matrix.os }}
     steps:
@@ -180,7 +183,6 @@ jobs:
             | Windows x64 | `Ultron-Setup.exe` — download, double-click, pick a folder |
             | Windows x64 (portable) | `ultron-windows-x64.zip` — unzip, run `ultron.exe` |
             | Linux x64   | `ultron-linux-x64.tar.gz` |
-            | macOS ARM64 | `ultron-macos-arm64.tar.gz` |
 
             On Windows the download **is** the installer: it copies the whole application
             into the folder you choose, adds a Start Menu entry, and relaunches from there.
