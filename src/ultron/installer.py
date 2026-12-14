@@ -103,6 +103,21 @@ def default_install_dir() -> Path:
     return base / "ultron"
 
 
+def old_default_install_dirs() -> List[Path]:
+    """Where the default install lived before the program moved under ``Programs``.
+
+    The rewrite sent Windows installs to ``%LOCALAPPDATA%\\Programs\\Ultron``, but
+    a copy installed before it is still sitting in ``%LOCALAPPDATA%\\Ultron`` —
+    a folder no marker and no current default names, so every upgrade left it
+    behind with a Start Menu history pointing into it. Ownership is still
+    proven by the executable, never by the name alone.
+    """
+    from .paths import per_user_base
+
+    base = per_user_base()
+    return [base / "Ultron", base / "ultron"]
+
+
 def _marker_path() -> Path:
     from .paths import ultron_home
 
@@ -163,12 +178,16 @@ def _previous_target(marker: Path) -> Optional[Path]:
 def previous_installs() -> List[Path]:
     """Every installed copy this machine still records or clearly still has.
 
-    Three sources, because an old Ultron can hide in three places:
+    Four sources, because an old Ultron can hide in four places:
 
     * ``install.json`` — what this or a previous install wrote down. Its folder
       may be gone, in which case there is nothing to remove.
     * the *default* folder — someone who installed once and then moved the
       folder by hand leaves no marker at all, but the app is still there.
+    * the *old* default folder — installs from before the program moved under
+      ``Programs``; their marker sits inside the folder itself, where nobody
+      looks, so the copy outlives every upgrade. This was the gap that left
+      "all old versions" not quite all.
     * any ``*.ultron-old`` / ``*.ultron-new`` sibling left by an interrupted
       swap, which no marker ever names.
 
@@ -180,6 +199,7 @@ def previous_installs() -> List[Path]:
     if recorded is not None:
         candidates.append(recorded)
     candidates.append(default_install_dir())
+    candidates.extend(old_default_install_dirs())
     found: List[Path] = []
     seen: set = set()
     for candidate in candidates:
@@ -239,6 +259,21 @@ def remove_previous_installs(
         except (OSError, RuntimeError):
             keep_resolved = None
 
+    # Data first, deletion after. The pre-rewrite Windows layout kept memory,
+    # keys and skills *inside* the program folder, so a folder here can hold the
+    # only copy of everything the user taught the agent. The migration copies
+    # it out and marks it done; anything still holding the only copy is kept
+    # below even when it is otherwise obsolete — a leftover program is
+    # recoverable, a deleted memory is not.
+    try:
+        from . import paths
+
+        moved = paths.migrate_data_out_of_the_install_folder()
+        if moved:
+            say(moved)
+    except Exception as exc:  # a broken migration must not abort the install
+        say(f"nie udało się przenieść danych ze starego folderu: {exc}")
+
     try:
         from . import shortcut
 
@@ -249,12 +284,20 @@ def remove_previous_installs(
 
     removed: List[str] = []
     blocked: List[str] = []
+    kept: List[str] = []
     for target in previous_installs():
         if keep_resolved is not None and target == keep_resolved:
             continue
         if not _removable(target):
             blocked.append(str(target))
             say(f"pominięto {target} — program właśnie z niego działa")
+            continue
+        if _holds_the_only_copy_of_data(target):
+            kept.append(str(target))
+            say(
+                f"zostawiam {target} — to jedyne miejsce z Twoimi danymi "
+                "(pamięć, klucze, skille). Nic w nim nie kasuję."
+            )
             continue
         shutil.rmtree(target, ignore_errors=True)
         if target.exists():
@@ -268,8 +311,23 @@ def remove_previous_installs(
         "shortcuts": shortcuts,
         "removed": removed,
         "blocked": blocked,
+        "kept": kept,
         "messages": messages,
     }
+
+
+def _holds_the_only_copy_of_data(folder: Path) -> bool:
+    """True when deleting ``folder`` would delete the only copy of user data.
+
+    The migration marker in the data folder is the proof that the data already
+    lives somewhere safe. Without it, a folder that still holds a memory.db or
+    an .env must survive the cleanup no matter how obsolete its program is.
+    """
+    from .paths import DATA_ENTRIES, _MIGRATION_MARKER, ultron_home
+
+    if not any((folder / name).exists() for name in DATA_ENTRIES):
+        return False
+    return not (ultron_home() / _MIGRATION_MARKER).exists()
 
 
 # ── doing it ──────────────────────────────────────────────────────────
@@ -443,6 +501,13 @@ def reinstall(
         for path in blocked:
             say(f"  {path}")
         say("Zamknij wszystkie kopie Ultrona i uruchom reinstalację jeszcze raz.")
+    kept = cleanup.get("kept") or [] if isinstance(cleanup, dict) else []
+    if kept:
+        say("")
+        say("Te foldery zostawiłem celowo — to jedyne miejsce z Twoimi danymi:")
+        for path in kept:
+            say(f"  {path}")
+        say("Uruchom nową wersję raz: przeniesie dane do nowego miejsca, a potem")
     say("")
     say("Twoje dane (pamięć, klucze, uprawnienia) zostały nietknięte.")
     return result

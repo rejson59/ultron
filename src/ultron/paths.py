@@ -61,6 +61,10 @@ def per_user_base() -> Path:
 #: nothing else: `ultron.exe`, `web/` and `gui/` are the program, and a data
 #: folder that happens to contain them is not the user's.
 _PROGRAM_ENTRIES = {"ultron.exe", "ultron", "web", "gui", "README.md", "install.json"}
+#: What counts as user data when deciding whether a folder may be deleted.
+#: Shared with the installer: two modules guessing at this list separately is
+#: how one of them eventually deletes a memory.db the other was protecting.
+DATA_ENTRIES = ("memory.db", ".env", "skills", "permissions.json")
 _MIGRATION_MARKER = ".data-moved-out-of-install"
 _OLD_WINDOWS_INSTALL = "Ultron"
 
@@ -88,7 +92,11 @@ def migrate_data_out_of_the_install_folder() -> Optional[str]:
         return None
     try:
         base = per_user_base()
-        new_home = (Path.home() / ".ultron").resolve()
+        # `ultron_home()` is the single source of truth for where data lives.
+        # Computing it here from `Path.home()` again is how two call sites drift
+        # apart: the installer checks for the migration marker in one place and
+        # this writes it in another.
+        new_home = ultron_home()
         old_home = (base / _OLD_WINDOWS_INSTALL).resolve()
         if not old_home.is_dir():
             return None
@@ -102,7 +110,9 @@ def migrate_data_out_of_the_install_folder() -> Optional[str]:
         # after an upgrade, and copying over it risks mixing two histories.
         if new_home.is_dir() and any(new_home.iterdir()):
             return None
-        if not any(old_home / name for name in ("memory.db", ".env", "skills", "permissions.json")):
+        # `any(old_home / name ...)` asked whether a *Path object* is truthy —
+        # always yes — so the "is there any data here" gate never fired.
+        if not any((old_home / name).exists() for name in DATA_ENTRIES):
             return None
         new_home.mkdir(parents=True, exist_ok=True)
         moved = []
