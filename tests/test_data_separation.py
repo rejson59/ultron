@@ -145,6 +145,10 @@ def _old_layout(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setenv("LOCALAPPDATA", str(local))
     monkeypatch.setattr(paths, "per_user_base", lambda: local)
+    # The migration asks `ultron_home()` where data lives — one source of truth
+    # for every module. `conftest` swapped it for a stub before this helper ran,
+    # so pin it to the real function's answer under the patched `Path.home`.
+    monkeypatch.setattr(paths, "ultron_home", _ORIGINAL_ULTRON_HOME)
     return old
 
 

@@ -38,6 +38,12 @@ def frozen_build(tmp_path, monkeypatch):
     monkeypatch.setattr(installer, "bundle_root", lambda: bundle)
     monkeypatch.setattr(installer, "running_executable", lambda: exe)
     monkeypatch.setattr(installer, "_marker_path", lambda: tmp_path / "home" / "install.json")
+    # Cleanup now *searches* for old copies, which means it must never search a
+    # real home directory: a test that finds the machine's actual install and
+    # deletes it has failed before it asserts anything.
+    from ultron import paths
+
+    monkeypatch.setattr(paths, "per_user_base", lambda: tmp_path / "base")
     return {"bundle": bundle, "exe": exe, "home": tmp_path / "home"}
 
 
@@ -365,3 +371,79 @@ def test_installing_over_the_same_folder_does_not_delete_it_first(frozen_build, 
     assert not (target / "marker-from-swap.txt").exists()
     assert (target / "web" / "index.html").is_file()
     assert result["cleanup"]["removed"] == [], "the target itself is swapped, not removed"
+
+
+# ── the old default folder ───────────────────────────────────────────────
+# Before the rewrite the Windows program lived in `%LOCALAPPDATA%\Ultron`,
+# with the user's data in the same folder. The rewrite moved the program under
+# `Programs`, but nothing searched the old place — its install marker sat
+# inside the folder itself — so the copy outlived every upgrade while the data
+# inside it made deleting it by hand a dangerous suggestion. These three are
+# the whole story: find it, never delete the data, delete it once the data is
+# safe.
+
+
+def test_install_removes_a_copy_left_in_the_old_default_folder(frozen_build, tmp_path):
+    """An install from before the rewrite must not outlive every upgrade.
+
+    From the outside the leftover looks like "the new version does not work":
+    an old Start Menu history points at an old program that still runs.
+    """
+    old = tmp_path / "base" / "Ultron"
+    old.mkdir(parents=True)
+    (old / "ultron.exe").write_text("old", encoding="utf-8")
+
+    result = installer.install(tmp_path / "NewPlace" / "Ultron", create_shortcuts=False)
+
+    assert result["ok"] == "true"
+    assert not old.exists(), "the pre-rewrite install must be cleaned up too"
+    assert str(old.resolve()) in result["cleanup"]["removed"]
+
+
+def test_an_old_folder_holding_the_only_copy_of_data_survives_the_cleanup(frozen_build, tmp_path):
+    """Deleting a program is recoverable; deleting the memory inside it is not.
+
+    The pre-rewrite folder held data *and* program. Until the migration has
+    copied the data out, no cleanup may touch it — an upgrade is not a reason
+    to lose what the user taught the agent.
+    """
+    old = tmp_path / "base" / "Ultron"
+    old.mkdir(parents=True)
+    (old / "ultron.exe").write_text("old", encoding="utf-8")
+    (old / "memory.db").write_text("wspomnienia", encoding="utf-8")
+
+    result = installer.install(tmp_path / "NewPlace" / "Ultron", create_shortcuts=False)
+
+    assert old.exists(), "the only copy of the data must never be deleted"
+    assert (old / "memory.db").read_text(encoding="utf-8") == "wspomnienia"
+    assert str(old.resolve()) in result["cleanup"]["kept"]
+    assert result["cleanup"]["removed"] == []
+
+
+def test_install_moves_the_data_out_before_it_deletes_the_old_folder(frozen_build, tmp_path, monkeypatch):
+    """The full upgrade story: data lands in the new home, then the old folder goes.
+
+    Order is the whole point. A cleanup that runs before the migration turns
+    the upgrade into exactly the data loss the rewrite was supposed to end.
+    """
+    from ultron import paths
+
+    old = tmp_path / "base" / "Ultron"
+    old.mkdir(parents=True)
+    (old / "ultron.exe").write_text("old", encoding="utf-8")
+    (old / "memory.db").write_text("wspomnienia", encoding="utf-8")
+    (old / ".env").write_text("KEY=sk-jego", encoding="utf-8")
+
+    # Let the real migration run: by design it only acts on a frozen Windows
+    # build, which is the only shape this upgrade ever happens in.
+    monkeypatch.delenv("ULTRON_HOME", raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+
+    result = installer.install(tmp_path / "NewPlace" / "Ultron", create_shortcuts=False)
+
+    home = paths.ultron_home()
+    assert (home / "memory.db").read_text(encoding="utf-8") == "wspomnienia", "data first"
+    assert (home / ".env").is_file()
+    assert not old.exists(), "the folder may go once its data is safe"
+    assert str(old.resolve()) in result["cleanup"]["removed"]
