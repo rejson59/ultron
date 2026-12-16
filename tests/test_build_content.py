@@ -86,3 +86,12 @@ def test_the_windows_build_opens_with_a_loading_splash():
     # own template — wiring only one of them silently ships no splash.
     assert "splash.binaries" in spec
     assert "sys.platform == \"win32\"" in spec, "macOS has no splash support; the guard keeps builds green"
+
+
+def test_the_windows_build_ships_the_volume_and_brightness_libraries():
+    # A commercial desktop app changes the volume and the backlight. These are
+    # marked per-platform: the Linux build and CI stay untouched, the Windows
+    # release bundles them and the hardware skills just work.
+    text = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+    for package in ("pycaw", "comtypes", "screen-brightness-control"):
+        assert f'"{package}; sys_platform == \'win32\'"' in text, package
