@@ -7,6 +7,8 @@ exercised, because that is the one that can run here.
 
 from __future__ import annotations
 
+import types
+
 import platform
 
 import pytest
@@ -74,3 +76,31 @@ def test_uninstall_is_safe_when_nothing_was_installed():
     # Must not raise even if the shortcut never existed.
     shortcut.uninstall_shortcuts()
     assert shortcut.uninstall_shortcuts() == 0
+
+
+def test_windows_shortcut_creation_never_flashes_a_console(monkeypatch, tmp_path):
+    # The visible PowerShell window made a routine shortcut write look like
+    # malware doing something. The work stays invisible, so the window must.
+    from ultron import shortcut
+
+    monkeypatch.setattr(shortcut.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(shortcut.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(shortcut.sys, "executable", str(tmp_path / "ultron.exe"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    (tmp_path / "ultron.exe").write_text("x", encoding="utf-8")
+
+    captured = {}
+
+    def fake_run(cmd, **kwargs):
+        captured["cmd"] = cmd
+        captured["kwargs"] = kwargs
+        return types.SimpleNamespace(returncode=0, stdout="created", stderr="")
+
+    monkeypatch.setattr(shortcut.subprocess, "run", fake_run)
+    result = shortcut._install_windows()
+    assert result["ok"] == "true"
+    assert captured["cmd"][0] == "powershell"
+    flags = captured["kwargs"]["creationflags"]
+    import subprocess as sp
+
+    assert flags == getattr(sp, "CREATE_NO_WINDOW", 0)

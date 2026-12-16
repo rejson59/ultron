@@ -1660,6 +1660,33 @@ def cmd_hardware(args: argparse.Namespace) -> int:
     return 1
 
 
+def _gui_window_probe() -> List[str]:
+    """Lines describing whether Qt can actually open a window *here*.
+
+    The import alone cannot answer that: a frozen build can import PyQt6 and
+    still die at "could not find or load the Qt platform plugin" — which the
+    user experiences as clicking the app and seeing nothing at all. Skipped
+    under pytest (a QApplication here would race the GUI suite) and on a
+    machine with no display to draw on.
+    """
+    import os
+
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return []
+    if os.name != "nt" and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return ["gui:       okno: pominięte (brak ekranu w tej sesji)"]
+    try:
+        from PyQt6.QtWidgets import QApplication
+
+        app = QApplication.instance() or QApplication(["ultron-doctor"])
+        return [f"gui:       okno: działa (platforma Qt: {app.platformName()})"]
+    except Exception as exc:
+        return [
+            f"gui:       okno: OSTRZEŻENIE — okno mogłoby nie wystartować: {type(exc).__name__}: {str(exc)[:120]}",
+            "           to jest dokładnie przypadek „klikam i nic nie ma”; log: ultron logs --reveal",
+        ]
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     settings = Settings.load()
     print(BANNER)
@@ -1763,6 +1790,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             import PyQt6.QtWidgets  # noqa: F401
 
             print("gui:       yes (PyQt6.QtWidgets imports)")
+            for line in _gui_window_probe():
+                print(line)
         except Exception as exc:
             print(f"gui:       NO — PyQt6 jest, ale okna nie da się otworzyć: {type(exc).__name__}: {str(exc)[:100]}")
             if isinstance(exc, ImportError) and "libxkbcommon" in str(exc):
@@ -2181,6 +2210,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     uninstall = sub.add_parser("uninstall", help="remove shortcuts and the installed files, keep your data")
     uninstall.add_argument("--keep-files", action="store_true", help="only remove the shortcuts")
+    uninstall.add_argument("--quiet", action="store_true", help="no dialog or chatter; for Settings → Installed apps")
     uninstall.set_defaults(func=cmd_uninstall)
 
     reinstall = sub.add_parser(
@@ -2228,15 +2258,34 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     from . import installer
 
     result = installer.uninstall(remove_files=not args.keep_files)
-    print(f"Usunięto skrótów: {result['shortcuts']}")
+    lines = [f"Usunięto skrótów: {result['shortcuts']}"]
     if result["files"]:
-        print("Pliki aplikacji usunięte. Twoje dane w ~/.ultron zostały nietknięte.")
+        lines.append("Pliki aplikacji usunięte. Twoje dane w ~/.ultron zostały nietknięte.")
     elif result.get("blocked_by_running_copy"):
-        print("Pliki zostały, bo Ultron działa właśnie z tego folderu — Windows nie pozwoli")
-        print("usunąć uruchomionego pliku. Zamknij program i wpisz:")
-        print("    ultron uninstall")
+        if result.get("self_clean"):
+            # Uninstalling from Settings runs the very exe being removed; the
+            # folder finishes going away the moment this process exits. Saying
+            # "run uninstall again" here would be a riddle — the scheduled rd
+            # is the answer.
+            lines.append("Odinstalowanie zakończone.")
+            lines.append("Folder programu zostanie usunięty po zamknięciu tej aplikacji.")
+        else:
+            lines.append("Pliki zostały, bo Ultron działa właśnie z tego folderu — Windows nie pozwoli")
+            lines.append("usunąć uruchomionego pliku. Zamknij program i wpisz:")
+            lines.append("    ultron uninstall")
     elif result.get("kept_data") and not args.keep_files:
-        print("Nie znalazłem folderu instalacji (może był już usunięty).")
+        lines.append("Nie znalazłem folderu instalacji (może był już usunięty).")
+    if args.keep_files:
+        lines.append("Pliki aplikacji zostają (--keep-files).")
+    for line in lines:
+        print(line)
+    # Settings → Uninstall launches a windowed exe with no console: without
+    # this the person who just uninstalled sees nothing at all — the exact
+    # silence this whole round exists to end.
+    if not args.quiet:
+        from . import dialogs
+
+        dialogs.announce("\n".join(lines) + "\n\nTwoje dane (pamięć, klucze, uprawnienia) zostają w ~/.ultron.")
     return 0
 
 
@@ -2295,7 +2344,7 @@ def _first_run_onboarding(args: argparse.Namespace) -> None:
     """
     if not _interactive():
         return
-    if getattr(args, "command", "") in ("permissions", "install", "update", "help", None):
+    if getattr(args, "command", "") in ("permissions", "install", "uninstall", "update", "help", None):
         return
     from . import permissions as perms
 

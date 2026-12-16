@@ -16,7 +16,8 @@ def _windows() -> List[Dict[str, Any]]:
             "Select-Object Id,ProcessName,MainWindowTitle | ConvertTo-Json -Compress"
         )
         out = subprocess.run(["powershell", "-NoProfile", "-Command", script],
-                             capture_output=True, text=True, timeout=25).stdout.strip()
+                             capture_output=True, text=True, timeout=25,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip()
         try:
             rows = json.loads(out) if out else []
         except json.JSONDecodeError:
@@ -52,13 +53,15 @@ def execute(action: str = "list", title: str = "", **_: Any) -> Dict[str, Any]:
     if sys.platform == "win32":
         if action == "close":
             subprocess.run(["powershell", "-NoProfile", "-Command",
-                            f"Stop-Process -Id {match['id']} -ErrorAction SilentlyContinue"], timeout=20)
+                            f"Stop-Process -Id {match['id']} -ErrorAction SilentlyContinue"], timeout=20,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         else:
             subprocess.run(["powershell", "-NoProfile", "-Command",
                             f"$w = Get-Process -Id {match['id']}; "
                             f"[void][System.Windows.Forms.SendKeys]::SendWait('%'); "
                             f"(New-Object -ComObject WScript.Shell).AppActivate({match['id']})"],
-                           timeout=20, capture_output=True)
+                           timeout=20, capture_output=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     elif sys.platform == "darwin":
         script = {
             "focus": f'tell application "{match["app"]}" to activate',

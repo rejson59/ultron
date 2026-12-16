@@ -80,6 +80,10 @@ Write-Output "created {target}"
         ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
         capture_output=True,
         text=True,
+        # A console window flashing over the installer every time a shortcut is
+        # written looks like malware doing something. The work is invisible;
+        # the window that shows it must be too.
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     if result.returncode != 0:
         return {"ok": "false", "error": (result.stderr or result.stdout).strip()[:400]}

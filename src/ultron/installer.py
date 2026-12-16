@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -453,6 +454,19 @@ def install(
             result["shortcuts"] = {"ok": "false", "error": str(exc)[:200]}
             say(f"start menu entry failed: {exc}")
 
+    # Settings → Installed apps is where everyone looks first when they want
+    # an app gone. Missing from that list means "cannot uninstall it", which
+    # is exactly the bug report this line exists to retire.
+    try:
+        from . import __version__, arp
+
+        listed = arp.register(target, running_executable().name, __version__)
+        result["app_list"] = {"ok": "true" if listed else "false"}
+        say("added to Installed apps" if listed else "no Installed apps entry (shortcuts still work)")
+    except Exception as exc:  # the listing is a convenience, not the install
+        result["app_list"] = {"ok": "false", "error": str(exc)[:200]}
+        say(f"Installed apps entry failed: {exc}")
+
     result["cleanup"] = cleanup
     _write_marker(target, result)  # again, now that the shortcut result is known
     return result
@@ -513,6 +527,38 @@ def reinstall(
     return result
 
 
+def _schedule_self_clean(target: Path) -> List[str]:
+    """Ask Windows to remove the install folder after this process exits.
+
+    The uninstaller launched from the folder it is uninstalling cannot delete
+    its own running .exe — Windows holds a lock on it. The old answer was to
+    tell the user to run uninstall "from somewhere else", which is a riddle,
+    not a fix. A hidden `rd` two seconds after this process exits just works.
+    Returns the command it scheduled (empty when there is nothing to do or
+    the spawn failed), so callers can report the truth either way.
+    """
+    if sys.platform != "win32":
+        return []
+    command = [
+        "cmd.exe",
+        "/c",
+        f'ping -n 3 127.0.0.1 >nul & rd /s /q "{target}"',
+    ]
+    try:
+        subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            | getattr(subprocess, "DETACHED_PROCESS", 0),
+            close_fds=True,
+        )
+        return command
+    except Exception:
+        return []  # the caller still reports what was removed and what remains
+
+
 def _write_marker(target: Path, result: Dict[str, object]) -> None:
     marker = _marker_path()
     marker.parent.mkdir(parents=True, exist_ok=True)
@@ -527,17 +573,21 @@ def _write_marker(target: Path, result: Dict[str, object]) -> None:
 
 def uninstall(remove_files: bool = True) -> Dict[str, object]:
     """Remove shortcuts and, optionally, the installed files. Keeps user data."""
-    from . import shortcut
+    from . import arp, shortcut
 
     removed_shortcuts = shortcut.uninstall_shortcuts() if shortcut.shortcuts_installed() else 0
+    arp.unregister()  # Settings → Installed apps must stop listing it
     target = installed_at()
     removed_files = False
     blocked = False
+    self_clean: List[str] = []
     if remove_files and target and target.exists():
         if already_running_from(target):
             # Windows holds a lock on a running .exe, so this is not a bug to
-            # work around — it is a fact to explain, with the way out.
+            # work around — it is a fact to route around: the folder finishes
+            # going away the moment this process does.
             blocked = True
+            self_clean = _schedule_self_clean(target)
         else:
             shutil.rmtree(target, ignore_errors=True)
             removed_files = not target.exists()
@@ -549,5 +599,6 @@ def uninstall(remove_files: bool = True) -> Dict[str, object]:
         "shortcuts": removed_shortcuts,
         "files": removed_files,
         "blocked_by_running_copy": blocked,
+        "self_clean": self_clean,
         "kept_data": True,
     }

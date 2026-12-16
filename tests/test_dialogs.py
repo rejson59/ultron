@@ -8,6 +8,7 @@ this module is here to make impossible.
 
 from __future__ import annotations
 
+import io
 import sys
 
 from ultron import dialogs
@@ -58,3 +59,31 @@ def test_console_backend_writes_to_stderr(capsys):
     captured = capsys.readouterr()
     assert "co nie działa" in captured.err
     assert "Ultron" in captured.err
+
+
+def test_announce_stays_silent_under_pytest_so_ci_cannot_hang(monkeypatch):
+    # A modal dialog nobody clicks is a hung CI job, not a test. The guard is
+    # what lets the announce path exist at all in code tests run through.
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/test_x.py::test_y")
+    shown = []
+    monkeypatch.setattr(dialogs, "show_info", lambda m, title="Ultron": shown.append(m) or True)
+    assert dialogs.announce("gotowe") is False
+    assert shown == []
+
+
+def test_announce_uses_the_dialog_only_when_no_console_is_watching(monkeypatch):
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    shown = []
+    monkeypatch.setattr(dialogs, "show_info", lambda m, title="Ultron": shown.append(m) or True)
+
+    monkeypatch.setattr(sys, "stdout", io.StringIO())  # no tty: the windowed case
+    assert dialogs.announce("gotowe") is True
+    assert shown == ["gotowe"]
+
+    class Tty(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    monkeypatch.setattr(sys, "stdout", Tty())  # a terminal already reported
+    assert dialogs.announce("gotowe") is False, "a console that saw the prints needs no dialog"
+    assert shown == ["gotowe"], "...so nothing new is shown"

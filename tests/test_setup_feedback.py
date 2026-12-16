@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import io
 import runpy
+import types
 import sys
 from pathlib import Path
 
@@ -132,6 +133,7 @@ def test_headless_install_announces_itself_without_a_console(monkeypatch):
     # OS message box is the only feedback left, and it must carry the outcome.
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(sys, "stdout", io.StringIO())  # has no tty
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
     shown: list = []
     monkeypatch.setattr(
         "ultron.dialogs.show_info",
@@ -143,6 +145,7 @@ def test_headless_install_announces_itself_without_a_console(monkeypatch):
 
 def test_headless_install_stays_quiet_when_a_real_console_is_watching(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
 
     class Tty(io.StringIO):
         def isatty(self) -> bool:
@@ -156,3 +159,124 @@ def test_headless_install_stays_quiet_when_a_real_console_is_watching(monkeypatc
     )
     install_wizard._announce("Gotowe.")
     assert shown == [], "a console that can show the prints needs no dialog"
+
+
+def test_headless_install_launches_the_app_it_just_installed(monkeypatch, tmp_path):
+    # Ending a clicked setup with "it is installed, go find it" is how a user
+    # concludes nothing happened. The setup starts what it installed.
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)  # the guard, not the flow
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(install_wizard.installer, "default_install_dir", lambda: tmp_path)
+    monkeypatch.setattr(
+        install_wizard.installer, "install", lambda *a, **k: {"ok": "true", "path": str(tmp_path)}
+    )
+    launched = []
+    monkeypatch.setattr(install_wizard, "_launch_installed", lambda t: launched.append(t) or object())
+    announced = []
+    monkeypatch.setattr(install_wizard, "_announce", lambda text: announced.append(text))
+    assert install_wizard._run_headless() == 0
+    assert launched == [tmp_path]
+    assert announced and "Uruchamiam go teraz" in announced[0]
+
+
+def test_headless_install_still_reports_when_the_launch_fails(monkeypatch, tmp_path):
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(install_wizard.installer, "default_install_dir", lambda: tmp_path)
+    monkeypatch.setattr(
+        install_wizard.installer, "install", lambda *a, **k: {"ok": "true", "path": str(tmp_path)}
+    )
+    monkeypatch.setattr(install_wizard, "_launch_installed", lambda t: None)
+    announced = []
+    monkeypatch.setattr(install_wizard, "_announce", lambda text: announced.append(text))
+    assert install_wizard._run_headless() == 0
+    assert announced and "menu Start" in announced[0]
+
+
+# ── the doctor's window probe: imports cannot prove a window opens ──────────
+
+
+def test_window_probe_reports_the_qt_platform_that_actually_loaded(monkeypatch):
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setenv("DISPLAY", ":0")
+
+    class FakeApp:
+        def __init__(self, argv=None):
+            pass
+
+        @staticmethod
+        def instance():
+            return None
+
+        def platformName(self):
+            return "windows"
+
+    fake = types.SimpleNamespace(QApplication=FakeApp)
+    monkeypatch.setitem(sys.modules, "PyQt6.QtWidgets", fake)
+    try:
+        lines = cli._gui_window_probe()
+    finally:
+        # The conftest guard treats a __file__-less PyQt6 module as a leaked
+        # stand-in, and it checks before monkeypatch restores — clean up here.
+        sys.modules.pop("PyQt6.QtWidgets", None)
+    assert any("platforma Qt: windows" in line for line in lines)
+
+
+def test_window_probe_warns_when_the_platform_plugin_refuses_to_load(monkeypatch):
+    # This is the reported bug's shape: Qt imports, the window does not open,
+    # and the user sees a program that "just does nothing".
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.setenv("DISPLAY", ":0")
+
+    class BrokenApp:
+        def __init__(self, argv=None):
+            raise RuntimeError("Could not load the Qt platform plugin \"windows\"")
+
+        @staticmethod
+        def instance():
+            return None
+
+    fake = types.SimpleNamespace(QApplication=BrokenApp)
+    monkeypatch.setitem(sys.modules, "PyQt6.QtWidgets", fake)
+    try:
+        lines = cli._gui_window_probe()
+    finally:
+        sys.modules.pop("PyQt6.QtWidgets", None)
+    assert any("OSTRZEŻENIE" in line for line in lines)
+
+
+def test_window_probe_is_skipped_under_pytest_and_without_a_screen(monkeypatch):
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/test_x.py::test_y")
+    assert cli._gui_window_probe() == []
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setattr("os.name", "posix")
+    lines = cli._gui_window_probe()
+    assert any("pominięte" in line for line in lines)
+
+
+def test_uninstall_from_settings_reports_itself_in_a_dialog(monkeypatch):
+    # Windows runs the UninstallString with no console attached. Without a
+    # dialog the person who just uninstalled sees nothing — silence again.
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/test_x.py::test_y")  # announce patched below
+    monkeypatch.setattr(
+        "ultron.installer.uninstall",
+        lambda remove_files=True: {
+            "shortcuts": 1,
+            "files": False,
+            "blocked_by_running_copy": True,
+            "self_clean": ["cmd"],
+            "kept_data": True,
+        },
+    )
+    announced = []
+    monkeypatch.setattr("ultron.dialogs.announce", lambda text: announced.append(text) or True)
+    args = argparse.Namespace(keep_files=False, quiet=False)
+    assert cli.cmd_uninstall(args) == 0
+    assert announced and "zamknięciu tej aplikacji" in announced[0]
+
+    # --quiet is what the Settings entry uses when it wants no UI at all.
+    announced.clear()
+    assert cli.cmd_uninstall(argparse.Namespace(keep_files=False, quiet=True)) == 0
+    assert announced == []
