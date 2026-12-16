@@ -294,3 +294,18 @@ def test_a_console_or_pipe_keeps_the_output_it_can_see(frozen_env, monkeypatch):
 
     assert __version__ in real_out.getvalue(), "the stream the launch gave us must see the output"
     assert __version__ in _log_file(frozen_env).read_text(encoding="utf-8"), "and the log must keep its copy"
+
+
+def test_the_loading_splash_is_closed_once_the_app_is_running(frozen_env, monkeypatch):
+    # The splash covers the extraction. Left open past that it would be a
+    # loading screen over a loaded app — and the wizard would hide behind it.
+    import types
+
+    closed = []
+    splash = types.ModuleType("pyi_splash")
+    splash.close = lambda: closed.append(True)
+    monkeypatch.setitem(sys.modules, "pyi_splash", splash)
+    with pytest.raises(SystemExit) as exit_info:
+        _run(monkeypatch, ["--version"], frozen_env)
+    assert exit_info.value.code == 0
+    assert closed, "the splash must be dismissed once our code starts"

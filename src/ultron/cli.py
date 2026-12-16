@@ -1687,6 +1687,22 @@ def _gui_window_probe() -> List[str]:
         ]
 
 
+def _tk_wizard_probe() -> List[str]:
+    """Whether the install wizard could open a window: the build's tkinter.
+
+    The wizard is tkinter on purpose — it must work even when Qt is what
+    broke — so a build without tkinter is a setup that shows nothing at all.
+    This line exists so that state is visible in `doctor` and impossible to
+    ship past the release smoke.
+    """
+    try:
+        import tkinter  # noqa: F401
+
+        return ["gui:       kreator (tkinter): OK"]
+    except Exception as exc:
+        return [f"gui:       kreator (tkinter): BRAK — {type(exc).__name__}: {str(exc)[:80]}"]
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     settings = Settings.load()
     print(BANNER)
@@ -1777,6 +1793,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     # QtCore first, because a missing *package* and a missing *system library*
     # need different fixes and the two are indistinguishable from the inside
     # of a failed QtWidgets import.
+    # The wizard first: it is the thing a stuck user most needs to work.
+    for line in _tk_wizard_probe():
+        print(line)
     try:
         import PyQt6.QtCore  # noqa: F401
     except Exception:
