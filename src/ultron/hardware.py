@@ -52,6 +52,18 @@ def _clamp(percent: float) -> int:
     return max(0, min(100, int(round(percent))))
 
 
+def _missing_library(feature: str, packages: str) -> str:
+    """Say "missing library" with advice that matches the installation.
+
+    A frozen app cannot pip install anything: telling its user to run pip is
+    a dead end dressed as help. A source install can fix it in one command,
+    so that is where the command belongs.
+    """
+    if getattr(sys, "frozen", False):
+        return f"{feature} niedostępna w tej wersji aplikacji"
+    return f"{feature} is not installed (pip install {packages})"
+
+
 # ── volume ─────────────────────────────────────────────────────────────────
 
 
@@ -65,7 +77,7 @@ def _volume_windows(level: Optional[int]) -> Dict[str, Any]:
     except ImportError:
         return {
             "ok": False,
-            "error": "pycaw is not installed (pip install pycaw comtypes)",
+            "error": _missing_library("pycaw", "pycaw comtypes"),
             "platform": "windows",
         }
     try:
@@ -186,7 +198,7 @@ def toggle_mute() -> Dict[str, Any]:
             from comtypes import CLSCTX_ALL
             from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
         except ImportError:
-            return {"ok": False, "error": "pycaw is not installed (pip install pycaw comtypes)"}
+            return {"ok": False, "error": _missing_library("pycaw", "pycaw comtypes")}
         try:
             device = AudioUtilities.GetSpeakers()
             interface = device.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
@@ -230,7 +242,7 @@ def _brightness_windows(level: Optional[int]) -> Dict[str, Any]:
     except ImportError:
         return {
             "ok": False,
-            "error": "screen-brightness-control is not installed (pip install screen-brightness-control)",
+            "error": _missing_library("screen-brightness-control", "screen-brightness-control"),
             "platform": "windows",
         }
     try:

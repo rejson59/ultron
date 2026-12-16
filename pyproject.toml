@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ultron"
-version = "0.6.4"
+version = "0.6.5"
 description = "Self-evolving personal AI: forges its own skills, heals its own code, reverse-engineers anything."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -55,6 +55,15 @@ all = [
     "gtts>=2.5",
     "faster-whisper>=1.0",
     "mutagen>=1.47",
+    # Windows desktop extras: a commercial desktop app is expected to change
+    # the volume and the backlight. Marked per-platform so the Linux build and
+    # CI stay untouched; the Windows release bundles them and the hardware
+    # skills stop suggesting "pip install" into a frozen app that cannot run it.
+    # No lower bounds: these are leaf libraries with stable APIs, and an
+    # over-pinned floor that does not exist would break every install.
+    "pycaw; sys_platform == 'win32'",
+    "comtypes; sys_platform == 'win32'",
+    "screen-brightness-control; sys_platform == 'win32'",
 ]
 test = ["pytest>=8.0"]
 # `dev` must be a superset of everything the test suite touches: the document
