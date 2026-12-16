@@ -178,3 +178,77 @@ def test_swap_script_references_every_argument():
         assert placeholder in updater.SWAP_SCRIPT_POSIX
     for placeholder in ("%1", "%2", "%3", "%5"):
         assert placeholder in updater.SWAP_SCRIPT_WIN
+
+
+class TestProgressAndErrors:
+    def test_a_download_reports_progress_and_lands_the_file(self, tmp_path, monkeypatch):
+        """The progress bar needs honest numbers; the file needs to arrive."""
+        import httpx
+
+        class FakeStream:
+            status_code = 200
+
+            def __init__(self):
+                self.headers = {"Content-Length": "10"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def iter_bytes(self, chunk_size):
+                yield b"01234"
+                yield b"56789"
+
+        class FakeClient:
+            def __init__(self, **kwargs):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def stream(self, method, url, headers=None):
+                return FakeStream()
+
+        monkeypatch.setattr(httpx, "Client", FakeClient)
+        from ultron.updater import _download_streaming
+
+        seen = []
+        target = tmp_path / "asset.zip"
+        _download_streaming("https://example.invalid/asset.zip", target, lambda done, total: seen.append((done, total)), 30.0)
+        assert target.read_bytes() == b"0123456789"
+        assert seen == [(5, 10), (10, 10)], "progress must report what the bar shows"
+
+    def test_the_rate_limit_says_so_instead_of_quoting_http(self, monkeypatch):
+        import httpx
+
+        class FakeResponse:
+            status_code = 403
+            headers = {"X-RateLimit-Remaining": "0"}
+            content = b""
+
+        class FakeClient:
+            def __init__(self, **kwargs):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def get(self, url, headers=None):
+                return FakeResponse()
+
+        monkeypatch.setattr(httpx, "Client", FakeClient)
+        from ultron.updater import UpdateError, _http_get
+
+        try:
+            _http_get("https://api.github.com/repos/x/y/releases/latest")
+            raise AssertionError("must raise")
+        except UpdateError as exc:
+            assert "rate limit" in str(exc)

@@ -51,3 +51,26 @@ class _Args:
     def __init__(self, action, name=None):
         self.action = action
         self.name = name
+
+
+def test_the_icon_ships_in_every_size_and_reaches_the_exe():
+    """The .exe must not wear the packer's default icon.
+
+    A multi-size .ico is embedded in the binary by the spec and shipped in the
+    package for the tray and the Start-menu shortcut. Windows picks the size
+    it wants from the same file: 16 px for menus, 256 px for the taskbar.
+    """
+    import re
+
+    from PIL import Image
+
+    ico = REPO / "src" / "ultron" / "gui" / "assets" / "ultron.ico"
+    assert ico.is_file(), "no .ico — the .exe falls back to the builder's icon"
+
+    sizes = Image.open(ico).info.get("sizes", set())
+    for needed in ((16, 16), (32, 32), (48, 48), (256, 256)):
+        assert needed in sizes, f"icon is missing the {needed} size"
+
+    spec = SPEC.read_text(encoding="utf-8")
+    assert "ultron.ico" in spec, "the spec never embeds the icon"
+    assert re.search(r'icon=.*ultron\.ico', spec), "the exe icon is not the .ico"

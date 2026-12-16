@@ -1,41 +1,108 @@
-"""The Ultron look: near-black, cold cyan, one red heartbeat.
+"""The Ultron look: two calm palettes, one accent, no noise.
 
-Colours are deliberately restrained — a working instrument panel, not a
-screensaver. Every colour here has a semantic job:
+The design brief is a working instrument panel with the manners of a
+product: neutral backgrounds, high-contrast text, one muted accent colour,
+thin borders and generous spacing. The old near-black-and-neon-cyan scheme
+is gone — status colours are softened so they inform instead of shout.
+
+Every colour has a semantic job:
 
     BG        canvas
     PANEL     elevated surfaces (cards, sidebar)
-    CYAN      primary accent / user intent
+    PANEL_2   nested surfaces
+    BORDER    hairlines
+    CYAN      primary accent / user intent  (name kept; it is not cyan)
     GREEN     success / verified
     AMBER     in-progress / caution
     RED       failure / malfunction (also the "heartbeat" line)
     TEXT      primary text, MUTED secondary
+
+Light and dark are two token sets with the same keys. `set_palette` rebinds
+these module names, and every consumer reads them as ``theme.X`` at use time,
+so switching themes restyles the whole app in place. `apply(app)` remains the
+one way the palette reaches a QApplication — tests enforce that.
 """
 
 from __future__ import annotations
 
-BG = "#07090d"
-PANEL = "#0d1117"
-PANEL_2 = "#121923"
-BORDER = "#1e2a38"
-# Cards are tinted by outcome, not just marked: a running card, a finished one
-# and a failed one have to be distinguishable at a glance from across the room,
-# which a 2 px stripe on a dark background is not. The tints are the state
-# colour at single-digit opacity over PANEL_2 — enough to separate the rows,
-# not enough to compete with the text.
-CARD_OK = "#0f1d1a"
-CARD_RUNNING = "#141b28"
-CARD_FAILED = "#20141a"
-CYAN = "#22d3ee"
-CYAN_DIM = "#0e7490"
-GREEN = "#34d399"
-AMBER = "#fbbf24"
-RED = "#f43f5e"
-TEXT = "#e6edf3"
-MUTED = "#8b98a5"
-MONO = "'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'DejaVu Sans Mono', monospace"
+from typing import Dict
 
-STYLESHEET = f"""
+# ── palettes ─────────────────────────────────────────────────────────────
+DARK = {
+    "BG": "#0f1114",
+    "PANEL": "#16191e",
+    "PANEL_2": "#1c2027",
+    "BORDER": "#2b313a",
+    "CARD_OK": "#16241f",
+    "CARD_RUNNING": "#1b2230",
+    "CARD_FAILED": "#2a1b1d",
+    "CYAN": "#7aa5e8",
+    "CYAN_DIM": "#3f5f96",
+    "GREEN": "#69c48d",
+    "AMBER": "#d4b06a",
+    "RED": "#e07d76",
+    "TEXT": "#e7e9ec",
+    "MUTED": "#969da6",
+    "MONO": "'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'DejaVu Sans Mono', monospace",
+}
+
+LIGHT = {
+    "BG": "#f5f6f8",
+    "PANEL": "#ffffff",
+    "PANEL_2": "#eceef2",
+    "BORDER": "#d6dae0",
+    "CARD_OK": "#e8f2ec",
+    "CARD_RUNNING": "#e9eef6",
+    "CARD_FAILED": "#f7e9e8",
+    "CYAN": "#2f5fb8",
+    "CYAN_DIM": "#4a76c8",
+    "GREEN": "#2c7a4f",
+    "AMBER": "#8a6416",
+    "RED": "#b23b32",
+    "TEXT": "#1d2229",
+    "MUTED": "#5f6872",
+    "MONO": "'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'DejaVu Sans Mono', monospace",
+}
+
+MODES = ("dark", "light")
+
+#: Which palette token colours each kind of activity trace line.
+EVENT_TOKENS = {
+    "intent": "CYAN",
+    "tool_call": "AMBER",
+    "tool_result": "GREEN",
+    "tool": "AMBER",
+    "forge": "GREEN",
+    "heal": "GREEN",
+    "skill_route": "CYAN",
+    # Emitted by the planner and the verifier.
+    "plan_suggested": "CYAN",
+    "plan": "CYAN",
+    "plan_result": "GREEN",
+    "verified": "GREEN",
+    "skill_failed": "RED",
+    "llm_error": "RED",
+    # Found by the test that scans the agent for note() calls: these were
+    # rendering grey before, which is why a delegation looked like nothing
+    # happening.
+    "route": "CYAN",
+    "route_fallthrough": "MUTED",
+    "mcp_call": "AMBER",
+    "delegate": "CYAN",
+    "delegate_result": "GREEN",
+    "rea_plan": "CYAN",
+    "rea_started": "GREEN",
+    "rea_failed": "RED",
+}
+
+
+def build_stylesheet(c: Dict[str, str]) -> str:
+    """The application stylesheet for one palette. Every colour comes from `c`."""
+    BG, PANEL, PANEL_2, BORDER = c["BG"], c["PANEL"], c["PANEL_2"], c["BORDER"]
+    CARD_OK, CARD_RUNNING, CARD_FAILED = c["CARD_OK"], c["CARD_RUNNING"], c["CARD_FAILED"]
+    CYAN, CYAN_DIM, GREEN, AMBER, RED = c["CYAN"], c["CYAN_DIM"], c["GREEN"], c["AMBER"], c["RED"]
+    TEXT, MUTED = c["TEXT"], c["MUTED"]
+    return f"""
 * {{ font-family: 'Inter', 'Segoe UI', 'Ubuntu', 'Helvetica Neue', sans-serif; }}
 QMainWindow, QWidget#root {{ background: {BG}; }}
 /* Dialogs too. Without this the settings screen had the platform's grey
@@ -322,12 +389,98 @@ QCheckBox::indicator:checked {{
     border-color: {GREEN};
 }}
 #speakButton:disabled {{ color: {MUTED}; background: transparent; border-color: {BORDER}; }}
-#updateButton:disabled {{ color: {MUTED}; border-color: {BORDER}; background: transparent; }}
-"""
+#updateButton:disabled {{ color: {MUTED}; border-color: {BORDER}; background: transparent; }}\n"""
+
+
+def _event_map(c: Dict[str, str]) -> Dict[str, str]:
+    return {kind: c[token] for kind, token in EVENT_TOKENS.items()}
+
+
+def build_qpalette(c: Dict[str, str]):
+    """A QPalette matching the tokens, for the parts QSS does not reach."""
+    from PyQt6.QtGui import QColor, QPalette
+
+    p = QPalette()
+    for role, key in (
+        (QPalette.ColorRole.Window, "BG"),
+        (QPalette.ColorRole.Base, "PANEL"),
+        (QPalette.ColorRole.AlternateBase, "PANEL_2"),
+        (QPalette.ColorRole.ToolTipBase, "PANEL"),
+        (QPalette.ColorRole.ToolTipText, "TEXT"),
+    ):
+        p.setColor(role, QColor(c[key]))
+    for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText):
+        p.setColor(role, QColor(c["TEXT"]))
+    p.setColor(QPalette.ColorRole.Button, QColor(c["PANEL"]))
+    p.setColor(QPalette.ColorRole.Highlight, QColor(c["CYAN_DIM"]))
+    p.setColor(QPalette.ColorRole.HighlightedText, QColor(c["TEXT"]))
+    p.setColor(QPalette.ColorRole.PlaceholderText, QColor(c["MUTED"]))
+    p.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, QColor(c["MUTED"]))
+    p.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, QColor(c["MUTED"]))
+    return p
 
 
 def transcript_html() -> str:
     return STYLESHEET
+
+
+def current_mode() -> str:
+    return _MODE
+
+
+def set_palette(mode: str) -> None:
+    """Make `mode` the active palette. Every `theme.X` read follows instantly."""
+    global _MODE, STYLESHEET, EVENT_COLOURS
+    if mode not in MODES:
+        mode = "dark"
+    tokens = DARK if mode == "dark" else LIGHT
+    _MODE = mode
+    globals().update(tokens)
+    STYLESHEET = build_stylesheet(tokens)
+    EVENT_COLOURS = _event_map(tokens)
+
+
+def detect_system_mode() -> str:
+    """What the operating system's theme says — 'dark' or 'light'.
+
+    Windows answers in the registry, macOS through `defaults`; everything
+    else is taken for dark, which is also the app's own default. A detection
+    that cannot read anything must not raise: a theme question is never worth
+    a crash.
+    """
+    import sys
+
+    if sys.platform == "win32":
+        try:
+            import winreg
+
+            key = winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            )
+            value, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+            return "light" if value else "dark"
+        except Exception:
+            return "dark"
+    if sys.platform == "darwin":
+        try:
+            import subprocess
+
+            out = subprocess.run(
+                ["defaults", "read", "-g", "AppleInterfaceStyle"],
+                capture_output=True, text=True, timeout=3,
+            )
+            return "light" if "Dark" not in out.stdout else "dark"
+        except Exception:
+            return "dark"
+    return "dark"
+
+
+def resolve_mode(setting: str) -> str:
+    """'system' becomes the detected theme; a bad value becomes dark."""
+    if setting == "system":
+        return detect_system_mode()
+    return setting if setting in MODES else "dark"
 
 
 def apply(app) -> None:
@@ -342,43 +495,30 @@ def apply(app) -> None:
     from PyQt6.QtGui import QFont
 
     app.setStyleSheet(STYLESHEET)
+    try:
+        app.setPalette(build_qpalette(globals()))
+    except Exception:
+        pass  # a palette is a refinement; the stylesheet alone still styles
     font = QFont("Inter")
     font.setPointSize(10)
     app.setFont(font)
+
+
+def switch(app, mode: str) -> None:
+    """Change the theme live: every open window and dialog follows at once."""
+    set_palette(mode)
+    apply(app)
+    try:
+        for widget in app.topLevelWidgets():
+            widget.update()
+    except Exception:
+        pass
 
 
 # ── activity kinds ───────────────────────────────────────────────────────
 # What colour one line of the activity trace gets. Kept here, beside the
 # palette, and free of any Qt import, so it can be checked on a machine that
 # cannot run the GUI at all.
-EVENT_COLOURS = {
-    "intent": CYAN,
-    "tool_call": AMBER,
-    "tool_result": GREEN,
-    "tool": AMBER,
-    "forge": GREEN,
-    "heal": GREEN,
-    "skill_route": CYAN,
-    # Emitted by the planner and the verifier.
-    "plan_suggested": CYAN,
-    "plan": CYAN,
-    "plan_result": GREEN,
-    "verified": GREEN,
-    "skill_failed": RED,
-    "llm_error": RED,
-    # Found by the test that scans the agent for note() calls: these were
-    # rendering grey before, which is why a delegation looked like nothing
-    # happening.
-    "route": CYAN,
-    "route_fallthrough": MUTED,
-    "mcp_call": AMBER,
-    "delegate": CYAN,
-    "delegate_result": GREEN,
-    "rea_plan": CYAN,
-    "rea_started": GREEN,
-    "rea_failed": RED,
-}
-
 
 def event_colour(kind: str) -> str:
     """The colour for one activity kind, defaulting to MUTED.
@@ -387,3 +527,27 @@ def event_colour(kind: str) -> str:
     this build has never heard of is normal, and the trace must not crash on it.
     """
     return EVENT_COLOURS.get(kind, MUTED)
+
+
+# ── active palette ───────────────────────────────────────────────────────
+# Bound at import and rebound by `set_palette`. Consumers must read colours
+# as `theme.X` at use time (`from . import theme`) — a `from .theme import X`
+# would freeze one palette for the rest of the process.
+_MODE = "dark"
+BG = DARK["BG"]
+PANEL = DARK["PANEL"]
+PANEL_2 = DARK["PANEL_2"]
+BORDER = DARK["BORDER"]
+CARD_OK = DARK["CARD_OK"]
+CARD_RUNNING = DARK["CARD_RUNNING"]
+CARD_FAILED = DARK["CARD_FAILED"]
+CYAN = DARK["CYAN"]
+CYAN_DIM = DARK["CYAN_DIM"]
+GREEN = DARK["GREEN"]
+AMBER = DARK["AMBER"]
+RED = DARK["RED"]
+TEXT = DARK["TEXT"]
+MUTED = DARK["MUTED"]
+MONO = DARK["MONO"]
+STYLESHEET = build_stylesheet(DARK)
+EVENT_COLOURS = _event_map(DARK)

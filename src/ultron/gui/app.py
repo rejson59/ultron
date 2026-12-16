@@ -19,8 +19,8 @@ import sys
 import traceback
 from typing import Any, Dict, List, Optional
 
-from PyQt6.QtCore import QTimer, Qt
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PyQt6.QtCore import QEvent, QPoint, QTimer, Qt
+from PyQt6.QtGui import QColor, QIcon, QPainter
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -55,7 +55,9 @@ from ..selfheal.healer import Healer
 from ..skills.forge import Forge
 from ..plugins import PluginAwareRegistry
 from ..voice import Microphone, SpeakStream, TextToSpeech, Transcriber, spectrum_levels
-from . import theme
+from . import theme, windowstate
+from .titlebar import HT_CODES, TitleBar, hit_test
+from .tray import TrayController
 from .widgets import (
     ActivityTrace,
     AttentionBar,
@@ -300,9 +302,14 @@ class UltronWindow(QMainWindow):
         self.steps = StepTracker()
         self._workers: List[Any] = []
         self._update_info: Optional[Dict[str, Any]] = None
+        #: Set only by the tray's "Wyjdź" and Ctrl+Q: closing the window
+        #: otherwise hides it to the tray instead of ending the process.
+        self._really_quit = False
+        self.tray = None
 
         self.setWindowTitle(f"ULTRON · {__codename__}")
         self.setWindowIcon(QIcon(str(_icon_path())))
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.resize(1180, 760)
         self._build_ui()
         self._refresh_skills()
@@ -317,6 +324,10 @@ class UltronWindow(QMainWindow):
         self._attention_timer = QTimer(self)
         self._attention_timer.timeout.connect(self._poll_attention)
         self._attention_timer.start(ATTENTION_POLL_MS)
+
+        self._restore_window_state()
+        self._install_shortcuts()
+        self._build_tray()
 
     # ── what it notices on its own ──────────────────────────────────────
     def _poll_attention(self) -> None:
@@ -397,6 +408,8 @@ class UltronWindow(QMainWindow):
         outer.setContentsMargins(18, 14, 18, 10)
         outer.setSpacing(10)
 
+        self.titlebar = TitleBar(self)
+        outer.addWidget(self.titlebar)
         outer.addLayout(self._build_header())
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -430,19 +443,12 @@ class UltronWindow(QMainWindow):
     def _build_header(self) -> QHBoxLayout:
         header = QHBoxLayout()
         header.setSpacing(10)
-        mark = QLabel()
-        pixmap = QPixmap(str(_icon_path())).scaled(
-            34, 34, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
-        )
-        mark.setPixmap(pixmap)
-        header.addWidget(mark)
-        title = QLabel("ULTRON")
-        title.setObjectName("title")
+        # The wordmark lives in the title bar now; the HUD row starts with
+        # what the build is, not with the name a third time.
         subtitle = QLabel(f"{__codename__} · v{__version__}")
         subtitle.setObjectName("subtitle")
         block = QVBoxLayout()
         block.setSpacing(0)
-        block.addWidget(title)
         block.addWidget(subtitle)
         header.addLayout(block)
         header.addStretch(1)
@@ -512,6 +518,8 @@ class UltronWindow(QMainWindow):
         dialog = SettingsDialog(self.settings, self)
         dialog.exec()
         self._rebuild_client()
+        self._apply_theme_mode()
+        self._sync_tray()
         self._refresh_readiness()
         self.no_provider_banner.setVisible(not self.settings.available_providers())
         self.mode_label.setText(t("app.autonomy", level=self._autonomy_name()))
@@ -594,12 +602,35 @@ class UltronWindow(QMainWindow):
         self.update_button.setText(t("app.updating"))
         self.update_button.setEnabled(False)
 
+        from PyQt6.QtWidgets import QProgressDialog
+
+        from .worker import ProgressBus
+
+        progress_dialog = QProgressDialog(t("app.updating"), "", 0, 100, self)
+        progress_dialog.setWindowTitle("Ultron")
+        progress_dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        progress_dialog.setMinimumDuration(0)
+        progress_dialog.setAutoClose(False)
+        progress_dialog.setAutoReset(False)
+        bus = ProgressBus(self)
+
+        def on_progress(done: int, total: int) -> None:
+            if total > 0:
+                progress_dialog.setMaximum(100)
+                progress_dialog.setValue(min(100, int(done * 100 / total)))
+            else:
+                progress_dialog.setMaximum(0)  # busy indicator, size unknown
+
+        bus.progress.connect(on_progress)
+        self._progress_bus = bus  # keep alive for the task's lifetime
+
         def job():
             from .. import updater
 
-            return updater.run_update(restart=True)
+            return updater.run_update(restart=True, progress=bus.progress.emit)
 
         def done(result):
+            progress_dialog.close()
             if not result.get("ok"):
                 self.update_button.setText(t("app.update_failed"))
                 self.update_button.setEnabled(True)
@@ -610,11 +641,162 @@ class UltronWindow(QMainWindow):
 
         task = BackgroundTask(job)
         task.done.connect(done)
-        task.failed.connect(lambda message: (self.update_button.setText(t("app.update_failed")),
-                                             self.update_button.setEnabled(True),
-                                             QMessageBox.warning(self, "Ultron", message[:800])))
+
+        def failed(message: str) -> None:
+            progress_dialog.close()
+            self.update_button.setText(t("app.update_failed"))
+            self.update_button.setEnabled(True)
+            QMessageBox.warning(self, "Ultron", message[:800])
+
+        task.failed.connect(failed)
         self._workers.append(task)
         task.start()
+
+    # ── window chrome, state, tray, shortcuts ───────────────────────────
+    def nativeEvent(self, eventType, message):  # noqa: N802 (Qt naming)
+        """Answer WM_NCHITTEST so a frameless window still resizes and snaps."""
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                from ctypes import wintypes
+
+                if bytes(eventType) == b"windows_generic_MSG":
+                    msg = wintypes.MSG.from_address(int(message))
+                    if msg.message == 0x0084:  # WM_NCHITTEST
+                        x = ctypes.c_short(msg.lParam & 0xFFFF).value
+                        y = ctypes.c_short((msg.lParam >> 16) & 0xFFFF).value
+                        local = self.mapFromGlobal(QPoint(x, y))
+                        part = hit_test(local.x(), local.y(), self.width(), self.height())
+                        if part is not None:
+                            return True, HT_CODES[part]
+            except Exception:
+                pass  # a curious message must never take the window down
+        return super().nativeEvent(eventType, message)
+
+    def changeEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            self.titlebar.refresh()
+
+    def allow_close(self) -> None:
+        self._really_quit = True
+
+    def _restore_window_state(self) -> None:
+        """Where the window was — but only somewhere still visible."""
+        try:
+            from PyQt6.QtGui import QGuiApplication
+
+            from ..paths import ultron_home
+
+            saved = windowstate.load(ultron_home() / "window.json")
+            if saved is None:
+                return
+            rect, maximized = saved
+            screens = []
+            for screen in QGuiApplication.screens():
+                g = screen.geometry()
+                screens.append((g.x(), g.y(), g.width(), g.height()))
+            x, y, w, h = windowstate.clamp_rect(rect, screens)
+            self.setGeometry(x, y, w, h)
+            if maximized:
+                self.setWindowState(Qt.WindowState.WindowMaximized)
+        except Exception:
+            pass  # a bad saved state falls back to the default geometry
+
+    def _save_window_state(self) -> None:
+        try:
+            from ..paths import ultron_home
+
+            geometry = self.normalGeometry() if self.isMaximized() else self.geometry()
+            windowstate.save(
+                ultron_home() / "window.json",
+                (geometry.x(), geometry.y(), geometry.width(), geometry.height()),
+                self.isMaximized(),
+            )
+        except Exception:
+            pass  # a lost window position must never become a crash on exit
+
+    def _install_shortcuts(self) -> None:
+        """The keys a desktop app is expected to answer."""
+        from PyQt6.QtGui import QKeySequence, QShortcut
+
+        def bind(sequence, callback):
+            shortcut = QShortcut(QKeySequence(sequence), self)
+            shortcut.activated.connect(callback)
+            return shortcut
+
+        bind("Ctrl+1", lambda: self.tabs.setCurrentIndex(0))
+        bind("Ctrl+2", lambda: self.tabs.setCurrentIndex(1))
+        bind("Ctrl+3", lambda: self.tabs.setCurrentIndex(2))
+        bind("Ctrl+4", lambda: self.tabs.setCurrentIndex(3))
+        bind("Ctrl+5", lambda: self.tabs.setCurrentIndex(4))
+        bind("Ctrl+6", lambda: self.tabs.setCurrentIndex(5))
+        bind("Ctrl+7", lambda: self.tabs.setCurrentIndex(6))
+        bind("Ctrl+L", self.focus_console_input)
+        bind("F5", self.refresh_from_tray)
+        bind("Ctrl+,", self.open_settings_from_tray)
+        bind("Ctrl+Shift+U", self.check_updates_from_tray)
+        bind("Ctrl+Q", self._quit_from_shortcut)
+
+    def _quit_from_shortcut(self) -> None:
+        self.allow_close()
+        self.close()
+
+    def _build_tray(self) -> None:
+        from PyQt6.QtWidgets import QSystemTrayIcon
+
+        if not self.settings.tray_enabled:
+            return
+        try:
+            if not QSystemTrayIcon.isSystemTrayAvailable():
+                return
+        except Exception:
+            return
+        texts = {
+            "show": t("tray.show"),
+            "hide": t("tray.hide"),
+            "new_chat": t("tray.new_chat"),
+            "refresh": t("tray.refresh"),
+            "settings": t("settings.open"),
+            "updates": t("tray.updates"),
+            "quit": t("tray.quit"),
+        }
+        self.tray = TrayController(self, QIcon(str(_icon_path())), texts)
+
+    def focus_console_input(self) -> None:
+        self.tabs.setCurrentIndex(0)
+        self.input.setFocus()
+
+    def refresh_from_tray(self) -> None:
+        self._refresh_skills()
+        self._refresh_stats()
+        self._refresh_readiness()
+
+    def open_settings_from_tray(self) -> None:
+        if not self.isVisible():
+            self.tray.show_window() if self.tray else self.show()
+        self._open_settings()
+
+    def check_updates_from_tray(self) -> None:
+        self._check_updates()
+
+    def _sync_tray(self) -> None:
+        """Follow the tray checkbox without demanding a restart."""
+        want = self.settings.tray_enabled
+        have = self.tray is not None
+        if want and not have:
+            self._build_tray()
+        elif not want and have:
+            self.tray.shutdown()
+            self.tray = None
+
+    def _apply_theme_mode(self) -> None:
+        """The theme choice takes effect on the whole app at once."""
+        from PyQt6.QtWidgets import QApplication
+
+        app = QApplication.instance()
+        if app is not None:
+            theme.switch(app, theme.resolve_mode(self.settings.theme_mode))
 
     def _build_sidebar(self) -> QWidget:
         panel = QWidget()
@@ -1412,6 +1594,15 @@ class UltronWindow(QMainWindow):
         )
 
     def closeEvent(self, event) -> None:  # noqa: N802
+        # Closing the window hides it to the tray unless this is a real exit
+        # ("Wyjdź", Ctrl+Q): a background agent that dies on ✕ is not one.
+        if not self._really_quit and self.tray is not None and self.settings.close_to_tray:
+            self.tray.hide_window()
+            event.ignore()
+            return
+        self._save_window_state()
+        if self.tray is not None:
+            self.tray.shutdown()
         for worker in self._workers:
             try:
                 if hasattr(worker, "isRunning") and worker.isRunning():
@@ -1429,10 +1620,22 @@ class UltronWindow(QMainWindow):
 def _icon_path():
     from pathlib import Path
 
-    return Path(__file__).resolve().parent / "assets" / "ultron.png"
+    base = Path(__file__).resolve().parent / "assets"
+    # The .ico carries all sizes (16 → 256), so the tray and the title bar
+    # never get a blurry upscale; the png is the fallback for odd platforms.
+    ico = base / "ultron.ico"
+    return ico if ico.is_file() else base / "ultron.png"
 
 
 def run() -> int:
+    from ..config import Settings
+    from ..logging_setup import configure_logging
+
+    configure_logging()
+    # The palette goes on before the first widget exists — a stylesheet set
+    # after the window paints is a white flash first and a theme second.
+    settings = Settings.load()
+    theme.set_palette(theme.resolve_mode(settings.theme_mode))
     app = QApplication(sys.argv)
     app.setApplicationName("Ultron")
     app.setDesktopFileName("ultron")          # matches the .desktop entry on Linux
@@ -1443,7 +1646,7 @@ def run() -> int:
     if not perms.store().asked:
         show_permission_setup()
     try:
-        window = UltronWindow()
+        window = UltronWindow(settings)
     except Exception:
         QMessageBox.critical(None, "Ultron", t("app.start_failed") + "\n\n" + traceback.format_exc()[-2000:])
         return 1

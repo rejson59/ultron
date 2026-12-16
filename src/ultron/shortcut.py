@@ -31,8 +31,15 @@ DESCRIPTION = "Self-evolving personal AI — forge, heal, and talk to your own a
 
 
 def icon_path() -> Path:
-    """Always ships inside the package, so a frozen build has it too."""
-    return Path(__file__).resolve().parent / "gui" / "assets" / "ultron.png"
+    """Always ships inside the package, so a frozen build has it too.
+
+    The multi-size .ico is what a Windows shortcut wants — 16 px for menus up
+    to 256 px for the taskbar from one file. The png is the fallback where no
+    .ico reader exists.
+    """
+    base = Path(__file__).resolve().parent / "gui" / "assets"
+    ico = base / "ultron.ico"
+    return ico if ico.is_file() else base / "ultron.png"
 
 
 def _frozen_exe(executable: Optional[Path] = None) -> Path:

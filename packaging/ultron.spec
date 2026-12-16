@@ -31,6 +31,9 @@ datas = [
     # The application icon is looked up relative to the package, so it has to
     # travel with it — otherwise a frozen build shows a blank window icon.
     (str(ROOT / "src" / "ultron" / "gui" / "assets" / "ultron.png"), "ultron/gui/assets"),
+    # The multi-size .ico: the icon embedded in the .exe itself and the one
+    # the tray and the Start-menu shortcut load at runtime.
+    (str(ROOT / "src" / "ultron" / "gui" / "assets" / "ultron.ico"), "ultron/gui/assets"),
     # The 35 bundled skills are the sidebar's whole content. A build that
     # forgot them installs looking empty — every screenshot in docs/gui shows
     # a populated list that a real download did not have.
@@ -84,5 +87,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=str(ROOT / "src" / "ultron" / "gui" / "assets" / "ultron.png") if (ROOT / "src" / "ultron" / "gui" / "assets" / "ultron.png").exists() else None,
+    icon=str(ROOT / "src" / "ultron" / "gui" / "assets" / "ultron.ico") if (ROOT / "src" / "ultron" / "gui" / "assets" / "ultron.ico").exists() else None,
 )

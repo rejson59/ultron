@@ -94,6 +94,15 @@ class Settings:
     request_timeout_s: float = 120.0
     max_retries: int = 2
 
+    # ── desktop preferences ─────────────────────────────────────────────
+    # What the settings screen writes on the Appearance, Tray and Updates
+    # tabs. Kept here beside the rest of the user's config, in the same file,
+    # because a preference that evaporates on reinstall is not a preference.
+    theme_mode: str = "system"       # "system" | "light" | "dark"
+    tray_enabled: bool = True
+    close_to_tray: bool = True
+    auto_check_updates: bool = True
+
     # ── constructors ────────────────────────────────────────────────────
     @classmethod
     def load(cls, env_file: Path | None = None) -> "Settings":
@@ -137,9 +146,15 @@ class Settings:
             rea_command=get("ULTRON_REA_COMMAND", "npx -y rea-agents@latest"),
             request_timeout_s=get_float("ULTRON_REQUEST_TIMEOUT_S", 120.0),
             max_retries=get_int("ULTRON_MAX_RETRIES", 2),
+            theme_mode=get("ULTRON_THEME_MODE", "system").lower(),
+            tray_enabled=get("ULTRON_TRAY_ENABLED", "1").lower() in ("1", "true", "yes", "on"),
+            close_to_tray=get("ULTRON_CLOSE_TO_TRAY", "1").lower() in ("1", "true", "yes", "on"),
+            auto_check_updates=get("ULTRON_AUTO_CHECK_UPDATES", "1").lower() in ("1", "true", "yes", "on"),
         )
         if settings.autonomy not in AUTONOMY_LEVELS:
             settings.autonomy = "tiered"
+        if settings.theme_mode not in ("system", "light", "dark"):
+            settings.theme_mode = "system"
         return settings
 
     # ── persistence ─────────────────────────────────────────────────────
@@ -159,6 +174,10 @@ class Settings:
         "ollama_base_url": "ULTRON_OLLAMA_BASE_URL",
         "ollama_model": "ULTRON_OLLAMA_MODEL",
         "ollama_enabled": "ULTRON_OLLAMA_ENABLED",
+        "theme_mode": "ULTRON_THEME_MODE",
+        "tray_enabled": "ULTRON_TRAY_ENABLED",
+        "close_to_tray": "ULTRON_CLOSE_TO_TRAY",
+        "auto_check_updates": "ULTRON_AUTO_CHECK_UPDATES",
     }
 
     #: Secret fields. Written to `.env` like everything else, but never shown in

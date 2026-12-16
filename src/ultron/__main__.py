@@ -24,6 +24,16 @@ import traceback
 from pathlib import Path
 
 
+def _configure_logging() -> None:
+    """Errors and exceptions have a file to live in before anything runs."""
+    try:
+        from .logging_setup import configure_logging
+
+        configure_logging()
+    except Exception:
+        pass  # the log is evidence, never a dependency
+
+
 def _recover() -> str:
     """Run the boot check. Returns a line to print, or an empty string.
 
@@ -126,6 +136,7 @@ def main() -> int:
     nothing to do with what those tests check. The entry point sets sys.argv
     instead, which works because `cli.main` reads it when given no argument.
     """
+    _configure_logging()
     notice = _recover()
     if notice:
         # Said out loud on purpose. A program that quietly rewrites its own
