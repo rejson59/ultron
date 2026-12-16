@@ -22,6 +22,38 @@ import os
 from . import installer
 
 
+def wizard_title() -> str:
+    """The window title names the exact version being installed.
+
+    "Which build am I even running?" is the question every stale Setup.exe
+    sitting in a Downloads folder makes urgent — the version belongs in the
+    first thing the user's eyes land on.
+    """
+    from . import __version__
+
+    return f"Ultron {__version__} — instalacja"
+
+
+def _announce(summary: str) -> None:
+    """Show the outcome where a person without a console can still see it.
+
+    The headless wizard runs exactly when the windowed installer cannot open
+    tkinter — without this the setup the user clicked would extract, install
+    and exit in complete silence. On Windows the operating system's own message
+    box is always there; a real console already saw the prints above.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        if sys.stdout is not None and getattr(sys.stdout, "isatty", lambda: False)():
+            return
+    except Exception:
+        pass  # a stream that cannot even answer isatty counts as "no console"
+    from . import dialogs
+
+    dialogs.show_info(summary)
+
+
 def _ui_available() -> bool:
     """Is there a screen to draw on, not merely a tkinter to import?
 
@@ -61,7 +93,7 @@ def run_wizard() -> int:
     from tkinter import filedialog, messagebox, ttk
 
     root = tk.Tk()
-    root.title("Ultron — instalacja")
+    root.title(wizard_title())
     root.geometry("640x460")
     root.minsize(560, 420)
 
@@ -231,8 +263,13 @@ def _run_headless() -> int:
         result = installer.install(target, create_shortcuts=True, report=say)
     except Exception as exc:
         print(f"Installation failed: {exc}")
+        _announce(
+            f"Instalacja nie udała się: {exc}\n\n"
+            f"Pełny log: {installer._marker_path().parent / 'ultron.log'}"
+        )
         return 1
     print(f"Done: {result['path']}")
+    _announce(f"Gotowe. Ultron jest w: {result['path']}")
     return 0
 
 

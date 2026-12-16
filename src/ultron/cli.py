@@ -2395,8 +2395,20 @@ def _offer_install() -> bool:
     try:
         install_wizard.run_wizard()
     except Exception as exc:  # never let the installer take the app down
-        print(f"Kreator instalacji nie wystartował: {exc}")
-        print("Uruchom ręcznie: ultron install C:\\Programy\\Ultron")
+        message = (
+            f"Kreator instalacji nie wystartował: {exc}\n\n"
+            "Uruchom ręcznie: ultron install C:\\Programy\\Ultron"
+        )
+        # A windowed build has no console: printing here is the same as doing
+        # nothing. The dialog chain guarantees the user sees why the setup
+        # they clicked produced no window — tkinter, then the OS message box.
+        try:
+            from .dialogs import show_error
+
+            show_error(message)
+        except Exception:
+            pass  # the dialog chain is a nicety; the print below still runs
+        print(message)
         return False
     return True
 
