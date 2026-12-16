@@ -19,7 +19,10 @@ def test_icon_exists_inside_the_package():
     # committed, not generated at install time.
     icon = shortcut.icon_path()
     assert icon.is_file()
-    assert icon.suffix == ".png"
+    # .ico, not .png: a Windows shortcut icon must carry its sizes
+    # (16 px menus -> 256 px taskbar) in the one file, or every menu
+    # shows a blurry upscale.
+    assert icon.suffix == ".ico"
     assert icon.stat().st_size > 1000
 
 
