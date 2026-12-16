@@ -280,3 +280,23 @@ def test_uninstall_from_settings_reports_itself_in_a_dialog(monkeypatch):
     announced.clear()
     assert cli.cmd_uninstall(argparse.Namespace(keep_files=False, quiet=True)) == 0
     assert announced == []
+
+
+def test_wizard_probe_says_whether_the_installer_can_open_a_window():
+    # The wizard is tkinter on purpose (it must work when Qt is what broke),
+    # so the build's tkinter is the difference between a setup that talks and
+    # a setup that shows nothing at all.
+    fake = types.ModuleType("tkinter")
+    monkeypatch_target = sys.modules
+    monkeypatch_target["tkinter"] = fake
+    try:
+        assert cli._tk_wizard_probe() == ["gui:       kreator (tkinter): OK"]
+    finally:
+        monkeypatch_target.pop("tkinter", None)
+
+    sys.modules["tkinter"] = None  # a None entry makes `import` raise
+    try:
+        lines = cli._tk_wizard_probe()
+    finally:
+        sys.modules.pop("tkinter", None)
+    assert any("BRAK" in line for line in lines)

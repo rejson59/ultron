@@ -183,7 +183,11 @@ def test_doctor_distinguishes_a_missing_package_from_a_missing_library():
     assert "gui:" in report, "a stuck user must be able to read the GUI state"
     gui_lines = [line for line in report.splitlines() if line.startswith("gui:")]
     assert gui_lines, report
-    line = gui_lines[0]
+    # The wizard (tkinter) probe is a separate gui: line with its own test;
+    # this one pins the Qt package-vs-library distinction.
+    qt_lines = [line for line in gui_lines if "tkinter" not in line]
+    assert qt_lines, report
+    line = qt_lines[0]
     assert ("yes" in line) or ("PyQt6 nie jest" in line) or ("nie da się otworzyć" in line), line
 
 

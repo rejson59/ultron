@@ -68,11 +68,39 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 
+# A one-file build spends its first 10-30 seconds unpacking itself, before a
+# single line of our code runs. The blank screen that leaves is exactly what
+# "klikam setup i nic się nie dzieje" sounds like. The splash is the missing
+# "loading" — bundled only on Windows (PyInstaller has no splash on macOS),
+# and only when the toolkit needed to draw it is available: a nicety must
+# never be able to break a build.
+splash = None
+try:
+    import sys
+
+    if sys.platform == "win32":
+        from PyInstaller.building.splash import Splash
+
+        splash = Splash(
+            str(ROOT / "src" / "ultron" / "gui" / "assets" / "ultron.png"),
+            binaries=a.binaries,
+            datas=a.datas,
+            text_pos=(58, 238),
+            text_size=12,
+            text_color="#c8a24a",
+            text_default="Ładowanie Ultrona…",
+            minify_script=True,
+            always_on_top=True,
+        )
+except Exception:
+    splash = None
+
 exe = EXE(
     pyz,
     a.scripts,
     a.binaries,
     a.datas,
+    *( [splash, splash.binaries] if splash is not None else [] ),
     [],
     name="ultron",
     debug=False,

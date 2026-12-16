@@ -74,3 +74,15 @@ def test_the_icon_ships_in_every_size_and_reaches_the_exe():
     spec = SPEC.read_text(encoding="utf-8")
     assert "ultron.ico" in spec, "the spec never embeds the icon"
     assert re.search(r'icon=.*ultron\.ico', spec), "the exe icon is not the .ico"
+
+
+def test_the_windows_build_opens_with_a_loading_splash():
+    # A one-file build spends its first 10-30 seconds unpacking itself. With
+    # no splash that blank screen reads as "the program is broken" — which is
+    # exactly the bug report this pins against.
+    spec = SPEC.read_text(encoding="utf-8")
+    assert "Splash(" in spec, "the spec must draw something while the exe unpacks"
+    # The Splash has two outputs and both must reach EXE, per PyInstaller's
+    # own template — wiring only one of them silently ships no splash.
+    assert "splash.binaries" in spec
+    assert "sys.platform == \"win32\"" in spec, "macOS has no splash support; the guard keeps builds green"

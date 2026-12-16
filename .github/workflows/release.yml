@@ -142,6 +142,13 @@ jobs:
             echo "::error::this build has no PyQt6 — every download would start and exit"
             exit 1
           fi
+          # The install wizard is tkinter on purpose — it must work even when
+          # Qt is what broke. A Windows build without tkinter ships a setup
+          # that opens no window at all: the exact "klikam i nic" report.
+          if [ "${{ runner.os }}" = "Windows" ] && echo "$GUI_REPORT" | grep -q "kreator (tkinter): BRAK"; then
+            echo "::error::this build has no tkinter — the install wizard cannot show a window"
+            exit 1
+          fi
 
           # A crash in a first-run helper used to be swallowed by a windowed
           # build: no console, so the traceback went nowhere and the app simply

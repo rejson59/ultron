@@ -200,10 +200,26 @@ def _explain_failure(log_path) -> None:
         pass  # the stream itself is gone; nothing left to report to
 
 
+def _close_splash() -> None:
+    """Dismiss the build's loading splash once our own code is running.
+
+    The splash exists to cover the one-file extraction — keeping it up past
+    that point would be a loading screen over a loaded app. ``pyi_splash`` is
+    injected by PyInstaller and exists only inside a frozen build.
+    """
+    try:
+        import pyi_splash  # type: ignore[import-not-found]  # frozen builds only
+
+        pyi_splash.close()
+    except Exception:
+        pass  # not frozen, or no splash in this build: nothing to close
+
+
 def main() -> int:
     # Required on Windows: without this, frozen processes that spawn children
     # (MCP servers, transcription workers) re-launch the whole app.
     multiprocessing.freeze_support()
+    _close_splash()
     log_path = _open_log() if getattr(sys, "frozen", False) else None
 
     try:
