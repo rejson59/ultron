@@ -645,12 +645,14 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "en": "NO MODEL — Ultron has nothing to answer with",
     },
     "nomodel.detail": {
-        "pl": "Potrzebuje jednego klucza dostawcy. Wpisz go do .env obok aplikacji "
-              "(wzór: .env.example) albo zainstaluj model lokalny. Potem uruchom "
-              "`ultron doctor` — powie, którego dostawcę znalazł.",
-        "en": "It needs one provider key. Put it in .env next to the app (see "
-              ".env.example), or install a local model. Then run `ultron doctor` — "
-              "it names the provider it found.",
+        "pl": ("Potrzebuje jednego klucza dostawcy. Wpisz go do .env w folderze "
+               "danych (ścieżka jest na dole okna; wzór: .env.example) albo "
+               "zainstaluj model lokalny. Możesz też kliknąć \u201eustawienia\u201d i wpisać "
+               "klucz tam. Potem uruchom `ultron doctor` — powie, którego dostawcę znalazł."),
+        "en": ("It needs one provider key. Put it in .env in the data folder (the "
+               "path is in the status bar; see .env.example), or install a local "
+               "model — or click \u201csettings\u201d and type the key there. Then run "
+               "`ultron doctor` — it names the provider it found."),
     },
 
     # first-run consent

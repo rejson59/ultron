@@ -225,10 +225,14 @@ def cmd_plugins(args: argparse.Namespace) -> int:
 
 
 def cmd_skills(args: argparse.Namespace) -> int:
-    registry = SkillRegistry([user_skills_dir()])
+    registry = SkillRegistry([builtin_skills_dir(), user_skills_dir()])
     registry.discover()
     if args.action == "remove":
-        ok = registry.remove(args.name)
+        # Only user skills are removable: a bundled one would be back with the
+        # next install, and pretending otherwise is a lie in the output.
+        user_registry = SkillRegistry([user_skills_dir()])
+        user_registry.discover()
+        ok = user_registry.remove(args.name)
         print("removed" if ok else "not found")
         return 0 if ok else 1
     if args.action == "show" and args.name:

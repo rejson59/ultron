@@ -12,9 +12,33 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, Dict, List
 
-from .paths import project_root
+from .paths import project_root, ultron_home
 
 AUTONOMY_LEVELS = ("full", "tiered", "confirm")
+
+
+def _default_env_path() -> Path:
+    """Where the user's ``.env`` lives: the data folder, not beside the code.
+
+    Keys are data. The migration from the old install moved ``.env`` into
+    ``ultron_home()``, and the README promises it survives reinstalling. But
+    both readers and writers here pointed at ``project_root()`` — in an
+    installed build that resolves inside PyInstaller's *temp* folder, so keys
+    the user migrated were never found and keys the settings screen wrote were
+    gone at the next start (or the next temp cleanup). The installed app could
+    not be configured at all.
+
+    The data folder wins. A source checkout keeps its repo-root ``.env``
+    working as a read-only fallback, because that is where `cp .env.example
+    .env` puts it. New writes always go to the data folder.
+    """
+    data_env = ultron_home() / ".env"
+    if data_env.is_file():
+        return data_env
+    legacy = project_root() / ".env"
+    if legacy.is_file():
+        return legacy
+    return data_env
 
 
 def _parse_dotenv(path: Path) -> Dict[str, str]:
@@ -74,7 +98,7 @@ class Settings:
     @classmethod
     def load(cls, env_file: Path | None = None) -> "Settings":
         """Build settings from defaults, ``.env`` (if any) and environment."""
-        env_file = env_file or (project_root() / ".env")
+        env_file = env_file or _default_env_path()
         dotenv = _parse_dotenv(env_file)
 
         def get(key: str, default: str) -> str:
@@ -150,7 +174,9 @@ class Settings:
         line by line so comments, blank lines and settings this screen does not
         know about survive — it is the user's file, not ours.
         """
-        env_file = env_file or (project_root() / ".env")
+        # Always the data folder: a key written next to a reinstallable program
+        # is a key the next reinstall throws away.
+        env_file = env_file or (ultron_home() / ".env")
         wanted = {
             self.ENV_KEYS[field]: str(value)
             for field, value in updates.items()
