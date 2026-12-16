@@ -31,6 +31,10 @@ datas = [
     # The application icon is looked up relative to the package, so it has to
     # travel with it — otherwise a frozen build shows a blank window icon.
     (str(ROOT / "src" / "ultron" / "gui" / "assets" / "ultron.png"), "ultron/gui/assets"),
+    # The 35 bundled skills are the sidebar's whole content. A build that
+    # forgot them installs looking empty — every screenshot in docs/gui shows
+    # a populated list that a real download did not have.
+    (str(ROOT / "src" / "ultron" / "skills" / "builtin"), "ultron/skills/builtin"),
     (str(ROOT / "README.md"), "."),
 ]
 

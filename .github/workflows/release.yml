@@ -87,6 +87,11 @@ jobs:
           # is the command a user runs when the app will not start.
           $DEADLINE "./dist/$NAME" reinstall --help > /dev/null
 
+          # The sidebar's content. v0.6.0 shipped without skills/builtin and
+          # installed looking empty while docs/gui showed 35 skills — the build
+          # must find a bundled one in its own frozen tree.
+          $DEADLINE "./dist/$NAME" skills list | grep -q "daily_briefing"
+
           # The window. A downloaded .exe that starts, finds no PyQt6 and exits
           # is exactly what v0.4.5 shipped: `.[all]` did not include the GUI, so
           # the release built without it and nothing on the page failed. The
