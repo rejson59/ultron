@@ -18,6 +18,72 @@ import sys
 import traceback
 
 
+class _Tee:
+    """A stream that writes to the log and to the stream the launch gave us.
+
+    ``close`` closes only the log: the other stream belongs to the console,
+    the pipe, or the test runner, and closing it is not this class's business.
+    """
+
+    def __init__(self, log, real):
+        self._log = log
+        self._real = real
+
+    def write(self, text):
+        try:
+            self._log.write(text)
+        except Exception:
+            pass
+        if self._real is not None:
+            try:
+                self._real.write(text)
+            except Exception:
+                pass
+        return len(text)
+
+    def flush(self):
+        for stream in (self._log, self._real):
+            if stream is not None:
+                try:
+                    stream.flush()
+                except Exception:
+                    pass
+
+    def close(self):
+        try:
+            self._log.close()
+        except Exception:
+            pass
+
+    def isatty(self):
+        if self._real is not None:
+            try:
+                return bool(self._real.isatty())
+            except Exception:
+                pass
+        return False
+
+    @property
+    def name(self):
+        # The crash reporter deduplicates by comparing stderr's file name with
+        # ultron.log — this stream already writes there, and the name is how
+        # that fact is recognised.
+        return getattr(self._log, "name", "<ultron-log>")
+
+    @property
+    def encoding(self):
+        return getattr(self._real, "encoding", None) or getattr(self._log, "encoding", None) or "utf-8"
+
+    @property
+    def errors(self):
+        return "replace"
+
+    def fileno(self):
+        if self._real is not None:
+            return self._real.fileno()
+        raise OSError("the log file has no console handle")
+
+
 def _open_log():
     """Point stdout/stderr at a file and return its path. Never raises.
 
@@ -46,12 +112,24 @@ def _open_log():
 
     for path in candidates:
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            stream = open(path, "a", buffering=1, encoding="utf-8", errors="replace")
+            # The shared rotating stream: one owner of the file, so the log
+            # rolls over at a bounded size no matter who writes to it.
+            from ultron.logging_setup import RotatingTextWriter
+
+            stream = RotatingTextWriter(path)
+            if not stream.ok:
+                continue
         except Exception:
             continue
-        sys.stdout = stream
-        sys.stderr = stream
+        # Keep the stream the launch gave us and add the log beside it.
+        # Replacing a working stdout outright is what made every frozen CLI
+        # command silent in a terminal: the v0.6.1 release smoke captured an
+        # empty `skills list` on every platform because its output went to this
+        # file instead of the pipe. A double-clicked .exe has no stream at all
+        # (sys.stdout is None) and gets the log alone — the original reason
+        # this function exists.
+        sys.stdout = _Tee(stream, sys.stdout)
+        sys.stderr = _Tee(stream, sys.stderr)
         return path
     return None
 

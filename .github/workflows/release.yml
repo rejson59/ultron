@@ -91,9 +91,11 @@ jobs:
           # installed looking empty while docs/gui showed 35 skills — the build
           # must find a bundled one in its own frozen tree.
           #
-          # No pipeline here: `grep -q` under `set -o pipefail` closes the pipe
-          # on the first match, the binary dies of SIGPIPE (141), and the step
-          # fails *because* it succeeded. Capture first, test the text.
+          # Capture first, then match with `case`: no pipeline to race on. The
+          # v0.6.1 release failed twice here: the listing was empty because
+          # the windowed entrypoint swallowed a working stdout into its log.
+          # The entrypoint tees now — and this assertion is what would notice
+          # if output ever vanished again.
           SKILLS_LIST="$($DEADLINE "./dist/$NAME" skills list)"
           echo "$SKILLS_LIST"
           case "$SKILLS_LIST" in
@@ -116,6 +118,13 @@ jobs:
           # build that is fine for everyone else.
           GUI_REPORT="$($DEADLINE "./dist/$NAME" doctor | grep -E "^gui:" || true)"
           echo "$GUI_REPORT"
+          # The report must name *something*. An opposite check existed and was
+          # lost, so a build that swallowed its own output again passed here
+          # silently — which is how v0.6.1's binary hid this bug for two runs.
+          if [ -z "$GUI_REPORT" ]; then
+            echo "::error::the doctor printed no gui: line at all — the build swallowed its own output"
+            exit 1
+          fi
           if echo "$GUI_REPORT" | grep -q "PyQt6 nie jest w tym buildzie"; then
             echo "::error::this build has no PyQt6 — every download would start and exit"
             exit 1

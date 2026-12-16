@@ -265,3 +265,32 @@ def test_the_crash_message_says_which_version_crashed(tmp_path, monkeypatch):
 
     namespace["_explain_failure"](log)
     assert f"wersja {__version__}" in shown.get("message", ""), shown
+
+def test_a_console_or_pipe_keeps_the_output_it_can_see(frozen_env, monkeypatch):
+    """The log is a copy of the output, not a black hole for it.
+
+    A frozen build redirected its stdout into the log unconditionally, so a
+    terminal user saw nothing and the release smoke captured an empty
+    `skills list` — the v0.6.1 release failed on both platforms because the
+    output never reached the pipe. When the launch provides a stream, the
+    output must reach that stream too, with the log kept as the copy that a
+    windowed double-click still depends on.
+    """
+    import io
+
+    monkeypatch.setattr(sys, "argv", ["ultron.exe", "--version"], raising=False)
+    real_out = io.StringIO()
+    saved_out, saved_err = sys.stdout, sys.stderr
+    try:
+        sys.stdout = real_out
+        sys.stderr = real_out
+        with pytest.raises(SystemExit) as exit_info:
+            runpy.run_path(str(ENTRYPOINT), run_name="__main__")
+    finally:
+        sys.stdout, sys.stderr = saved_out, saved_err
+
+    assert exit_info.value.code == 0
+    from ultron import __version__
+
+    assert __version__ in real_out.getvalue(), "the stream the launch gave us must see the output"
+    assert __version__ in _log_file(frozen_env).read_text(encoding="utf-8"), "and the log must keep its copy"
