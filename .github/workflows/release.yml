@@ -79,7 +79,20 @@ jobs:
           # a simulation. A fresh home makes the first-run steps actually run
           # instead of being skipped as "already done".
           export ULTRON_HOME="$(mktemp -d)"
-          $DEADLINE "./dist/$NAME" --version
+          # The binary must identify itself with the tag being released. A
+          # stale checkout or a cached build would otherwise ship silently —
+          # and nobody can tell an old Setup.exe from a new one by looking at
+          # the file, which is exactly how the reported bug report happened.
+          VERSION_LINE="$($DEADLINE "./dist/$NAME" --version)"
+          echo "$VERSION_LINE"
+          EXPECTED="${GITHUB_REF_NAME#v}"
+          case "$VERSION_LINE" in
+            *"$EXPECTED"*) ;;
+            *)
+              echo "::error::binary reports '$VERSION_LINE' but this release is $GITHUB_REF_NAME"
+              exit 1
+              ;;
+          esac
           $DEADLINE "./dist/$NAME" doctor || echo "doctor reported problems (not fatal)"
           # `setup --help` proves the installer is wired into the binary.
           $DEADLINE "./dist/$NAME" setup --help > /dev/null
