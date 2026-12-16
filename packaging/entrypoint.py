@@ -149,22 +149,35 @@ def _explain_failure(log_path) -> None:
         version = f" (wersja {_v})"
     except Exception:
         pass
+    # With no readable log the dialog used to fall back to "Brak szczegółów." —
+    # dropping the very traceback it was standing in. The live exception is the
+    # one detail that is always available at this point in the failure path.
+    live = ""
+    try:
+        exc = sys.exc_info()
+        if exc[0] is not None:
+            live = "".join(traceback.format_exception(*exc))
+    except Exception:
+        pass
     message = (
         f"Ultron{version} zakończył się błędem.\n\n"
-        + (tail or "Brak szczegółów.")
+        + (tail or live or "Brak szczegółów.")
         + ("\n\nPełny log: " + str(log_path) if log_path else "")
     )
     # A message box is a modal window, and a modal window in a session with
     # nobody at the keyboard waits forever. That is not hypothetical: it is
     # what hung the Windows and macOS CI jobs for forty minutes apiece, because
     # this function runs in tests that deliberately make the CLI crash. Under
-    # pytest, or with no console and no display, write it down instead.
+    # pytest, or on a Unix box with no display at all, write it down instead.
+    #
+    # "sys.stdin is None" must NOT count as headless: a windowed build always
+    # has no stdin, and the person double-clicking an .exe is exactly who this
+    # dialog exists for. Gating on stdin silently demoted every real crash to a
+    # print into nowhere — the user saw a program that "just does nothing".
     import os
 
-    headless = (
-        os.environ.get("PYTEST_CURRENT_TEST")
-        or not sys.stdin
-        or (os.name != "nt" and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"))
+    headless = os.environ.get("PYTEST_CURRENT_TEST") or (
+        os.name != "nt" and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY")
     )
     if headless:
         try:
@@ -172,31 +185,19 @@ def _explain_failure(log_path) -> None:
         except Exception:
             pass
         return
-    # Tk is not guaranteed: a slim Python or a headless Linux box has no
-    # tkinter. The failure must still be visible, so try each route in turn.
+    # One tested dialog chain — tkinter, then the OS message box, then stderr —
+    # instead of a private copy here that can drift from the rest of the app.
     try:
-        import tkinter
-        from tkinter import messagebox
+        from ultron.dialogs import show_error
 
-        root = tkinter.Tk()
-        root.withdraw()
-        messagebox.showerror("Ultron", message)
-        root.destroy()
-        return
+        if show_error(message, "Ultron"):
+            return
     except Exception:
-        pass
-    # Windows fallback: a native message box with no extra dependency.
-    try:
-        import ctypes
-
-        ctypes.windll.user32.MessageBoxW(0, message, "Ultron", 0x10)  # type: ignore[attr-defined]
-        return
-    except Exception:
-        pass
+        pass  # a broken dialogs module must not erase the message itself
     try:
         print(message, file=sys.__stderr__ or sys.stderr)
     except Exception:
-        pass
+        pass  # the stream itself is gone; nothing left to report to
 
 
 def main() -> int:
