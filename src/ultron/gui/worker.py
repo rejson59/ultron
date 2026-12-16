@@ -32,6 +32,17 @@ class TurnWorker(QThread):
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
+class ProgressBus(QObject):
+    """One signal, so a worker thread can move numbers onto the UI thread.
+
+    Anything touching a progress bar must arrive queued through Qt's event
+    loop; calling into the widget from the worker thread is how update
+    downloads used to risk painting mid-frame.
+    """
+
+    progress = pyqtSignal(int, int)
+
+
 class BackgroundTask(QThread):
     """Generic worker for one-shot jobs (heal, forge, rea)."""
 

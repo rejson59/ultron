@@ -151,6 +151,13 @@ def _http_get(url: str, *, timeout: float = 30.0, accept: str = "application/vnd
             response = client.get(url, headers=headers)
         if response.status_code == 404:
             raise UpdateError("no published release found")
+        if response.status_code in (403, 429):
+            remaining = response.headers.get("X-RateLimit-Remaining", "")
+            if remaining == "0":
+                raise UpdateError(
+                    "GitHub API rate limit reached — the check can be retried in a while"
+                )
+            raise UpdateError(f"GitHub refused the request (HTTP {response.status_code})")
         if response.status_code >= 400:
             raise UpdateError(f"GitHub returned HTTP {response.status_code}")
         return response.content
@@ -232,11 +239,46 @@ def check_for_update(include_prerelease: bool = False) -> Dict[str, Any]:
 
 
 # ── download + verify ────────────────────────────────────────────────────
-def download_and_verify(release: Release, asset_name: str, target_dir: Path) -> Path:
+def _download_streaming(url: str, target: Path, progress, timeout: float) -> None:
+    """Write `url` to `target` chunk by chunk, reporting progress as it goes.
+
+    Falls back to the whole-body download when streaming is unavailable — the
+    file must land either way; the progress bar is a courtesy.
+    """
+    try:
+        import httpx
+
+        headers = {"User-Agent": f"ultron/{__version__}", "Accept": "application/octet-stream"}
+        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+            with client.stream("GET", url, headers=headers) as response:
+                if response.status_code >= 400:
+                    raise UpdateError(f"GitHub returned HTTP {response.status_code}")
+                total = int(response.headers.get("Content-Length") or 0)
+                done = 0
+                with open(target, "wb") as handle:
+                    for chunk in response.iter_bytes(chunk_size=256 * 1024):
+                        handle.write(chunk)
+                        done += len(chunk)
+                        if progress is not None:
+                            progress(done, total)
+        return
+    except UpdateError:
+        raise
+    except Exception:
+        pass  # fall through to the whole-body path
+    target.write_bytes(_http_get(url, accept="application/octet-stream", timeout=timeout))
+    if progress is not None:
+        size = target.stat().st_size
+        progress(size, size)
+
+
+def download_and_verify(
+    release: Release, asset_name: str, target_dir: Path, progress=None
+) -> Path:
     if asset_name not in release.assets:
         raise UpdateError(f"release {release.tag} has no asset named {asset_name}")
     archive = target_dir / asset_name
-    archive.write_bytes(_http_get(release.assets[asset_name], accept="application/octet-stream", timeout=180))
+    _download_streaming(release.assets[asset_name], archive, progress, 180.0)
 
     expected = release.checksum_for(asset_name)
     if not expected:
@@ -303,7 +345,7 @@ start "" "%EXE%"
 """
 
 
-def apply_update(release: Release, asset_name: str, restart: bool = True) -> Dict[str, Any]:
+def apply_update(release: Release, asset_name: str, restart: bool = True, progress=None) -> Dict[str, Any]:
     """Download, verify, unpack beside the install and schedule the swap."""
     root = install_root()
     if root is None:
@@ -311,7 +353,7 @@ def apply_update(release: Release, asset_name: str, restart: bool = True) -> Dic
 
     staging = Path(tempfile.mkdtemp(prefix="ultron_update_"))
     try:
-        archive = download_and_verify(release, asset_name, staging)
+        archive = download_and_verify(release, asset_name, staging, progress=progress)
         unpacked = staging / "dist.new"
         _extract(archive, unpacked)
         # Some archives nest everything in a single folder — flatten it.
@@ -352,7 +394,7 @@ def apply_update(release: Release, asset_name: str, restart: bool = True) -> Dic
         raise
 
 
-def run_update(restart: bool = True, include_prerelease: bool = False) -> Dict[str, Any]:
+def run_update(restart: bool = True, include_prerelease: bool = False, progress=None) -> Dict[str, Any]:
     """One call for the CLI/GUI/agent: check, then apply if newer."""
     info = check_for_update(include_prerelease)
     if not info["can_self_update"]:
@@ -360,7 +402,7 @@ def run_update(restart: bool = True, include_prerelease: bool = False) -> Dict[s
     if not info["available"]:
         return {"ok": True, "up_to_date": True, **info}
     release = latest_release(include_prerelease)
-    result = apply_update(release, info["asset"], restart=restart)
+    result = apply_update(release, info["asset"], restart=restart, progress=progress)
     return {**info, **result}
 
 

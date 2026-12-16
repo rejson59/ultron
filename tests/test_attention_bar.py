@@ -103,7 +103,8 @@ def _load_bar():
                  "QPushButton",
                  "QMessageBox", "QProgressBar", "QListWidget",
                  "QListWidgetItem", "QTextEdit", "QScrollArea", "QHBoxLayout",
-                 "QVBoxLayout", "QGridLayout", "QSizePolicy"):
+                 "QVBoxLayout", "QGridLayout", "QSizePolicy",
+                 "QAbstractButton", "QProgressDialog", "QSystemTrayIcon"):
         cls = _Layout if "Layout" in name else QWidget
         setattr(qt_w, name, type(name, (cls,), {}))
 
@@ -111,7 +112,8 @@ def _load_bar():
     # `widgets.py` that the stub does not answer turns every test here into an
     # ImportError — loud, and the reason this list is here rather than behind a
     # `hasattr` guard.
-    for _gui_name in ("QImage", "QPixmap", "QPainter", "QIcon", "QDesktopServices", "QColor"):
+    for _gui_name in ("QImage", "QPixmap", "QPainter", "QIcon", "QDesktopServices", "QColor",
+                      "QPen", "QGuiApplication", "QKeySequence", "QShortcut"):
         setattr(qt_g, _gui_name, QWidget)
     qt_w.QApplication = QWidget
     qt_w.QMainWindow = type("QMainWindow", (QWidget,), {})
@@ -132,6 +134,8 @@ def _load_bar():
     # it makes the whole module unimportable with a misleading
     # "cannot import name 'QSize'", which reads like a Qt problem.
     qt_c.QSize = lambda width, height: types.SimpleNamespace(width=width, height=height)
+    qt_c.QEvent = type("QEvent", (), {})
+    qt_c.QPoint = lambda *a, **k: types.SimpleNamespace(x=lambda: 0, y=lambda: 0)
     qt_w.QApplication = object
 
     from pathlib import Path as _Path
@@ -404,7 +408,8 @@ def _install_stand_in():
                  "QPushButton",
                  "QMessageBox", "QProgressBar", "QListWidget",
                  "QListWidgetItem", "QTextEdit", "QScrollArea", "QHBoxLayout",
-                 "QVBoxLayout", "QGridLayout", "QSizePolicy"):
+                 "QVBoxLayout", "QGridLayout", "QSizePolicy",
+                 "QAbstractButton", "QProgressDialog", "QSystemTrayIcon"):
         cls = _Layout if "Layout" in name else QWidget
         setattr(qt_w, name, type(name, (cls,), {}))
 
@@ -412,7 +417,8 @@ def _install_stand_in():
     # `widgets.py` that the stub does not answer turns every test here into an
     # ImportError — loud, and the reason this list is here rather than behind a
     # `hasattr` guard.
-    for _gui_name in ("QImage", "QPixmap", "QPainter", "QIcon", "QDesktopServices", "QColor"):
+    for _gui_name in ("QImage", "QPixmap", "QPainter", "QIcon", "QDesktopServices", "QColor",
+                      "QPen", "QGuiApplication", "QKeySequence", "QShortcut"):
         setattr(qt_g, _gui_name, QWidget)
 
     class Qt:
@@ -430,6 +436,8 @@ def _install_stand_in():
     # it makes the whole module unimportable with a misleading
     # "cannot import name 'QSize'", which reads like a Qt problem.
     qt_c.QSize = lambda width, height: types.SimpleNamespace(width=width, height=height)
+    qt_c.QEvent = type("QEvent", (), {})
+    qt_c.QPoint = lambda *a, **k: types.SimpleNamespace(x=lambda: 0, y=lambda: 0)
     qt_c.QTimer = type("QTimer", (QWidget,), {"start": lambda self, ms: None,
                                               "isActive": lambda self: True,
                                               "timeout": _Signal()})

@@ -1048,6 +1048,35 @@ class SettingsDialog(QDialog):
         # check on demand. The header button only appears when GitHub says there
         # is something newer, and hides again on error — so a person with a
         # question about updating had nowhere to ask it. This is that place.
+        # Appearance. The theme applies the moment it is saved — a setting
+        # that needs a restart to look different is a setting people think is
+        # broken.
+        layout.addWidget(self._section(t("settings.appearance")))
+        theme_row = QHBoxLayout()
+        theme_label = QLabel(t("settings.theme"))
+        theme_label.setStyleSheet(f"color:{theme.TEXT}; font-size:11px;")
+        theme_row.addWidget(theme_label)
+        self.theme_combo = QComboBox()
+        self.theme_combo.setObjectName("input")
+        self.theme_combo.addItem(t("settings.theme.system"), "system")
+        self.theme_combo.addItem(t("settings.theme.light"), "light")
+        self.theme_combo.addItem(t("settings.theme.dark"), "dark")
+        current_theme = getattr(settings, "theme_mode", "system")
+        for index in range(self.theme_combo.count()):
+            if self.theme_combo.itemData(index) == current_theme:
+                self.theme_combo.setCurrentIndex(index)
+        theme_row.addWidget(self.theme_combo, 1)
+        layout.addLayout(theme_row)
+
+        # Tray and background behaviour.
+        layout.addWidget(self._section(t("settings.tray")))
+        self.tray_box = QCheckBox(t("settings.tray_enabled"))
+        self.tray_box.setChecked(getattr(settings, "tray_enabled", True))
+        layout.addWidget(self.tray_box)
+        self.close_tray_box = QCheckBox(t("settings.close_to_tray"))
+        self.close_tray_box.setChecked(getattr(settings, "close_to_tray", True))
+        layout.addWidget(self.close_tray_box)
+
         layout.addWidget(self._section(t("settings.update")))
         self.update_version = QLabel("")
         self.update_version.setWordWrap(True)
@@ -1057,6 +1086,9 @@ class SettingsDialog(QDialog):
         self.update_hint.setWordWrap(True)
         self.update_hint.setStyleSheet(f"color:{theme.MUTED}; font-size:9px;")
         layout.addWidget(self.update_hint)
+        self.auto_updates_box = QCheckBox(t("settings.auto_updates"))
+        self.auto_updates_box.setChecked(getattr(settings, "auto_check_updates", True))
+        layout.addWidget(self.auto_updates_box)
         row_update = QHBoxLayout()
         self.btn_check_update = QPushButton(t("settings.update_check"))
         self.btn_check_update.setObjectName("detailButton")
@@ -1149,6 +1181,17 @@ class SettingsDialog(QDialog):
             self.mcp_rows.append((server["name"], box))
         layout.addStretch(1)
 
+        # Logs. The folder opens in the user's own file manager: the program
+        # never shows or copies the contents, so no key can leak from here.
+        layout.addWidget(self._section(t("settings.logs")))
+        row_logs = QHBoxLayout()
+        self.btn_open_log = QPushButton(t("settings.open_log_folder"))
+        self.btn_open_log.setObjectName("detailButton")
+        self.btn_open_log.clicked.connect(self._open_log_folder)
+        row_logs.addWidget(self.btn_open_log)
+        row_logs.addStretch(1)
+        layout.addLayout(row_logs)
+
         self.result_label = QLabel("")
         self.result_label.setWordWrap(True)
         layout.addWidget(self.result_label)
@@ -1192,7 +1235,21 @@ class SettingsDialog(QDialog):
                 mode = update_mode()
             except Exception:
                 mode = ""
-        self.update_version.setText(t("settings.update_current", version=version, mode=mode or "?"))
+        # The source is shown, not just implied: a person deciding whether to
+        # trust an update can see which server it comes from.
+        try:
+            from ..updater import REPO
+
+            source = f"https://github.com/{REPO}/releases"
+        except Exception:
+            source = "?"
+        self.update_version.setText(
+            t("settings.update_current", version=version, mode=mode or "?")
+            + "\n"
+            + t("settings.update_source")
+            + ": "
+            + source
+        )
         # A lookup table rather than an f-string: a key built at runtime is a
         # key nothing can find, and the translator check that catches orphans
         # cannot see it.
@@ -1248,7 +1305,19 @@ class SettingsDialog(QDialog):
         for card in self._cards:
             values.update(card.values())
         values["ollama_enabled"] = "1" if self.ollama_card.values()["ollama_model"] else "0"
+        values["theme_mode"] = self.theme_combo.currentData()
+        values["tray_enabled"] = "1" if self.tray_box.isChecked() else "0"
+        values["close_to_tray"] = "1" if self.close_tray_box.isChecked() else "0"
+        values["auto_check_updates"] = "1" if self.auto_updates_box.isChecked() else "0"
         return values
+
+    def _open_log_folder(self) -> None:
+        from ..logging_setup import reveal
+        from ..paths import ultron_home
+
+        if not reveal(ultron_home() / "ultron.log"):
+            self.result_label.setText(t("settings.save_failed", error="log folder"))
+            self.result_label.setStyleSheet(f"color:{theme.RED}; font-size:10px;")
 
     def _save_permissions(self) -> None:
         """Write the checkboxes. Separate write, separate failure: a permission
