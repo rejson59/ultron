@@ -86,6 +86,28 @@ def show_info(message: str, title: str = "Ultron") -> bool:
     return _show(message, title, _MB_ICONINFORMATION)
 
 
+def announce(message: str, title: str = "Ultron") -> bool:
+    """Show the outcome when no console is attached to have seen the prints.
+
+    A windowed build has no stdout worth the name: a person who just clicked
+    through Settings → Uninstall deserves a confirmation, not silence. A real
+    terminal already reported, so this stays out of its way — and under pytest
+    it stays away entirely, because a modal dialog nobody clicks is a hung CI
+    job, not a test.
+    """
+    import os
+
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    try:
+        out = sys.stdout
+        if out is not None and getattr(out, "isatty", lambda: False)():
+            return False
+    except Exception:
+        pass  # a stream that cannot even answer isatty counts as "no console"
+    return show_info(message, title)
+
+
 def _show(message: str, title: str, icon: int) -> bool:
     for backend in _backends():
         try:

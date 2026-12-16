@@ -39,19 +39,13 @@ def _announce(summary: str) -> None:
 
     The headless wizard runs exactly when the windowed installer cannot open
     tkinter — without this the setup the user clicked would extract, install
-    and exit in complete silence. On Windows the operating system's own message
-    box is always there; a real console already saw the prints above.
+    and exit in complete silence. The shared dialogs layer picks the medium:
+    the OS message box when there is no console, nothing when a terminal (or a
+    test) is already watching.
     """
-    if sys.platform != "win32":
-        return
-    try:
-        if sys.stdout is not None and getattr(sys.stdout, "isatty", lambda: False)():
-            return
-    except Exception:
-        pass  # a stream that cannot even answer isatty counts as "no console"
     from . import dialogs
 
-    dialogs.show_info(summary)
+    dialogs.announce(summary)
 
 
 def _ui_available() -> bool:
@@ -269,7 +263,13 @@ def _run_headless() -> int:
         )
         return 1
     print(f"Done: {result['path']}")
-    _announce(f"Gotowe. Ultron jest w: {result['path']}")
+    # Start it now. Ending a clicked setup with "it is installed, go find it"
+    # is how a user ends up believing nothing happened.
+    launched = _launch_installed(target)
+    if launched is not None:
+        _announce(f"Gotowe. Ultron jest w: {result['path']}\n\nUruchamiam go teraz.")
+    else:
+        _announce(f"Gotowe. Ultron jest w: {result['path']}\n\nUruchom go z menu Start.")
     return 0
 
 

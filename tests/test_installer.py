@@ -38,6 +38,12 @@ def frozen_build(tmp_path, monkeypatch):
     monkeypatch.setattr(installer, "bundle_root", lambda: bundle)
     monkeypatch.setattr(installer, "running_executable", lambda: exe)
     monkeypatch.setattr(installer, "_marker_path", lambda: tmp_path / "home" / "install.json")
+    # The Windows registry is the host's, not the test's: an install() run by
+    # a test on a Windows CI runner must not leave a real Settings entry behind.
+    from ultron import arp
+
+    monkeypatch.setattr(arp, "register", lambda *a, **k: False)
+    monkeypatch.setattr(arp, "unregister", lambda *a, **k: True)
     # Cleanup now *searches* for old copies, which means it must never search a
     # real home directory: a test that finds the machine's actual install and
     # deletes it has failed before it asserts anything.
@@ -447,3 +453,103 @@ def test_install_moves_the_data_out_before_it_deletes_the_old_folder(frozen_buil
     assert (home / ".env").is_file()
     assert not old.exists(), "the folder may go once its data is safe"
     assert str(old.resolve()) in result["cleanup"]["removed"]
+
+
+# ── the Installed apps entry and the self-removing uninstall ────────────────
+
+
+def test_install_registers_the_installed_apps_entry(frozen_build, tmp_path, monkeypatch):
+    # Settings → Installed apps is where everyone looks to remove a program.
+    # Missing from that list means "cannot uninstall it" — the bug this pins.
+    from ultron import arp
+
+    calls = []
+    monkeypatch.setattr(arp, "register", lambda d, name, ver: calls.append((d, name, ver)) or True)
+    result = installer.install(tmp_path / "target", create_shortcuts=False)
+    assert result["ok"] == "true"
+    assert result["app_list"] == {"ok": "true"}
+    assert calls and calls[0][1] == "ultron.exe"
+
+
+def test_install_survives_a_registry_that_cannot_be_written(frozen_build, tmp_path, monkeypatch):
+    # The entry is a convenience: a failed registry must not fail the install.
+    from ultron import arp
+
+    def boom(*a, **k):
+        raise OSError("registry unavailable")
+
+    monkeypatch.setattr(arp, "register", boom)
+    result = installer.install(tmp_path / "target", create_shortcuts=False)
+    assert result["ok"] == "true"
+    assert result["app_list"]["ok"] == "false"
+
+
+def test_uninstall_removes_the_installed_apps_entry(frozen_build, tmp_path, monkeypatch):
+    from ultron import arp
+
+    removed = []
+    monkeypatch.setattr(arp, "unregister", lambda: removed.append(True) or True)
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "ultron.exe").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(installer, "installed_at", lambda: target)
+    monkeypatch.setattr(installer, "already_running_from", lambda t: False)
+    installer.uninstall()
+    assert removed, "an app Settings still lists is an app nobody can get rid of"
+
+
+def test_uninstalling_from_inside_schedules_the_folder_for_removal(frozen_build, tmp_path, monkeypatch):
+    # Settings → Uninstall runs the very exe being removed, and Windows locks
+    # a running exe. The folder must finish going away after the process exits,
+    # not leave the user with "run uninstall again from somewhere".
+    from ultron import arp
+
+    monkeypatch.setattr(arp, "unregister", lambda: True)
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "ultron.exe").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(installer, "installed_at", lambda: target)
+    monkeypatch.setattr(installer, "already_running_from", lambda t: True)
+    scheduled = []
+    monkeypatch.setattr(installer, "_schedule_self_clean", lambda t: scheduled.append(t) or ["cmd"])
+    result = installer.uninstall()
+    assert result["blocked_by_running_copy"] is True
+    assert result["self_clean"] == ["cmd"]
+    assert scheduled == [target]
+
+
+def test_self_clean_command_is_hidden_and_targets_the_install_dir(monkeypatch, tmp_path):
+    monkeypatch.setattr(installer.sys, "platform", "win32")
+    spawned = {}
+
+    class FakeProc:
+        pass
+
+    def fake_popen(cmd, **kwargs):
+        spawned["cmd"] = cmd
+        spawned["kwargs"] = kwargs
+        return FakeProc()
+
+    monkeypatch.setattr(installer.subprocess, "Popen", fake_popen)
+    target = tmp_path / "Programy" / "Ultron"
+    command = installer._schedule_self_clean(target)
+    assert command == spawned["cmd"]
+    joined = " ".join(command)
+    assert "rd /s /q" in joined and str(target) in joined
+    # The console window flashing over the desktop is what makes a clean
+    # uninstall look like malware. It must never be visible.
+    flags = spawned["kwargs"]["creationflags"]
+    import subprocess as sp
+
+    assert flags & getattr(sp, "CREATE_NO_WINDOW", 0) == getattr(sp, "CREATE_NO_WINDOW", 0) if hasattr(sp, "CREATE_NO_WINDOW") else True
+    assert flags != 0 or not hasattr(sp, "CREATE_NO_WINDOW")
+
+
+def test_self_clean_returns_empty_when_the_spawn_fails(monkeypatch, tmp_path):
+    monkeypatch.setattr(installer.sys, "platform", "win32")
+
+    def broken(cmd, **kwargs):
+        raise OSError("cannot spawn")
+
+    monkeypatch.setattr(installer.subprocess, "Popen", broken)
+    assert installer._schedule_self_clean(tmp_path / "x") == []
