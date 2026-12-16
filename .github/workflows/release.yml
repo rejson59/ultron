@@ -90,7 +90,19 @@ jobs:
           # The sidebar's content. v0.6.0 shipped without skills/builtin and
           # installed looking empty while docs/gui showed 35 skills — the build
           # must find a bundled one in its own frozen tree.
-          $DEADLINE "./dist/$NAME" skills list | grep -q "daily_briefing"
+          #
+          # No pipeline here: `grep -q` under `set -o pipefail` closes the pipe
+          # on the first match, the binary dies of SIGPIPE (141), and the step
+          # fails *because* it succeeded. Capture first, test the text.
+          SKILLS_LIST="$($DEADLINE "./dist/$NAME" skills list)"
+          echo "$SKILLS_LIST"
+          case "$SKILLS_LIST" in
+            *daily_briefing*) ;;
+            *)
+              echo "::error::this build ships no bundled skills — the sidebar would install empty"
+              exit 1
+              ;;
+          esac
 
           # The window. A downloaded .exe that starts, finds no PyQt6 and exits
           # is exactly what v0.4.5 shipped: `.[all]` did not include the GUI, so
