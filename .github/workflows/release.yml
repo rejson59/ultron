@@ -156,9 +156,19 @@ jobs:
           # build: no console, so the traceback went nowhere and the app simply
           # did not start. The log is the only evidence available from outside
           # the process, so assert it is clean.
+          #
+          # What counts as a crash is the *structure* of a crash: the traceback
+          # header or the two markers the entry point and the boot sentry write.
+          # Matching bare "AttributeError" also matched a probe **verdict** that
+          # legitimately names the exception class ("tk-window-failed:
+          # AttributeError: ..."), and failed two releases over diagnostics
+          # instead of bugs. A one-line logged error is a diagnostic, not a crash.
           if [ -f "$ULTRON_HOME/ultron.log" ]; then
-            if grep -qE "AttributeError|Traceback" "$ULTRON_HOME/ultron.log"; then
-              echo "::error::the binary logged a traceback:"
+            if grep -qE "Traceback \(most recent call last\)|Ultron crashed while starting|=== unhandled exception ===" "$ULTRON_HOME/ultron.log"; then
+              # The matched lines go into the ::error:: itself: the annotation
+              # API is readable even when the run-log backend is down, which is
+              # exactly when needing the log hurts most.
+              echo "::error::the binary logged a crash: $(grep -nE "Traceback \(most recent call last\)|Ultron crashed while starting|=== unhandled exception ===" "$ULTRON_HOME/ultron.log" | head -3 | tr "\n" " | ")"
               cat "$ULTRON_HOME/ultron.log"
               exit 1
             fi
