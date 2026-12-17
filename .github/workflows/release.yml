@@ -145,8 +145,10 @@ jobs:
           # The install wizard is tkinter on purpose — it must work even when
           # Qt is what broke. A Windows build without tkinter ships a setup
           # that opens no window at all: the exact "klikam i nic" report.
-          if [ "${{ runner.os }}" = "Windows" ] && echo "$GUI_REPORT" | grep -q "kreator (tkinter): BRAK"; then
-            echo "::error::this build has no tkinter — the install wizard cannot show a window"
+          # "WIESZA" counts as broken just as much as BRAK: a Tk() that never
+          # answers is a wizard that never appears.
+          if [ "${{ runner.os }}" = "Windows" ] && echo "$GUI_REPORT" | grep -qE "kreator \(tkinter\): (BRAK|WIESZA)"; then
+            echo "::error::this build's tkinter cannot open a window — the install wizard would show nothing"
             exit 1
           fi
 

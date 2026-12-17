@@ -73,7 +73,15 @@ def _try_console(message: str, title: str, icon: int) -> bool:
 
 
 def _backends() -> List[Callable[[str, str, int], bool]]:
-    return [_try_tk, _try_native, _try_console]
+    # On Windows the OS message box comes FIRST. Tcl can wedge (a frozen
+    # build's Tk() has hung on a real machine with the process alive and no
+    # window at all), and a failure reporter that hangs is silence in a
+    # costume. MessageBoxW has no toolkit to wedge; tkinter is the fallback
+    # for slim Windows builds and the primary on Unix, where there is no
+    # MessageBoxW at all.
+    if sys.platform == "win32":
+        return [_try_native, _try_tk, _try_console]
+    return [_try_tk, _try_console]
 
 
 def show_error(message: str, title: str = "Ultron") -> bool:

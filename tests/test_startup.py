@@ -72,9 +72,21 @@ def test_the_installer_offers_itself_in_a_windowed_build(monkeypatch, tmp_path):
     monkeypatch.setattr(installer, "is_installed", lambda: False)
 
     shown = {"wizard": False}
-    monkeypatch.setattr(install_wizard, "run_wizard", lambda: shown.update(wizard=True) or 0)
 
-    assert cli._offer_install() is True
+    def fake_wizard():
+        shown.update(wizard=True)
+        # The contract: a wizard signals once its window is on screen, and the
+        # launcher waits for that signal. A fake that never signals is a fake
+        # of a wedged wizard, which is a different test entirely.
+        install_wizard.WINDOW_UP.set()
+        return 0
+
+    monkeypatch.setattr(install_wizard, "run_wizard", fake_wizard)
+
+    try:
+        assert cli._offer_install() is True
+    finally:
+        install_wizard.WINDOW_UP.clear()
     assert shown["wizard"] is True, "a downloaded .exe must offer to install itself"
 
 

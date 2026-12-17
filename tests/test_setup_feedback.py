@@ -13,6 +13,8 @@ from __future__ import annotations
 import argparse
 import io
 import runpy
+import subprocess
+import time
 import types
 import sys
 from pathlib import Path
@@ -282,21 +284,101 @@ def test_uninstall_from_settings_reports_itself_in_a_dialog(monkeypatch):
     assert announced == []
 
 
-def test_wizard_probe_says_whether_the_installer_can_open_a_window():
-    # The wizard is tkinter on purpose (it must work when Qt is what broke),
-    # so the build's tkinter is the difference between a setup that talks and
-    # a setup that shows nothing at all.
-    fake = types.ModuleType("tkinter")
-    monkeypatch_target = sys.modules
-    monkeypatch_target["tkinter"] = fake
-    try:
-        assert cli._tk_wizard_probe() == ["gui:       kreator (tkinter): OK"]
-    finally:
-        monkeypatch_target.pop("tkinter", None)
+def test_wizard_probe_names_a_wedged_toolkit_instead_of_hanging(monkeypatch):
+    # `import tkinter` passing proved nothing: the user's machine wedged
+    # inside Tk() with the process alive and no window. The probe asks the
+    # real question in a child process and kills it if it never answers.
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    calls = []
 
-    sys.modules["tkinter"] = None  # a None entry makes `import` raise
+    def ok_run(cmd, **kwargs):
+        calls.append(cmd)
+        return types.SimpleNamespace(returncode=0, stdout="tk-window-ok\n", stderr="")
+
+    monkeypatch.setattr("subprocess.run", ok_run)
+    lines = cli._tk_wizard_probe()
+    assert any("OK — okno daje się utworzyć" in line for line in lines)
+    assert calls and "probe-tk" in calls[0]
+
+    def wedged(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=30)
+
+    monkeypatch.setattr("subprocess.run", wedged)
+    lines = cli._tk_wizard_probe()
+    assert any("WIESZA SIĘ" in line for line in lines)
+
+    def broken(cmd, **kwargs):
+        return types.SimpleNamespace(returncode=1, stdout="", stderr="no display")
+
+    monkeypatch.setattr("subprocess.run", broken)
+    lines = cli._tk_wizard_probe()
+    assert any("BRAK" in line and "no display" in line for line in lines)
+
+
+def test_wizard_probe_stays_out_of_the_test_run(monkeypatch):
+    # A spawned Tk in the suite would race the GUI tests and hang CI the way
+    # modal dialogs once did.
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/test_x.py::test_y")
+    called = []
+    monkeypatch.setattr("subprocess.run", lambda *a, **k: called.append(a) or None)
+    assert any("pominięte" in line for line in cli._tk_wizard_probe())
+    assert called == []
+
+
+def test_probe_tk_command_creates_and_destroys_a_window(monkeypatch, capsys):
+    class FakeRoot:
+        def withdraw(self):
+            pass
+
+        def update_idletasks(self):
+            pass
+
+        def destroy(self):
+            pass
+
+    fake = types.ModuleType("tkinter")
+    fake.Tk = FakeRoot
+    monkeypatch.setitem(sys.modules, "tkinter", fake)
+    assert cli.cmd_probe_tk(argparse.Namespace()) == 0
+    assert "tk-window-ok" in capsys.readouterr().out
+
+
+def test_a_wedged_wizard_gives_way_to_the_gui(monkeypatch):
+    # The user's machine showed three alive processes with no window at all:
+    # a wizard that never draws must not swallow the whole launch. The GUI is
+    # another toolkit and may well work.
+    from ultron import install_wizard as iw
+
+    monkeypatch.setattr("ultron.installer.is_frozen", lambda: True)
+    monkeypatch.setattr("ultron.installer.is_installed", lambda: False)
+    monkeypatch.setattr(cli, "_can_show_a_window", lambda: True)
+    monkeypatch.delenv("ULTRON_SKIP_INSTALL", raising=False)
+    monkeypatch.setattr(iw, "WIZARD_WINDOW_TIMEOUT_S", 0.2)
+
+    def wedged():
+        time.sleep(2)
+
+    monkeypatch.setattr(iw, "run_wizard", wedged)
+    shown = []
+    monkeypatch.setattr("ultron.dialogs.show_error", lambda m, title="Ultron": shown.append(m) or True)
+    iw.WINDOW_UP.clear()
     try:
-        lines = cli._tk_wizard_probe()
+        assert cli._offer_install() is False
     finally:
-        sys.modules.pop("tkinter", None)
-    assert any("BRAK" in line for line in lines)
+        iw.WINDOW_UP.clear()
+    assert shown and "nie otworzył okna" in shown[0]
+
+
+def test_a_wizard_that_opens_stays_in_charge(monkeypatch):
+    from ultron import install_wizard as iw
+
+    monkeypatch.setattr("ultron.installer.is_frozen", lambda: True)
+    monkeypatch.setattr("ultron.installer.is_installed", lambda: False)
+    monkeypatch.setattr(cli, "_can_show_a_window", lambda: True)
+    monkeypatch.delenv("ULTRON_SKIP_INSTALL", raising=False)
+    monkeypatch.setattr(iw, "run_wizard", lambda: iw.WINDOW_UP.set())
+    iw.WINDOW_UP.clear()
+    try:
+        assert cli._offer_install() is True
+    finally:
+        iw.WINDOW_UP.clear()

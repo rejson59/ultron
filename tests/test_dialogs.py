@@ -14,12 +14,23 @@ import sys
 from ultron import dialogs
 
 
-def test_backend_chain_prefers_toolkit_then_native_then_console():
-    # The order is the design: draw with our toolkit, fall back to the OS,
-    # and write to the console only when nothing else can show a window.
+def test_windows_puts_the_os_message_box_first(monkeypatch):
+    # Tcl can wedge — a real machine showed alive processes with no window.
+    # A failure reporter that hangs is silence in a costume; MessageBoxW has
+    # no toolkit to wedge, so on Windows it leads the chain.
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert dialogs._backends() == [
+        dialogs._try_native,
+        dialogs._try_tk,
+        dialogs._try_console,
+    ]
+
+
+def test_unix_uses_toolkit_then_console(monkeypatch):
+    # There is no MessageBoxW on Unix; tkinter is the only window layer.
+    monkeypatch.setattr(sys, "platform", "linux")
     assert dialogs._backends() == [
         dialogs._try_tk,
-        dialogs._try_native,
         dialogs._try_console,
     ]
 

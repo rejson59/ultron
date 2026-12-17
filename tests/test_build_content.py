@@ -86,6 +86,9 @@ def test_the_windows_build_opens_with_a_loading_splash():
     # own template — wiring only one of them silently ships no splash.
     assert "splash.binaries" in spec
     assert "sys.platform == \"win32\"" in spec, "macOS has no splash support; the guard keeps builds green"
+    # The wizard is tkinter: the splash must carry the full toolkit, or the
+    # wizard's own Tk() trips over a minimal one (processes alive, no window).
+    assert "full_tk=True" in spec
 
 
 def test_the_windows_build_ships_the_volume_and_brightness_libraries():
