@@ -1628,15 +1628,24 @@ def _icon_path():
 
 
 def run() -> int:
+    import logging
+
     from ..config import Settings
     from ..logging_setup import configure_logging
 
     configure_logging()
+    log = logging.getLogger(__name__)
+    # Every line below is a breadcrumb in the log: "klikam i nic nie ma" has
+    # been reported from a real machine, and a startup that narrates itself is
+    # the only way to say which step swallowed the window.
+    log.info(t("app.log.start"))
     # The palette goes on before the first widget exists — a stylesheet set
     # after the window paints is a white flash first and a theme second.
     settings = Settings.load()
+    log.info(t("app.log.settings"))
     theme.set_palette(theme.resolve_mode(settings.theme_mode))
     app = QApplication(sys.argv)
+    log.info(t("app.log.qt"))
     app.setApplicationName("Ultron")
     app.setDesktopFileName("ultron")          # matches the .desktop entry on Linux
     app.setWindowIcon(QIcon(str(_icon_path())))
@@ -1644,13 +1653,18 @@ def run() -> int:
     from .. import permissions as perms
 
     if not perms.store().asked:
+        log.info(t("app.log.permissions_open"))
         show_permission_setup()
+        log.info(t("app.log.permissions_done"))
     try:
         window = UltronWindow(settings)
     except Exception:
+        log.error(t("app.log.window_failed"), exc_info=True)
         QMessageBox.critical(None, "Ultron", t("app.start_failed") + "\n\n" + traceback.format_exc()[-2000:])
         return 1
+    log.info(t("app.log.window_built"))
     window.show()
+    log.info(t("app.log.window_shown"))
     return app.exec()
 
 

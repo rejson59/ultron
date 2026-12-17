@@ -91,6 +91,10 @@ try:
             text_default="Ładowanie Ultrona…",
             minify_script=True,
             always_on_top=True,
+            # The wizard is tkinter: give the splash the full toolkit so both
+            # draw from one complete Tcl/Tk instead of a minimal one that the
+            # wizard's own Tk() then trips over.
+            full_tk=True,
         )
 except Exception:
     splash = None

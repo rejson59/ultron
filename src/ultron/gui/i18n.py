@@ -153,6 +153,17 @@ STRINGS: Dict[str, Dict[str, str]] = {
     },
     "app.update_button": {"pl": "ZAKTUALIZUJ", "en": "UPDATE"},
     "app.start_failed": {"pl": "Nie udało się uruchomić:", "en": "Failed to start:"},
+    # Startup breadcrumbs for the log: "klikam i nic nie ma" was reported from
+    # a real machine, and a window that narrates its own startup is the only
+    # way to say which step swallowed it.
+    "app.log.start": {"pl": "gui: start", "en": "gui: start"},
+    "app.log.settings": {"pl": "gui: ustawienia wczytane", "en": "gui: settings loaded"},
+    "app.log.qt": {"pl": "gui: QApplication gotowy", "en": "gui: QApplication ready"},
+    "app.log.permissions_open": {"pl": "gui: okno zgód", "en": "gui: permissions dialog"},
+    "app.log.permissions_done": {"pl": "gui: zgody zamknięte", "en": "gui: permissions closed"},
+    "app.log.window_built": {"pl": "gui: okno główne zbudowane", "en": "gui: main window built"},
+    "app.log.window_shown": {"pl": "gui: okno pokazane — pętla zdarzeń", "en": "gui: window shown — event loop"},
+    "app.log.window_failed": {"pl": "gui: okno główne nie powstało", "en": "gui: main window failed to build"},
 
     # sidebar
     # The tile counts what was forged, not everything installed. It used to be

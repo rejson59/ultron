@@ -11,6 +11,7 @@ when the GUI toolkit is missing or broken, which is exactly when you need it.
 
 from __future__ import annotations
 
+import logging
 import subprocess
 import sys
 import threading
@@ -20,6 +21,19 @@ from typing import Optional
 import os
 
 from . import installer
+
+logger = logging.getLogger(__name__)
+
+#: Set once the wizard window is actually on screen — or the headless path has
+#: taken over with its own feedback. A Tk() that wedges shows nothing at all,
+#: and "nothing at all" is what the user reported: the caller waits on this
+#: and speaks up when nothing visible ever arrives.
+WINDOW_UP = threading.Event()
+
+#: How long the launcher waits for anything visible from the wizard before it
+#: speaks up and carries on into the GUI. Generous: a cold Tk start on a slow
+#: disk is seconds, not minutes.
+WIZARD_WINDOW_TIMEOUT_S = 25.0
 
 
 def wizard_title() -> str:
@@ -81,12 +95,15 @@ def _has_display(os_name: str, environ) -> bool:
 def run_wizard() -> int:
     """Show the installer. Returns 0 when an install happened (or was accepted)."""
     if not _ui_available():
+        logger.info("kreator: bez UI — ścieżka headless")
         return _run_headless()
 
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
 
+    logger.info("kreator: tworzę okno tkinter")
     root = tk.Tk()
+    logger.info("kreator: okno utworzone")
     root.title(wizard_title())
     root.geometry("640x460")
     root.minsize(560, 420)
@@ -233,7 +250,11 @@ def run_wizard() -> int:
     root.lift()
     root.attributes("-topmost", True)
     root.after(300, lambda: root.attributes("-topmost", False))
+    root.update_idletasks()
+    logger.info("kreator: okno widoczne")
+    WINDOW_UP.set()
     root.mainloop()
+    logger.info("kreator: zamknięty (done=%s)", state["done"])
     return 0 if state["done"] else 1
 
 
@@ -247,6 +268,8 @@ def _run_headless() -> int:
     if os.environ.get("PYTEST_CURRENT_TEST"):
         print("Instalacja pominięta: uruchomienie w teście.")
         return 1
+    WINDOW_UP.set()  # no window will come, but the path owns the flow
+    logger.info("kreator: instalacja headless do %s", installer.default_install_dir())
     target = installer.default_install_dir()
 
     def say(text: str) -> None:

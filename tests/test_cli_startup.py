@@ -148,6 +148,11 @@ def test_the_installer_is_still_offered_when_someone_can_click(monkeypatch):
 
     def wizard():
         called["wizard"] = True
+        # The contract: a wizard signals once its window is on screen; the
+        # launcher waits for that signal before deciding anything.
+        from ultron import install_wizard
+
+        install_wizard.WINDOW_UP.set()
         return 0
 
     monkeypatch.setattr("ultron.install_wizard.run_wizard", wizard)

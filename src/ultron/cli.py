@@ -11,6 +11,8 @@ import json
 import logging
 import os
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -1687,20 +1689,61 @@ def _gui_window_probe() -> List[str]:
         ]
 
 
-def _tk_wizard_probe() -> List[str]:
-    """Whether the install wizard could open a window: the build's tkinter.
+def cmd_probe_tk(args: argparse.Namespace) -> int:
+    """Create and destroy a real Tk window; exit 0 when the toolkit works.
 
-    The wizard is tkinter on purpose — it must work even when Qt is what
-    broke — so a build without tkinter is a setup that shows nothing at all.
-    This line exists so that state is visible in `doctor` and impossible to
-    ship past the release smoke.
+    A hidden command so `doctor` can ask the question in a child process and
+    kill it if it wedges: `import tkinter` passing proves nothing about Tk()
+    surviving, and a wizard hanging inside Tk() is exactly the silent failure
+    this exists to name.
     """
-    try:
-        import tkinter  # noqa: F401
+    import tkinter
 
-        return ["gui:       kreator (tkinter): OK"]
+    root = tkinter.Tk()
+    root.withdraw()
+    root.update_idletasks()
+    root.destroy()
+    print("tk-window-ok")
+    return 0
+
+
+def _tk_wizard_probe() -> List[str]:
+    """Whether the wizard can really open a window here — asked, not assumed.
+
+    `import tkinter` passing proves nothing: a frozen build on a real machine
+    showed alive processes with no window at all, wedged inside Tk(). The
+    question is asked in a child process so a wedge can be killed and named
+    instead of taking the doctor down with it.
+    """
+    import os
+    import subprocess
+
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return ["gui:       kreator (tkinter): pominięte w teście"]
+    launcher = (
+        [sys.executable, "probe-tk"]
+        if getattr(sys, "frozen", False)
+        else [sys.executable, "-m", "ultron", "probe-tk"]
+    )
+    try:
+        result = subprocess.run(
+            launcher,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired:
+        return [
+            "gui:       kreator (tkinter): WIESZA SIĘ — Tk() nie odpowiada",
+            "           to jest dokładnie przypadek „klikam i nic nie ma”",
+        ]
     except Exception as exc:
         return [f"gui:       kreator (tkinter): BRAK — {type(exc).__name__}: {str(exc)[:80]}"]
+    if result.returncode == 0 and "tk-window-ok" in (result.stdout or ""):
+        return ["gui:       kreator (tkinter): OK — okno daje się utworzyć"]
+    detail = ((result.stderr or result.stdout) or "").strip()[:120]
+    return [f"gui:       kreator (tkinter): BRAK — {detail}"]
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
@@ -2232,6 +2275,9 @@ def build_parser() -> argparse.ArgumentParser:
     uninstall.add_argument("--quiet", action="store_true", help="no dialog or chatter; for Settings → Installed apps")
     uninstall.set_defaults(func=cmd_uninstall)
 
+    probe = sub.add_parser("probe-tk", help="internal: check that a Tk window can open")
+    probe.set_defaults(func=cmd_probe_tk)
+
     reinstall = sub.add_parser(
         "reinstall",
         help="remove every previous Ultron, then install this build cleanly",
@@ -2461,7 +2507,50 @@ def _offer_install() -> bool:
     except Exception:
         return False
     try:
-        install_wizard.run_wizard()
+        # The wizard's Tk() can wedge: a real machine showed three alive
+        # processes and no window at all. A window that never arrives must
+        # not freeze the launch — wait for it, speak up when it does not
+        # come, and continue into the GUI, which is another toolkit and may
+        # well work.
+        wizard_error: list = []
+
+        def _wizard() -> None:
+            try:
+                install_wizard.run_wizard()
+            except Exception as exc:  # surfaced below, in the frame with the dialog
+                wizard_error.append(exc)
+
+        install_wizard.WINDOW_UP.clear()
+        wizard_thread = threading.Thread(target=_wizard, daemon=True)
+        wizard_thread.start()
+        deadline = time.monotonic() + install_wizard.WIZARD_WINDOW_TIMEOUT_S
+        while (
+            not install_wizard.WINDOW_UP.is_set()
+            and wizard_thread.is_alive()
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.05)
+        if wizard_error:
+            raise wizard_error[0]
+        if install_wizard.WINDOW_UP.is_set():
+            wizard_thread.join()
+            return True
+        message = (
+            "Kreator instalacji nie otworzył okna.\n\n"
+            "Uruchamiam główne okno aplikacji. Jeśli ono też się nie pokaże, "
+            "wpisz w terminalu:\n    Ultron-Setup.exe doctor\ni wyślij mi wynik."
+        )
+        try:
+            from .dialogs import show_error
+
+            show_error(message)
+        except Exception:
+            pass
+        logger.warning(
+            "kreator: okno nie stanęło w %.0f s — idę dalej do GUI",
+            install_wizard.WIZARD_WINDOW_TIMEOUT_S,
+        )
+        return False
     except Exception as exc:  # never let the installer take the app down
         message = (
             f"Kreator instalacji nie wystartował: {exc}\n\n"

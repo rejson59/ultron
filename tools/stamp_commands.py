@@ -138,8 +138,13 @@ PLAIN: dict[str, Tuple[str, str]] = {
 }
 
 
+#: Hidden plumbing the page must not list: `probe-tk` is a Tk self-check that
+#: `doctor` runs in a child process. The reference shows what a user can type.
+INTERNAL_COMMANDS = {"probe-tk"}
+
+
 def commands() -> List[Tuple[str, str, str]]:
-    """(name, english, polish) for every subcommand, sorted by name."""
+    """(name, english, polish) for every public subcommand, sorted by name."""
     from ultron import cli
 
     parser = cli.build_parser()
@@ -150,6 +155,8 @@ def commands() -> List[Tuple[str, str, str]]:
 
     rows: List[Tuple[str, str, str]] = []
     for name in sorted(found):
+        if name in INTERNAL_COMMANDS:
+            continue
         english, polish = PLAIN.get(name, (found[name] or "—", found[name] or "—"))
         rows.append((name, english, polish))
     return rows

@@ -175,7 +175,8 @@ def test_the_readme_mentions_every_top_level_command():
     readme = (INDEX.parent.parent / "README.md").read_text(encoding="utf-8")
     known = set(cli.build_parser()._subparsers._group_actions[0].choices)
     # Internal/host-only entry points a README has no business documenting.
-    internal = {"re"}
+    # probe-tk is a Tk self-check spawned by `doctor`, not a user command.
+    internal = {"re", "probe-tk"}
     missing = sorted(known - internal - {c for c in known if f"ultron {c}" in readme})
     assert not missing, f"the CLI has {missing}, the README never mentions them"
 
@@ -421,6 +422,19 @@ def test_the_cli_reference_lists_every_subcommand():
     in_cli = set()
     for action in parser._subparsers._group_actions:  # type: ignore[attr-defined]
         in_cli.update(choice.dest for choice in action._choices_actions)  # type: ignore[attr-defined]
+
+    # Hidden plumbing (probe-tk is a Tk self-check spawned by doctor) is not
+    # part of the public reference — the page lists what a user can type.
+    # The set lives in the generator so page and page-check cannot drift.
+    import importlib.util
+
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location(
+        "stamp_commands", root / "tools" / "stamp_commands.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    in_cli -= module.INTERNAL_COMMANDS
 
     assert on_page == in_cli, (
         f"missing from the page: {sorted(in_cli - on_page)}; "
