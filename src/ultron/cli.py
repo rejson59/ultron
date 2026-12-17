@@ -1697,14 +1697,21 @@ def cmd_probe_tk(args: argparse.Namespace) -> int:
     surviving, and a wizard hanging inside Tk() is exactly the silent failure
     this exists to name.
     """
-    import tkinter
+    try:
+        import tkinter
 
-    root = tkinter.Tk()
-    root.withdraw()
-    root.update_idletasks()
-    root.destroy()
-    print("tk-window-ok")
-    return 0
+        root = tkinter.Tk()
+        root.withdraw()
+        root.update_idletasks()
+        root.destroy()
+        print("tk-window-ok")
+        return 0
+    except Exception as exc:
+        # No traceback may escape: a windowed build's crash reporter writes
+        # uncaught exceptions to the log, and the release smoke insists the
+        # log is clean. A failed probe is a verdict, not a crash.
+        print(f"tk-window-failed: {type(exc).__name__}: {str(exc)[:100]}")
+        return 2
 
 
 def _tk_wizard_probe() -> List[str]:

@@ -343,6 +343,24 @@ def test_probe_tk_command_creates_and_destroys_a_window(monkeypatch, capsys):
     assert "tk-window-ok" in capsys.readouterr().out
 
 
+def test_probe_tk_reports_a_failed_window_as_a_verdict_not_a_crash(monkeypatch, capsys):
+    # A traceback escaping this command ends up in the release smoke's
+    # "the log is clean" check via the crash reporter, and fails a whole
+    # release over a headless runner's missing display. A failed probe is
+    # a verdict.
+    class NoDisplay:
+        def __init__(self):
+            raise RuntimeError("no display name")
+
+    fake = types.ModuleType("tkinter")
+    fake.Tk = NoDisplay
+    monkeypatch.setitem(sys.modules, "tkinter", fake)
+    assert cli.cmd_probe_tk(argparse.Namespace()) == 2
+    out = capsys.readouterr()
+    assert "tk-window-failed: RuntimeError" in out.out
+    assert "Traceback" not in out.err and "Traceback" not in out.out
+
+
 def test_a_wedged_wizard_gives_way_to_the_gui(monkeypatch):
     # The user's machine showed three alive processes with no window at all:
     # a wizard that never draws must not swallow the whole launch. The GUI is
