@@ -654,3 +654,28 @@ def test_the_briefing_section_names_every_source_it_claims():
     block = html.split('id="briefing"', 1)[1].split("</section>", 1)[0]
     for source in ("calendar.json", "disk_usage", "system snapshot", "watcher rules", "permissions.json", "patterns.sqlite"):
         assert source in block, f"no source label for {source}"
+
+
+# ── the download promises name only what the releases actually ship ────────
+def test_every_archive_the_site_and_readme_promise_actually_ships():
+    """The macOS pane promised `ultron-macos-arm64.tar.gz` with install
+    instructions for a file no release ever contained — a download page
+    describing its own missing asset. The whitelist is what the release
+    workflow builds; promising a new archive means shipping it first."""
+    import re as _re
+
+    # `ultron.exe` is the binary inside ultron-windows-x64.zip — it ships,
+    # it is just not a release asset of its own.
+    shipped = {
+        "Ultron-Setup.exe",
+        "ultron-windows-x64.zip",
+        "ultron-linux-x64.tar.gz",
+        "ultron.exe",
+    }
+    readme = (INDEX.parent.parent / "README.md").read_text(encoding="utf-8")
+    promised = set()
+    for text in (INDEX.read_text(encoding="utf-8"), readme):
+        promised |= set(_re.findall(r"[Uu]ltron[\w.-]*\.(?:tar\.gz|zip|exe)", text))
+    assert promised <= shipped, (
+        f"promised but not shipped: {sorted(promised - shipped)}"
+    )

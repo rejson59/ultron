@@ -65,9 +65,9 @@ def test_the_two_languages_actually_differ_where_they_should():
     a screenshot of the English window."""
     identical = [key for key, e in i18n.STRINGS.items()
                  if e["pl"] == e["en"] and len(e["pl"]) > 12
-                 and key not in ("app.title", "app.tagline", "app.language_tooltip",
-                                 # Not prose: two placeholders and a separator.
-                                 "consent.permission", "side.badge.tip")]
+                and key not in ("app.title", "app.tagline", "app.language_tooltip",
+                                # Not prose: two placeholders and a separator.
+                                "consent.permission", "side.badge.tip", "img.item.tip")]
     assert identical == [], f"te same w obu językach: {identical}"
 
 
@@ -185,8 +185,20 @@ def test_setText_and_placeholders_also_go_through_t():
 def test_every_tab_label_is_translated():
     source = (GUI / "app.py").read_text(encoding="utf-8")
     tabs = re.findall(r"addTab\([^,]+,\s*([^)]+)\)", source)
-    assert len(tabs) == 7, tabs
+    assert len(tabs) == 8, tabs
     assert all('t("tab.' in tab for tab in tabs), tabs
+
+
+def test_the_retranslate_tab_list_matches_the_tab_order():
+    """A language switch re-titles tabs by index, so the key list must be the
+    addTab order exactly. It was not: four keys for seven tabs titled the docs
+    tab "reverse" and left four tabs in the old language — a retranslate list
+    that drifted when tabs were added, with nothing to notice."""
+    source = (GUI / "app.py").read_text(encoding="utf-8")
+    add_order = re.findall(r'addTab\([^,]+,\s*t\("([^"]+)"\)\)', source)
+    block = source.split("def _tab_keys", 1)[1].split("def retranslate", 1)[0]
+    key_order = re.findall(r'"(tab\.[a-z]+)"', block)
+    assert key_order == add_order, (key_order, add_order)
 
 
 def test_the_window_has_a_visible_language_switch():
@@ -204,7 +216,7 @@ def test_switching_rebuilds_rather_than_patching_one_label():
     source = (GUI / "app.py").read_text(encoding="utf-8")
     block = source.split("def retranslate", 1)[1].split("def ", 1)[0]
     assert "setTabText" in block
-    assert "tab.console" in block
+    assert "_tab_keys" in block
 
 
 def test_the_conversation_survives_a_language_change():

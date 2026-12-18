@@ -8,7 +8,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QImage, QPixmap
+from PyQt6.QtGui import QColor, QIcon, QImage, QPixmap
 from PyQt6.QtWidgets import (
     QScrollArea,
     QFrame,
@@ -1644,6 +1644,200 @@ class DocumentPanel(QWidget):
         from PyQt6.QtGui import QDesktopServices
 
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(self._last_path).parent)))
+
+
+# ── images ───────────────────────────────────────────────────────────────
+def open_with_system(path: str) -> bool:
+    """Open a file the way the OS would — one seam at the platform edge.
+
+    The camera panel has `grab_frame` for the same reason: a test that reaches
+    the real thing here would launch a viewer on the CI desktop, and a panel
+    that cannot be tested without launching one is a panel that goes untested.
+    """
+    from PyQt6.QtCore import QUrl
+    from PyQt6.QtGui import QDesktopServices
+
+    return bool(QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))))
+
+
+class ImagesPanel(QWidget):
+    """See what was drawn, and draw one more — without a model in the loop.
+
+    `ultron draw` writes real files, but a command that prints a path is not a
+    gallery: the pictures landed in a folder nobody opened twice. This panel
+    is the folder — newest first, a picture instead of a bare filename, and
+    one prompt box for the next one. The generation call is seconds of network,
+    so it runs in a worker: a window frozen mid-request is the exact failure
+    this release line has been hunting.
+
+    Deletion is offered because a gallery is also where pictures pile up, and
+    it is fenced in `images.delete_generated`: a gallery that could delete any
+    path a click names would be a file remover with a nice icon.
+    """
+
+    made = pyqtSignal(object)
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self._task: Any = None
+        self._folder = ""
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        self.prompt = QLineEdit()
+        self.prompt.setObjectName("input")
+        self.prompt.setPlaceholderText(t("img.prompt.placeholder"))
+        self.size = QComboBox()
+        # Numbers, not translations: a size is a size in every language.
+        for label, value in (
+            ("1024 × 1024", "1024x1024"),
+            ("1792 × 1024", "1792x1024"),
+            ("1024 × 1792", "1024x1792"),
+        ):
+            self.size.addItem(label, value)
+        self.btn_draw = QPushButton(t("img.make"))
+        self.btn_draw.setObjectName("primary")
+        self.btn_draw.clicked.connect(self._draw)
+        top.addWidget(self.prompt, 1)
+        top.addWidget(self.size)
+        top.addWidget(self.btn_draw)
+        layout.addLayout(top)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(8)
+        self.btn_refresh = QPushButton(t("img.refresh"))
+        self.btn_refresh.setObjectName("langButton")
+        self.btn_refresh.clicked.connect(self._refresh)
+        self.btn_folder = QPushButton(t("img.open.folder"))
+        self.btn_folder.setObjectName("langButton")
+        self.btn_folder.clicked.connect(self._open_folder)
+        self.btn_delete = QPushButton(t("img.delete"))
+        self.btn_delete.setObjectName("langButton")
+        self.btn_delete.clicked.connect(self._delete_selected)
+        buttons.addWidget(self.btn_refresh)
+        buttons.addWidget(self.btn_folder)
+        buttons.addWidget(self.btn_delete)
+        buttons.addStretch(1)
+        layout.addLayout(buttons)
+
+        self.empty = QLabel(t("img.empty"))
+        self.empty.setWordWrap(True)
+        self.empty.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+        layout.addWidget(self.empty)
+
+        self.gallery = QListWidget()
+        self.gallery.setObjectName("imgGallery")
+        self.gallery.itemDoubleClicked.connect(self._open_item)
+        layout.addWidget(self.gallery, 1)
+
+        self.result = QLabel("")
+        self.result.setWordWrap(True)
+        self.result.setStyleSheet(f"color:{theme.MUTED}; font-size:10px;")
+        layout.addWidget(self.result)
+
+        self._refresh()
+
+    def _refresh(self) -> None:
+        """Rebuild the listing from disk. The disk is the truth, not memory."""
+        from pathlib import Path
+
+        from .. import images
+
+        self.gallery.clear()
+        entries = images.gallery()
+        self.empty.setVisible(not entries)
+        for entry in entries:
+            item = QListWidgetItem(entry["name"])
+            item.setIcon(QIcon(entry["path"]))
+            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(entry["mtime"]))
+            item.setToolTip(t("img.item.tip", name=entry["name"], when=when))
+            item.setData(Qt.ItemDataRole.UserRole, entry["path"])
+            self.gallery.addItem(item)
+        if entries and not self._folder:
+            self._folder = str(Path(entries[0]["path"]).parent)
+
+    def _draw(self) -> None:
+        prompt = self.prompt.text().strip()
+        if not prompt:
+            self.result.setText(t("img.error", reason=t("img.reason.empty-prompt")))
+            return
+        from .worker import BackgroundTask
+
+        def work() -> Any:
+            from .. import images
+            from ..config import Settings
+
+            result = images.generate(
+                prompt, settings=Settings.load(), size=str(self.size.currentData() or "1024x1024")
+            )
+            return result.to_dict()
+
+        self.btn_draw.setEnabled(False)
+        self.result.setText(t("img.busy"))
+        self._task = BackgroundTask(work)
+        self._task.done.connect(self._on_drawn)
+        self._task.failed.connect(self._on_failed)
+        self._task.finished.connect(lambda: self.btn_draw.setEnabled(True))
+        self._task.start()
+
+    def _on_drawn(self, data: Any) -> None:
+        from pathlib import Path
+
+        data = data or {}
+        if data.get("ok"):
+            self._folder = str(Path(data.get("path", "")).parent) if data.get("path") else self._folder
+            meta = f"{data.get('provider', '')} / {data.get('model', '')}, {data.get('size', '')}, {data.get('seconds', 0):.1f} s"
+            self.result.setText(t("img.saved", path=data.get("path", ""), meta=meta))
+            self.made.emit(data)
+            self._refresh()
+        else:
+            # The reason, verbatim: "generation failed" alone is a support
+            # ticket, and the provider names what actually went wrong.
+            self.result.setText(t("img.error", reason=data.get("error", "")))
+
+    def _on_failed(self, error: str) -> None:
+        self.result.setText(t("img.error", reason=error))
+
+    def _selected_path(self) -> str:
+        item = self.gallery.currentItem()
+        if item is None:
+            return ""
+        return str(item.data(Qt.ItemDataRole.UserRole) or "")
+
+    def _open_item(self, item: Any = None) -> None:
+        path = str(item.data(Qt.ItemDataRole.UserRole) or "") if item is not None else self._selected_path()
+        if not path:
+            self.result.setText(t("img.error", reason=t("img.reason.not-selected")))
+            return
+        open_with_system(path)
+
+    def _open_folder(self) -> None:
+        from pathlib import Path
+
+        from ..paths import artifacts_dir
+
+        target = self._folder or str(artifacts_dir())
+        Path(target).mkdir(parents=True, exist_ok=True)
+        open_with_system(target)
+
+    def _delete_selected(self) -> None:
+        from pathlib import Path
+
+        from .. import images
+
+        path = self._selected_path()
+        if not path:
+            self.result.setText(t("img.error", reason=t("img.reason.not-selected")))
+            return
+        if images.delete_generated(path):
+            self.result.setText(t("img.deleted", name=Path(path).name))
+            self._refresh()
+        else:
+            self.result.setText(t("img.error", reason=t("img.reason.refused")))
 
 
 # ── camera ───────────────────────────────────────────────────────────────
