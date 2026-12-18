@@ -63,6 +63,7 @@ from .widgets import (
     AttentionBar,
     CameraPanel,
     DocumentPanel,
+    ImagesPanel,
     PluginPanel,
     MalfunctionBanner,
     SettingsDialog,
@@ -551,6 +552,20 @@ class UltronWindow(QMainWindow):
         i18n.set_language(nxt)
         self.retranslate()
 
+    @staticmethod
+    def _tab_keys() -> tuple:
+        """The tab-title keys, in the same order the tabs are added."""
+        return (
+            "tab.console",
+            "tab.forge",
+            "tab.heal",
+            "tab.docs",
+            "tab.images",
+            "tab.camera",
+            "tab.plugins",
+            "tab.reverse",
+        )
+
     def retranslate(self) -> None:
         """Rebuild the window's text without losing the conversation.
 
@@ -561,7 +576,10 @@ class UltronWindow(QMainWindow):
         self.lang_button.setText(i18n.current_language().upper())
         self.mode_label.setText(t("app.autonomy", level=self._autonomy_name()))
         self.update_button.setText(t("app.update_available"))
-        for index, key in enumerate(("tab.console", "tab.forge", "tab.heal", "tab.reverse")):
+        # In addTab order, all of them: a partial list re-titled the docs tab
+        # "reverse" on a language switch while the real reverse tab kept its
+        # old language. The pair is pinned in test_gui_i18n.
+        for index, key in enumerate(self._tab_keys()):
             self.tabs.setTabText(index, t(key))
         if transcript:
             self.transcript.setPlainText(transcript)
@@ -889,6 +907,7 @@ class UltronWindow(QMainWindow):
         self.tabs.addTab(self._build_forge_tab(), t("tab.forge"))
         self.tabs.addTab(self._build_heal_tab(), t("tab.heal"))
         self.tabs.addTab(self._build_docs_tab(), t("tab.docs"))
+        self.tabs.addTab(self._build_images_tab(), t("tab.images"))
         self.tabs.addTab(self._build_camera_tab(), t("tab.camera"))
         self.tabs.addTab(self._build_plugins_tab(), t("tab.plugins"))
         self.tabs.addTab(self._build_rea_tab(), t("tab.reverse"))
@@ -1121,6 +1140,29 @@ class UltronWindow(QMainWindow):
         self.docs.made.connect(self._on_document_made)
         layout.addWidget(self.docs, 1)
         return page
+
+    def _build_images_tab(self) -> QWidget:
+        """What was drawn, and the prompt for the next one.
+
+        The draw command wrote real files into a folder nobody opened twice;
+        this is that folder, on screen.
+        """
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(10)
+        self.images_panel = ImagesPanel()
+        self.images_panel.made.connect(self._on_image_made)
+        layout.addWidget(self.images_panel, 1)
+        return page
+
+    def _on_image_made(self, data: dict) -> None:
+        """Record it where the rest of the window looks, so it is not a ghost."""
+        try:
+            self.memory.record_event("image", data.get("path", ""))
+        except Exception:
+            pass
+        self._refresh_stats()
 
     def _on_document_made(self, data: dict) -> None:
         """Record it where the rest of the window looks, so it is not a ghost."""

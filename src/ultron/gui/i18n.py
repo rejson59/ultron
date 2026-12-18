@@ -153,6 +153,31 @@ STRINGS: Dict[str, Dict[str, str]] = {
     },
     "app.update_button": {"pl": "ZAKTUALIZUJ", "en": "UPDATE"},
     "app.start_failed": {"pl": "Nie udało się uruchomić:", "en": "Failed to start:"},
+    # The images panel: the draw command's folder, on screen.
+    "tab.images": {"pl": "OBRAZY", "en": "IMAGES"},
+    "img.prompt.placeholder": {
+        "pl": "Opisz obraz — np. kot astronom na dachu obserwatorium",
+        "en": "Describe the picture — e.g. an astronomer cat on an observatory roof",
+    },
+    "img.make": {"pl": "Narysuj", "en": "Draw"},
+    "img.refresh": {"pl": "Odśwież", "en": "Refresh"},
+    "img.open.folder": {"pl": "Otwórz folder", "en": "Open folder"},
+    "img.delete": {"pl": "Usuń zaznaczone", "en": "Delete selected"},
+    "img.empty": {
+        "pl": "Tu pojawią się obrazy z polecenia draw i z tego panelu.",
+        "en": "Images from the draw command and from this panel will appear here.",
+    },
+    "img.busy": {"pl": "Rysuję…", "en": "Drawing…"},
+    "img.saved": {"pl": "Zapisane: {path} — {meta}", "en": "Saved: {path} — {meta}"},
+    "img.error": {"pl": "Nie udało się: {reason}", "en": "Failed: {reason}"},
+    "img.deleted": {"pl": "Usunięto: {name}", "en": "Deleted: {name}"},
+    "img.item.tip": {"pl": "{name} — {when}", "en": "{name} — {when}"},
+    "img.reason.empty-prompt": {"pl": "pusty opis obrazu", "en": "empty picture description"},
+    "img.reason.not-selected": {"pl": "nic nie zaznaczone", "en": "nothing selected"},
+    "img.reason.refused": {
+        "pl": "ten plik nie należy do folderu obrazów",
+        "en": "that file is not in the images folder",
+    },
     # Startup breadcrumbs for the log: "klikam i nic nie ma" was reported from
     # a real machine, and a window that narrates its own startup is the only
     # way to say which step swallowed it.

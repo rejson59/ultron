@@ -438,8 +438,9 @@ libraries.
 `packaging/ultron.spec` produces a single-file binary with PyInstaller; the
 `web/` PWA is bundled inside it so `ultron serve` works from the frozen exe.
 Tagging `v*` runs `.github/workflows/release.yml`, which tests on
-Linux + Windows, builds `Ultron-Setup.exe`, `ultron-windows-x64.zip`, `ultron-linux-x64.tar.gz`
-and `ultron-macos-arm64.tar.gz`, and attaches them to the GitHub release.
+Linux + Windows, builds `Ultron-Setup.exe`, `ultron-windows-x64.zip` and
+`ultron-linux-x64.tar.gz`, and attaches them to the GitHub release. There is
+no macOS build yet (Windows-first); `pip install -e ".[all]"` works there.
 The project site in `site/` deploys to GitHub Pages through
 `.github/workflows/pages.yml`.
 

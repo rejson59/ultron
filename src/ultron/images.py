@@ -333,3 +333,64 @@ def describe_for_prompt(settings: Any) -> str:
             "than describing what you would have drawn."
         )
     return "Image generation: available via " + ", ".join(found) + "."
+
+
+#: What counts as a picture in the artifacts folder. The draw command writes
+#: whatever the bytes deserve (see ``_target``), so the gallery accepts the
+#: common formats rather than one extension.
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+
+
+def gallery(limit: int = 60) -> List[Dict[str, Any]]:
+    """What has been drawn so far, newest first — the panel's whole model.
+
+    A listing is a claim about files that exist: every entry names a real file
+    that was in the artifacts folder when the directory was read. Files that
+    are not pictures do not belong in a picture gallery, and a folder that is
+    not there yet is an empty gallery, not an error.
+    """
+    root = artifacts_dir()
+    if not root.is_dir():
+        return []
+    entries: List[Dict[str, Any]] = []
+    for candidate in root.iterdir():
+        try:
+            if not candidate.is_file() or candidate.suffix.lower() not in IMAGE_SUFFIXES:
+                continue
+            stat = candidate.stat()
+        except OSError:
+            # Vanished between listing and reading, or unreadable: the gallery
+            # reports what it can see, and what it cannot see is not a crash.
+            continue
+        entries.append(
+            {
+                "path": str(candidate),
+                "name": candidate.name,
+                "size": stat.st_size,
+                "mtime": stat.st_mtime,
+            }
+        )
+    entries.sort(key=lambda item: item["mtime"], reverse=True)
+    return entries[: max(0, int(limit))]
+
+
+def delete_generated(path: str) -> bool:
+    """Remove one generated image — and only ever from inside the artifacts folder.
+
+    The panel deletes what a click selected, but a click can only be trusted
+    as far as the path behind it: a symlink or a crafted argument must not
+    turn a picture gallery into a file remover. Refusal returns False and the
+    caller says so out loud; silence would look like a delete that worked.
+    """
+    root = artifacts_dir().resolve()
+    try:
+        target = Path(path).resolve()
+    except (OSError, ValueError):
+        return False
+    if target.parent != root or not target.is_file():
+        return False
+    try:
+        target.unlink()
+    except OSError:
+        return False
+    return True
